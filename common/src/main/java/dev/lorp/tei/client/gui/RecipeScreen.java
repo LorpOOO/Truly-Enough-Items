@@ -354,12 +354,19 @@ public final class RecipeScreen extends Screen {
       }
 
       List<RecipeScreen.Group> out = new ArrayList<>();
+      List<RecipeScreen.Group> tags = new ArrayList<>();
       map.forEach((cx, lx) -> {
          if (!lx.isEmpty()) {
-            out.add(new RecipeScreen.Group(cx, List.copyOf(lx)));
+            (isTagCategory(cx) ? tags : out).add(new RecipeScreen.Group(cx, List.copyOf(lx)));
          }
       });
+      // Tags only list which tags an item is in: never the tab that opens first while real recipes exist.
+      out.addAll(tags);
       return out;
+   }
+
+   private static boolean isTagCategory(TeiCategory c) {
+      return c == VanillaPlugin.TAGS || c.id().getPath().equals("tags") || c.id().getPath().equals("tag");
    }
 
    private static boolean show(List<RecipeScreen.Group> groups, @Nullable TeiDisplay focus) {
