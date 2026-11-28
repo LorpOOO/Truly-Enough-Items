@@ -125,57 +125,6 @@ final class EmiDisplay implements TeiDisplay {
       }
    }
 
-   private static final java.util.Set<ResourceLocation> DUMPED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-   /** TEMP diagnostics: the LDLib2 element tree of a recipe UI, once per recipe, to see what stays empty. */
-   private static void dumpUiOnce(ResourceLocation id, @Nullable Object ui) {
-      if (ui == null || !DUMPED.add(id)) {
-         return;
-      }
-
-      StringBuilder sb = new StringBuilder("[TEI] LDLib2 UI of ").append(id).append(':');
-
-      try {
-         Object u = ui.getClass().getField("ui").get(ui);
-         Object root = u.getClass().getMethod("getRootElement").invoke(u);
-         sb.append(" ui ").append(ui.getClass().getMethod("getWidth").invoke(ui)).append('x').append(ui.getClass().getMethod("getHeight").invoke(ui));
-         dumpElement(sb, root, 0, new int[]{200});
-      } catch (Throwable e) {
-         sb.append(" dump failed: ").append(e);
-      }
-
-      TrulyEnoughItems.LOGGER.info(sb.toString());
-   }
-
-   private static void dumpElement(StringBuilder sb, Object e, int depth, int[] budget) throws Exception {
-      if (--budget[0] < 0 || depth > 12) {
-         return;
-      }
-
-      Class<?> c = e.getClass();
-      sb.append('\n').append("  ".repeat(depth)).append(c.getSimpleName().isEmpty() ? c.getName() : c.getSimpleName());
-      sb.append(" @").append(c.getMethod("getPositionX").invoke(e)).append(',').append(c.getMethod("getPositionY").invoke(e));
-      sb.append(' ').append(c.getMethod("getSizeWidth").invoke(e)).append('x').append(c.getMethod("getSizeHeight").invoke(e));
-      sb.append(" shown=").append(c.getMethod("isDisplayed").invoke(e)).append('/').append(c.getMethod("isVisible").invoke(e));
-
-      for (String getter : new String[]{"getText", "getRenderer", "getId"}) {
-         try {
-            Object v = c.getMethod(getter).invoke(e);
-            if (v != null && !String.valueOf(v).isEmpty()) {
-               String str = v instanceof net.minecraft.network.chat.Component comp ? comp.getString() : String.valueOf(v);
-               sb.append(' ').append(getter).append('=').append(str.length() > 80 ? str.substring(0, 80) : str);
-            } else if (getter.equals("getRenderer")) {
-               sb.append(" renderer=null");
-            }
-         } catch (NoSuchMethodException ignored) {
-         }
-      }
-
-      for (Object child : (java.util.List<?>)c.getMethod("getChildren").invoke(e)) {
-         dumpElement(sb, child, depth + 1, budget);
-      }
-   }
-
    /** Evicts this recipe's UI from LDLib2's cache, so the next lookup creates a new one. */
    private void dropCachedUi() {
       for (Class<?> c = this.recipe.getClass(); c != null; c = c.getSuperclass()) {
@@ -714,7 +663,6 @@ final class EmiDisplay implements TeiDisplay {
             this.dropCachedUi();
             this.build(want);
             this.cachedX = Integer.MIN_VALUE;
-            dumpUiOnce(this.id, this.currentUi());
          } else if (ui != null && ui != this.builtUi) {
             this.build(want);
             this.cachedX = Integer.MIN_VALUE;
@@ -745,7 +693,21 @@ final class EmiDisplay implements TeiDisplay {
                      continue;
                   }
 
-                  w.render(g, rmx, rmy, delta);
+                  if (w.getClass().getName().equals(LDLIB2_WIDGET)) {
+                     // LDLib2 maps its scissor rectangles to the screen itself; TEI's pose-mapped scissor (meant
+                     // for its own scaled recipes) moved them a second time, clipping away the name, the parts list
+                     // and the multiblock scene.
+                     int saved = dev.lorp.tei.client.gui.DisplayRenderer.poseScissor;
+                     dev.lorp.tei.client.gui.DisplayRenderer.poseScissor = 0;
+
+                     try {
+                        w.render(g, rmx, rmy, delta);
+                     } finally {
+                        dev.lorp.tei.client.gui.DisplayRenderer.poseScissor = saved;
+                     }
+                  } else {
+                     w.render(g, rmx, rmy, delta);
+                  }
                }
             } catch (Throwable var20) {
                this.broken.put(w, Boolean.TRUE);
