@@ -50,6 +50,13 @@ public final class MultiblockPlugin implements ITeiPlugin {
          TrulyEnoughItems.LOGGER.warn("[TEI] Could not read Modern Industrialization multiblocks: {}", var10.toString());
       }
 
+      try {
+         multiblocked2(structures);
+      } catch (ClassNotFoundException e) {
+      } catch (Throwable e) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not read Multiblocked2 multiblocks: {}", e.toString());
+      }
+
       if (!structures.isEmpty()) {
          ItemStack wrench = new ItemStack((ItemLike)BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("modern_industrialization", "wrench")));
          ItemStack icon = !wrench.isEmpty() && wrench.getItem() != Items.AIR ? wrench : structures.getFirst().controller();
@@ -66,6 +73,84 @@ public final class MultiblockPlugin implements ITeiPlugin {
          }
 
          TrulyEnoughItems.LOGGER.info("[TEI] {} multiblocks ({} shapes)", byMachine.size(), structures.size());
+      }
+   }
+
+   /**
+    * Multiblocked2 (MBD2) machines, drawn by TEI's own multiblock view like Modern Industrialization's. MBD2's EMI
+    * "Multiblock Info" page embeds an LDLib2 UI with its own 3D scene; that page is hidden in favour of this one.
+    * Shapes come from the definition's shape-info factory (its saved previews or the pattern's preview), with
+    * placeholders resolved the way MBD2's PatternPreview does.
+    */
+   private static void multiblocked2(List<MultiblockDisplay.Structure> out) throws Exception {
+      Class<?> registries = Class.forName("com.lowdragmc.mbd2.api.registry.MBDRegistries");
+      Class<?> multiblockDef = Class.forName("com.lowdragmc.mbd2.common.machine.definition.MultiblockMachineDefinition");
+      java.lang.reflect.Method resolve = Class.forName("com.lowdragmc.mbd2.api.pattern.PatternPreview")
+         .getDeclaredMethod("resolve", multiblockDef, Class.forName("com.lowdragmc.lowdraglib2.utils.data.BlockInfo"));
+      resolve.setAccessible(true);
+      Iterable<?> defs = (Iterable<?>)registries.getField("MACHINE_DEFINITIONS").get(null);
+      int machines = 0;
+      int empty = 0;
+
+      for (Object def : defs) {
+         if (!multiblockDef.isInstance(def)) {
+            continue;
+         }
+
+         machines++;
+         ResourceLocation machine = (ResourceLocation)call(def, "id");
+         Object[] shapes;
+
+         try {
+            shapes = (Object[])((java.util.function.Function<Object, Object>)call(def, "shapeInfoFactory")).apply(def);
+         } catch (Throwable e) {
+            TrulyEnoughItems.LOGGER.debug("[TEI] MBD2 machine {} has no shape preview: {}", machine, e.toString());
+            continue;
+         }
+
+         net.minecraft.world.item.Item item = (net.minecraft.world.item.Item)call(def, "item");
+         Component title = new ItemStack(item).getHoverName().copy();
+         ResourceLocation id = TrulyEnoughItems.id("multiblock/" + machine.getNamespace() + "/" + machine.getPath());
+         int n = 0;
+
+         for (Object shape : shapes == null ? new Object[0] : shapes) {
+            Object[][][] grid = (Object[][][])call(shape, "getBlocks");
+            Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
+
+            for (int x = 0; grid != null && x < grid.length; x++) {
+               for (int y = 0; grid[x] != null && y < grid[x].length; y++) {
+                  for (int z = 0; grid[x][y] != null && z < grid[x][y].length; z++) {
+                     Object info = grid[x][y][z];
+                     if (info == null) {
+                        continue;
+                     }
+
+                     try {
+                        info = resolve.invoke(null, def, info);
+                     } catch (Throwable ignored) {
+                     }
+
+                     BlockState state = info == null ? null : (BlockState)call(info, "getBlockState");
+                     if (state != null && !state.isAir()) {
+                        blocks.put(new BlockPos(x, y, z), state);
+                     }
+                  }
+               }
+            }
+
+            if (blocks.isEmpty()) {
+               empty++;
+               continue;
+            }
+
+            n++;
+            String alternative = shapes.length > 1 ? String.valueOf(n) : null;
+            out.add(new MultiblockDisplay.Structure(id, title, new ItemStack(item), blocks, Map.of(), Map.of(), Map.of(), alternative));
+         }
+      }
+
+      if (machines > 0) {
+         TrulyEnoughItems.LOGGER.info("[TEI] Multiblocked2: {} multiblock machines, {} empty shapes skipped", machines, empty);
       }
    }
 

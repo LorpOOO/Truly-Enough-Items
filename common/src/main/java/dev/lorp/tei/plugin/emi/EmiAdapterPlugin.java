@@ -94,7 +94,7 @@ public final class EmiAdapterPlugin implements ITeiPlugin {
       ResourceLocation.withDefaultNamespace("smithing")
    );
    private static final Set<String> SKIPPED_CATEGORIES = Set.of(
-      "emi:tag", "emi:ingredient", "emi:resolution", "modern_industrialization:multiblock_shapes", "tei:trade_loot"
+      "emi:tag", "emi:ingredient", "emi:resolution", "modern_industrialization:multiblock_shapes", "mbd2:multiblock_info", "tei:trade_loot"
    );
    private static List<EmiAdapterPlugin.Container> plugins;
    public static volatile Set<ResourceLocation> covered = Set.of();
