@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:hydrogen",
-    {
-      "id": "#c:hydrogen",
-      "required": false
-    }
-  ]
-}

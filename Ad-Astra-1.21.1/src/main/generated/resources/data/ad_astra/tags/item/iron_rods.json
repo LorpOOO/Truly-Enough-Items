@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:iron_rod",
-    {
-      "id": "#c:rods/iron",
-      "required": false
-    }
-  ]
-}

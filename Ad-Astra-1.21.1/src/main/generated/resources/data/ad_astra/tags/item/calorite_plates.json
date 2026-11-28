@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:calorite_plate",
-    {
-      "id": "#c:plates/calorite",
-      "required": false
-    }
-  ]
-}

@@ -1,0 +1,18 @@
+# Gradle / IDE
+.gradle/
+build/
+out/
+.idea/
+*.iml
+
+# Game directories (NeoForge dev client, Fabric dev client and server)
+run/
+run-fabric/
+run-fabric-server/
+
+# Third-party sources kept locally for reference only
+AMIMI-1.21.1/
+Ad-Astra-1.21.1/
+FTB-Quests-main/
+FTB-XMod-Compat-main/
+emi-1.21/

@@ -1,8 +1,0 @@
-{
-  "parent": "tei:item/third_item",
-  "textures": {
-    "first": "minecraft:item/red_dye",
-    "second": "minecraft:item/orange_dye",
-    "third": "minecraft:item/yellow_dye"
-  }
-}

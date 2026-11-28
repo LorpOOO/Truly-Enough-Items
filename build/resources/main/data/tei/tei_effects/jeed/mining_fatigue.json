@@ -1,1 +1,0 @@
-{"type": "tei:effect_provider", "effect": "minecraft:mining_fatigue", "providers": [{"item": "minecraft:elder_guardian_spawn_egg"}, {"item": "minecraft:guardian_spawn_egg"}]}

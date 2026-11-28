@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:calorite_block",
-    {
-      "id": "#c:storage_blocks/calorite",
-      "required": false
-    }
-  ]
-}

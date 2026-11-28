@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:raw_desh",
-    {
-      "id": "#c:raw_materials/desh",
-      "required": false
-    }
-  ]
-}

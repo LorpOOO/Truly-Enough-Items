@@ -1,9 +1,0 @@
-{
-  "values": [
-    "ad_astra:ostrum_ingot",
-    {
-      "id": "#c:ingots/ostrum",
-      "required": false
-    }
-  ]
-}
