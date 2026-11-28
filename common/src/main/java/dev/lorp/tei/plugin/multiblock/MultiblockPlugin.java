@@ -50,8 +50,10 @@ public final class MultiblockPlugin implements ITeiPlugin {
          TrulyEnoughItems.LOGGER.warn("[TEI] Could not read Modern Industrialization multiblocks: {}", var10.toString());
       }
 
+      List<MultiblockDisplay.Structure> mbd2 = new ArrayList<>();
+
       try {
-         multiblocked2(structures);
+         multiblocked2(mbd2);
       } catch (ClassNotFoundException e) {
       } catch (Throwable e) {
          TrulyEnoughItems.LOGGER.warn("[TEI] Could not read Multiblocked2 multiblocks: {}", e.toString());
@@ -73,6 +75,32 @@ public final class MultiblockPlugin implements ITeiPlugin {
          }
 
          TrulyEnoughItems.LOGGER.info("[TEI] {} multiblocks ({} shapes)", byMachine.size(), structures.size());
+      }
+
+      if (!mbd2.isEmpty()) {
+         // MBD2's own "Multiblock Info" tab (same id, name and workstations as its EMI category, which TEI hides),
+         // drawn by TEI's multiblock view instead of the embedded LDLib2 scene.
+         Map<ResourceLocation, List<MultiblockDisplay.Structure>> byMachine = new LinkedHashMap<>();
+
+         for (MultiblockDisplay.Structure s : mbd2) {
+            byMachine.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(s);
+         }
+
+         List<ItemStack> workstations = byMachine.values().stream().map(v -> v.getFirst().controller()).toList();
+         TeiCategory cat = new TeiCategory(
+            ResourceLocation.fromNamespaceAndPath("mbd2", "multiblock_info"),
+            Component.translatableWithFallback("emi.category.mbd2.multiblock_info", "Multiblock Info"),
+            new ItemStack(Items.STRUCTURE_BLOCK),
+            CATEGORY.width(),
+            CATEGORY.height(),
+            workstations,
+            CATEGORY.order() + 1
+         );
+         r.addCategory(cat);
+
+         for (List<MultiblockDisplay.Structure> variants : byMachine.values()) {
+            r.addDisplay(new MultiblockDisplay(variants, cat));
+         }
       }
    }
 
