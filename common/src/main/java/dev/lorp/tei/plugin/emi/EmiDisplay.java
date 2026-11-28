@@ -53,6 +53,8 @@ final class EmiDisplay implements TeiDisplay {
    private final int width;
    private final int naturalHeight;
    private int height;
+   /** The recipe draws past a shortened height (e.g. an LDLib2 UI sized to the full display): keep it whole, scaled. */
+   private boolean fullHeight;
    private final List<EmiRecipeDecorator> decorators;
    private final List<Widget> widgets = new ArrayList<>();
    private final List<TeiSlot> all = new ArrayList<>();
@@ -103,10 +105,29 @@ final class EmiDisplay implements TeiDisplay {
 
       this.tree = supportsTree;
       this.build(this.currentHeight());
+      if (!this.fullHeight && this.height < this.naturalHeight && this.widgetsBottom() > this.height) {
+         // Widgets that ignore the holder's height (LDLib2 lays its UI out at getDisplayHeight) would be cut by the frame.
+         this.fullHeight = true;
+         this.build(this.naturalHeight);
+      }
+   }
+
+   private int widgetsBottom() {
+      int bottom = 0;
+
+      for (Widget w : this.widgets) {
+         try {
+            Bounds b = w.getBounds();
+            bottom = Math.max(bottom, b.bottom());
+         } catch (Throwable ignored) {
+         }
+      }
+
+      return bottom;
    }
 
    private int currentHeight() {
-      return this.naturalHeight <= 120 ? this.naturalHeight : Math.max(18, Math.min(this.naturalHeight, RecipeScreen.verticalRecipeSpace(this.category)));
+      return this.fullHeight || this.naturalHeight <= 120 ? this.naturalHeight : Math.max(18, Math.min(this.naturalHeight, RecipeScreen.verticalRecipeSpace(this.category)));
    }
 
    private void build(int buildHeight) {
