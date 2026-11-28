@@ -125,7 +125,7 @@ public final class EffectScreens {
          EffectScreens.Hit h = hit(screen, (double)mouseX, (double)mouseY, IEffectScreenExtension.CallReason.TOOLTIP);
          if (h != null && !h.vanillaTooltip()) {
             List<Component> lines = new ArrayList<>(EffectIngredients.tooltip(h.effect(), h.showDuration()));
-            graphics.renderComponentTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY);
+            dev.lorp.tei.client.TeiClient.inScreenSpace(graphics, () -> graphics.renderComponentTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY));
          }
       }
    }

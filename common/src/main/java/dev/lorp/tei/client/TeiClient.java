@@ -148,8 +148,65 @@ public final class TeiClient {
 
    public static void onScreenRenderLast(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
       if (ItemListOverlay.supports(screen)) {
-         PinnedOverlay.INSTANCE.render(screen, graphics, mouseX, mouseY);
+         inScreenSpace(graphics, () -> PinnedOverlay.INSTANCE.render(screen, graphics, mouseX, mouseY));
       }
+   }
+
+   /**
+    * Runs TEI's overlay drawing with a clean pose. Some screens leave their own translation on the pose stack when
+    * they finish rendering (LDLib2's container screens keep the window's leftPos/topPos), which drew TEI's sidebars
+    * that far off: the left one over the machine, the right one past the screen edge, while clicks and tooltips,
+    * worked out in real screen coordinates, still found the items there.
+    */
+   public static void inScreenSpace(GuiGraphics graphics, Runnable draw) {
+      com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
+      org.joml.Matrix4f p = pose.last().pose();
+      org.joml.Matrix4fStack mv = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
+      // The GUI model-view normally only holds a depth offset; anything in X/Y or a scale is left over from the screen.
+      boolean poseOff = (p.properties() & org.joml.Matrix4fc.PROPERTY_IDENTITY) == 0 && !isIdentity(p);
+      boolean mvOff = mv.m30() != 0.0F || mv.m31() != 0.0F || mv.m00() != 1.0F || mv.m11() != 1.0F;
+      if (!poseOff && !mvOff) {
+         draw.run();
+         return;
+      }
+
+      if (LEAK_LOGGED.add(Minecraft.getInstance().screen == null ? Object.class : Minecraft.getInstance().screen.getClass())) {
+         dev.lorp.tei.TrulyEnoughItems.LOGGER.info(
+            "[TEI] {} left a render offset (pose {}, {} / model-view {}, {}); TEI draws in screen space",
+            Minecraft.getInstance().screen == null ? "?" : Minecraft.getInstance().screen.getClass().getName(), p.m30(), p.m31(), mv.m30(), mv.m31()
+         );
+      }
+
+      // What the screen already queued must be drawn with its own matrices before they change.
+      graphics.flush();
+      if (mvOff) {
+         float z = mv.m32();
+         mv.pushMatrix();
+         mv.identity().translate(0.0F, 0.0F, z);
+         com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+      }
+
+      pose.pushPose();
+      pose.last().pose().identity();
+      pose.last().normal().identity();
+
+      try {
+         draw.run();
+      } finally {
+         graphics.flush();
+         pose.popPose();
+         if (mvOff) {
+            mv.popMatrix();
+            com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+         }
+      }
+   }
+
+   private static final java.util.Set<Class<?>> LEAK_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   private static boolean isIdentity(org.joml.Matrix4f m) {
+      return m.m00() == 1.0F && m.m11() == 1.0F && m.m22() == 1.0F && m.m30() == 0.0F && m.m31() == 0.0F && m.m32() == 0.0F
+         && m.m01() == 0.0F && m.m10() == 0.0F;
    }
 
    private static void onIndexSwap() {
@@ -173,6 +230,10 @@ public final class TeiClient {
    }
 
    public static void onScreenRender(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      inScreenSpace(graphics, () -> renderOverlay(screen, graphics, mouseX, mouseY, partialTick));
+   }
+
+   private static void renderOverlay(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
       if (ItemListOverlay.supports(screen)) {
          long s = TeiBenchmark.ENABLED ? System.nanoTime() : 0L;
          if (TeiBenchmark.ENABLED) {
