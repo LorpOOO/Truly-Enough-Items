@@ -69,31 +69,6 @@ public final class LdLib2Screens {
       }
    }
 
-   /** Whether {@code screen} shows an LDLib2 ModularUI (TEI then works out its window itself). */
-   public static boolean handles(Screen screen) {
-      if (!LOADED || !init()) {
-         return false;
-      }
-
-      try {
-         return root(screen) != null;
-      } catch (Throwable e) {
-         return false;
-      }
-   }
-
-   private static final java.util.Set<Class<?>> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-   /** One line per LDLib2 screen class with the boxes TEI considered, so a misplaced layout can be read from the log. */
-   public static void logOnce(Screen screen, @Nullable ExclusionAreas.Rect container, @Nullable ExclusionAreas.Rect chosen) {
-      if (LOGGED.add(screen.getClass())) {
-         TrulyEnoughItems.LOGGER.info(
-            "[TEI] LDLib2 screen {} ({}x{}): container box {}, LDLib2 layout {} ({}), using {}",
-            screen.getClass().getName(), screen.width, screen.height, container, cachedBounds, mapped ? "mapped" : "raw", chosen
-         );
-      }
-   }
-
    public static List<ExclusionAreas.Rect> extraAreas(Screen screen) {
       if (!LOADED) {
          return List.of();
