@@ -1,0 +1,8 @@
+{
+  "modern_industrialization:ultradense_metal_ball": "modern_industrialization:electric_age/component/craft/ultradense_metal_ball_asbl",
+  "modern_industrialization:lead_plate": "modern_industrialization:materials/lead/compressor/main",
+  "minecraft:furnace": "minecraft:furnace",
+  "minecraft:smooth_stone": "minecraft:smooth_stone",
+  "minecraft:iron_ingot": "minecraft:iron_ingot_from_smelting_raw_iron",
+  "minecraft:stone": "minecraft:stone"
+}

@@ -1,0 +1,23 @@
+{
+  "_comment": "Rename this file to composite_groups.json to enable it. A group can include other groups with {"group": "<id>"} and whole mods with {"mod": "<modid>"}. Groups that include others are matched first, and "remove" can hide the parts that were folded in.",
+  "groups": [
+    {
+      "id": "tei:nature",
+      "name": "Nature",
+      "entries": [
+        {"group": "tei:flowers"},
+        {"group": "tei:seeds"},
+        {"group": "tei:effects"}
+      ]
+    },
+    {
+      "id": "tei:mod_create",
+      "name": "Create",
+      "entries": [
+        {"mod": "create"},
+        {"type": "tei:mod", "mod": "createaddition"}
+      ]
+    }
+  ],
+  "remove": ["tei:flowers", "tei:seeds", "tei:effects"]
+}

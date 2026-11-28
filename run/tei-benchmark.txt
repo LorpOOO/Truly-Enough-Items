@@ -1,0 +1,284 @@
+TEI benchmark  2026-11-22T11:03:25
+Index: 17725 displays, 115 categories, 4513 list entries
+
+== Index build (first, cold) ==
+total until swap 1529 ms  (main thread 789 ms, of which item collection 102 ms; background build 251 ms)
+main thread in 14 slices, largest slice 125.4 ms; item list visible after 201 ms
+longest single step: 125.3 ms in tei:emi_adapter step (longest unit 109.1 ms: emi register tei)
+main-thread prepare per plugin:
+  tei:jei_adapter                 410.6 ms
+  jei: build displays             277.8 ms
+  tei:emi_adapter                 224.6 ms
+  jei build: setRecipe (mods)     162.9 ms
+  jei build cat: create:automatic_shaped     79.9 ms
+  jei stage: registerRecipes       73.3 ms
+  jei mod: create:jei_plugin       68.2 ms
+  jei build: new JeiDisplay        66.3 ms
+  jei build cat: farmersdelight:cutting     56.1 ms
+  emi: build displays              42.4 ms
+  tei:villager_trades              40.5 ms
+  jei stage: registerCategories     32.8 ms
+  jei mod: modern_industrialization:viewer     23.2 ms
+  jei build: createRecipeExtras     21.5 ms
+  jei mod: createcybernetics:jei_plugin     11.2 ms
+  jei build cat: modern_industrialization:assembler      9.9 ms
+  jei build cat: modern_industrialization:bronze_cutting_machine      8.7 ms
+  jei build cat: modern_industrialization:bronze_mixer      8.0 ms
+  jei mod: farmersdelight:jei_plugin      7.2 ms
+  jei build cat: create:automatic_brewing      6.7 ms
+  jei build cat: create:automatic_shapeless      6.6 ms
+  jei build: finish()               6.1 ms
+  jei build cat: create:crushing      5.8 ms
+  jei build cat: farmersdelight:cooking      5.5 ms
+  tei:effects                       5.2 ms
+  jei build cat: createcybernetics:engineering_table      5.0 ms
+  jei build cat: modern_industrialization:bronze_macerator      4.6 ms
+  jei build cat: modern_industrialization:chemical_reactor      4.1 ms
+  jei build cat: create:automatic_packing      4.0 ms
+  jei build cat: createcybernetics:cyberware_anvil_repair      3.8 ms
+  jei build cat: create:mechanical_crafting      3.7 ms
+  jei build cat: create:deploying      3.5 ms
+  jei build cat: modern_industrialization:centrifuge      3.1 ms
+  jei build cat: modern_industrialization:steel_packer      3.0 ms
+  jei stage: registerGuiHandlers      3.0 ms
+  jei build cat: modern_industrialization:forge_hammer      2.9 ms
+  jei build cat: create:spout_filling      2.8 ms
+  jei build cat: create:draining      2.6 ms
+  jei stage: registerRecipeCatalysts      2.3 ms
+  jei mod: ad_astra:jei             2.3 ms
+register per plugin (parallel, wall time each):
+  tei:vanilla_extra                69.5 ms
+  tei:vanilla                      63.7 ms
+  tei:multiblocks                  35.0 ms
+  tei:structures                   26.0 ms
+  tei:ore_generation                8.7 ms
+  tei:effects                       5.4 ms
+  tei:emi_adapter                   2.8 ms
+  tei:jei_adapter                   2.3 ms
+  tei:villager_trades               0.8 ms
+  tei:generic                       0.1 ms
+  tei:fluids                        0.0 ms
+  tei:ftbquests                     0.0 ms
+
+== Index rebuilds (warm) ==
+rebuild 1: 1134 ms  (main thread 417 ms in 32 slices, largest slice 70.7 ms)
+  longest single step: 70.6 ms in tei:jei_adapter step (longest unit 63.4 ms: jei recipe in modern_industrialization:centrifuge)
+rebuild 2: 298 ms  (main thread 139 ms in 14 slices, largest slice 23.2 ms)
+  longest single step: 18.9 ms in tei:emi_adapter step (longest unit 16.0 ms: emi register modern_industrialization)
+rebuild 3: 329 ms  (main thread 132 ms in 14 slices, largest slice 20.4 ms)
+  longest single step: 18.1 ms in tei:emi_adapter step (longest unit 15.5 ms: emi register modern_industrialization)
+last warm prepare per plugin:
+  tei:jei_adapter                  90.2 ms
+  jei: build displays              63.5 ms
+  tei:emi_adapter                  35.1 ms
+  jei stage: registerRecipes       22.9 ms
+  jei build: setRecipe (mods)      22.6 ms
+  jei mod: create:jei_plugin       14.7 ms
+  jei build cat: create:automatic_shaped     13.1 ms
+  jei build: new JeiDisplay        12.7 ms
+  emi: build displays              11.0 ms
+  jei build: createRecipeExtras     10.9 ms
+  jei mod: modern_industrialization:viewer      5.9 ms
+  jei build cat: modern_industrialization:bronze_cutting_machine      4.8 ms
+  jei build: finish()               3.8 ms
+  jei mod: createcybernetics:jei_plugin      3.6 ms
+  jei build cat: modern_industrialization:assembler      3.1 ms
+  jei build cat: create:automatic_shapeless      2.4 ms
+  jei build cat: modern_industrialization:bronze_mixer      1.8 ms
+  jei build cat: create:spout_filling      1.6 ms
+  jei build cat: create:automatic_packing      1.5 ms
+  jei build cat: create:automatic_brewing      1.5 ms
+  jei build cat: createcybernetics:cyberware_anvil_repair      1.4 ms
+  jei build cat: create:crushing      1.3 ms
+  jei build cat: modern_industrialization:centrifuge      1.2 ms
+  jei build cat: modern_industrialization:bronze_macerator      1.2 ms
+  jei build cat: create:draining      1.2 ms
+  jei build cat: modern_industrialization:forge_hammer      1.1 ms
+  tei:effects                       1.1 ms
+  jei build cat: modern_industrialization:chemical_reactor      1.1 ms
+  jei build cat: modern_industrialization:steel_packer      1.1 ms
+  jei build cat: createcybernetics:engineering_table      1.0 ms
+  jei stage: registerRecipeCatalysts      0.8 ms
+  jei build cat: create:mechanical_crafting      0.8 ms
+  jei build cat: create:block_cutting      0.7 ms
+  jei build cat: modern_industrialization:bronze_furnace      0.7 ms
+  jei stage: registerCategories      0.7 ms
+  jei build cat: modern_industrialization:steel_unpacker      0.7 ms
+  jei build cat: create:deploying      0.6 ms
+  jei build cat: create:fan_blasting      0.5 ms
+  jei build cat: createcybernetics:engineering_deconstruct      0.5 ms
+  jei build cat: farmersdelight:cutting      0.5 ms
+last warm register per plugin:
+  tei:vanilla_extra                67.9 ms
+  tei:vanilla                      64.9 ms
+  tei:multiblocks                  51.1 ms
+  tei:structures                   43.4 ms
+  tei:effects                      36.2 ms
+  tei:jei_adapter                   2.0 ms
+  tei:ore_generation                0.6 ms
+  tei:villager_trades               0.5 ms
+  tei:emi_adapter                   0.3 ms
+  tei:generic                       0.0 ms
+  tei:ftbquests                     0.0 ms
+  tei:fluids                        0.0 ms
+displays per category namespace:
+  create                         5153
+  minecraft                      4907
+  tei                            3386
+  modern_industrialization       3296
+  createcybernetics               826
+  farmersdelight                  135
+  ad_astra                         22
+main-thread samples during the first build (top frames outside the JDK, 1 sample ~1 ms):
+     516  [class loading from] net.neoforged.devlaunch.Main.main:57
+      30  dev.lorp.tei.plugin.jei.JeiProxy.of:58
+      27  net.minecraft.world.item.ItemStack.<init>:265
+      20  cpw.mods.cl.ModuleClassLoader.readerToClass:196
+      11  it.unimi.dsi.fastutil.objects.AbstractReference2ObjectMap$BasicEntry.hashCode:138
+      10  dev.lorp.tei.plugin.jei.JeiAdapterPlugin$JeiDisplay.slotView:1984
+      10  net.minecraft.world.item.ItemStack.<init>:258
+       9  cpw.mods.niofs.union.UnionFileSystem.byteChannel:393
+       8  [class loading from] dev.lorp.tei.plugin.jei.JeiProxy$1.computeValue:22
+       7  net.minecraft.core.MappedRegistry.getKey:172
+       7  dev.lorp.tei.plugin.jei.JeiProxy$1.computeValue:22
+       7  dev.lorp.tei.plugin.jei.JeiLayout$LayoutBuilder.addSlot:150
+       6  com.google.common.collect.TransformedIterator.hasNext:46
+       5  [class loading from] net.minecraft.world.item.CreativeModeTabs.lambda$bootstrap$9:1108
+       5  com.google.common.collect.Iterators$6.transform:829
+       5  dev.lorp.tei.plugin.jei.JeiAdapterPlugin$JeiDisplay.slotView:1986
+       5  net.minecraft.world.item.component.ItemLore.hashCode:19
+       5  net.minecraft.world.item.ItemStack.getItem:326
+       4  com.google.common.collect.Lists$TransformingRandomAccessList.listIterator:628
+       4  dev.lorp.tei.api.TeiSlot.<init>:10
+       4  dev.lorp.tei.plugin.jei.JeiProxy.lambda$of$0:36
+       4  mezz.jei.api.gui.builder.IIngredientAcceptor.addIngredients:24
+       3  dev.lorp.tei.plugin.vanilla.VillagerTradesPlugin.sample:186
+       3  aztech.modern_industrialization.client.compat.viewer.usage.MachineCategory.getOffset:241
+       3  net.minecraft.world.item.ItemStack.<init>:262
+       3  aztech.modern_industrialization.client.compat.viewer.impl.jei.ViewerCategoryJei$1$1.ingredient:183
+       3  org.apache.commons.lang3.Validate.toSupplier:1041
+       3  net.minecraft.world.item.ItemStack.copy:556
+       3  com.yanny.ali.emi.compatibility.EmiCompatibility.lambda$registerData$0:99
+       3  dev.lorp.tei.plugin.jei.JeiAdapterPlugin$JeiDisplay.teiSlot:1472
+       3  net.minecraft.core.MappedRegistry.wrapAsHolder:220
+       2  dev.lorp.tei.core.IndexManager.publishItemsOnly:261
+       2  aztech.modern_industrialization.machines.recipe.RecipeConversions.ofStonecutting:77
+       2  it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap.hashCode:1329
+       2  net.minecraft.world.item.ItemStack.getCount:1040
+       2  net.minecraft.world.flag.FeatureElement.isEnabled:16
+       2  dev.lorp.tei.plugin.jei.JeiLayout$SlotBuilder.addIngredients:248
+       2  aztech.modern_industrialization.client.compat.viewer.usage.MachineCategory.getOffset:240
+       2  org.apache.logging.log4j.core.impl.MutableLogEvent.initTime:329
+       2  dev.lorp.tei.plugin.emi.EmiAdapterPlugin.buildDisplays:449
+
+== Search (4513 list entries, 20 runs each) ==
+query                  first ms   avg ms   min ms    hits
+a                          5.16     0.37     0.30    4509
+iron                       0.47     0.36     0.34      70
+diamond                    0.44     0.37     0.35      27
+ingot                      0.45     0.40     0.36      80
+electric_macerator         0.43     0.35     0.31       1
+@mekanism                  0.49     0.23     0.23       0
+#c:ingots                  4.31     0.30     0.26      45
+$energy                    0.17     0.14     0.13       0
+-a                         0.67     0.27     0.21       4
+iron|gold                  0.36     0.41     0.34       0
+
+== Lookups (1129 list entries) ==
+recipes: avg 41.9 us, max 10.92 ms, 8350 displays total
+uses:    avg 66.3 us, max 3.01 ms, 23807 displays total
+
+== Frames: Inventory + item list (310 frames, FPS unlimited) ==
+whole frame                      avg  4.547 ms  p50  4.017  p95  9.832  max 23.084  (~220 FPS)
+screen render (vanilla + TEI)    avg  1.828 ms  p50  1.794  p95  2.445  max  3.585
+TEI item list overlay            avg  0.529 ms  p50  0.500  p95  0.753  max  1.516
+  item list overlay samples (top frames, ~1 ms each):
+       169  [class loading from] net.neoforged.devlaunch.Main.main:57
+        67  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:77
+        39  com.mojang.blaze3d.vertex.BufferBuilder.addVertex:266
+        17  [tei] dev.lorp.tei.client.gui.TeiDraw.centered:168
+        13  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderSearch:2359
+        12  org.lwjgl.opengl.GL15C.nglBufferData:-2
+         7  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:112
+         6  [tei] dev.lorp.tei.client.gui.ItemBatch.add:25
+         5  [tei] dev.lorp.tei.client.TeiGroups.lambda$resolve$1:171
+         4  net.minecraft.client.renderer.entity.ItemRenderer.renderModelLists:95
+         3  dev.lorp.tei.client.TeiGroups.lambda$resolve$1:171
+         3  net.minecraft.client.renderer.ItemModelShaper.getItemModel:26
+         3  net.minecraft.core.Holder$Reference.is:169
+         3  it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap.get:321
+         3  [tei] dev.lorp.tei.client.gui.ItemListOverlay.jeiExclusions:454
+         3  [tei] dev.lorp.tei.client.gui.ItemListOverlay$StackKey.hashCode:3497
+         3  [tei] dev.lorp.tei.client.gui.TeiDraw.pageText:227
+         3  net.minecraft.client.renderer.RenderStateShard.setupRenderState:365
+         2  [class loading from] it.unimi.dsi.fastutil.bytes.ByteArrayList.<init>:100
+         2  cpw.mods.niofs.union.UnionFileSystem.byteChannel:393
+         2  [tei] dev.lorp.tei.client.gui.TeiDraw.tex:30
+         2  net.minecraft.client.StringSplitter$WidthLimitedCharSink.<init>:449
+         2  net.neoforged.neoforge.client.extensions.IBakedModelExtension.applyTransform:66
+         2  dev.ftb.mods.ftblibrary.sidebar.SidebarButtonManager.getButtons:151
+         2  net.minecraft.client.StringSplitter.stringWidth:44
+
+== Frames: Recipe screen: uses of iron ingot (340 frames, FPS unlimited) ==
+whole frame                      avg  3.034 ms  p50  2.781  p95  5.916  max  9.855  (~330 FPS)
+screen render (vanilla + TEI)    avg  0.986 ms  p50  0.977  p95  1.386  max  1.849
+TEI item list overlay            avg  0.565 ms  p50  0.571  p95  0.838  max  0.957
+  item list overlay samples (top frames, ~1 ms each):
+       164  [class loading from] net.neoforged.devlaunch.Main.main:57
+        86  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:77
+        64  com.mojang.blaze3d.vertex.BufferBuilder.addVertex:266
+        14  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:112
+        11  org.lwjgl.opengl.GL15C.nglBufferData:-2
+        10  dev.lorp.tei.client.gui.ItemBatch.add:25
+        10  [tei] dev.lorp.tei.client.gui.ItemBatch.add:25
+         8  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderEntry:2261
+         8  net.minecraft.client.renderer.entity.ItemRenderer.render:135
+         8  dev.lorp.tei.client.gui.ItemListOverlay.renderEntry:2261
+         7  [tei] dev.lorp.tei.client.gui.TeiDraw.centered:168
+         6  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderSearch:2359
+         5  org.joml.Matrix4f.rotate:11295
+         4  [tei] dev.lorp.tei.client.gui.TeiDraw.pageText:227
+         3  dev.lorp.tei.client.ExclusionAreas$Rect.equals:91
+         3  net.minecraft.client.renderer.entity.ItemRenderer.renderModelLists:95
+         3  [tei] dev.lorp.tei.client.ExclusionAreas$Rect.equals:91
+         2  [tei] dev.lorp.tei.client.gui.TeiDraw.tex:30
+         2  it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get:327
+         2  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderSearch:2348
+         2  dev.lorp.tei.client.gui.ItemListOverlay.renderSearch:2348
+         2  net.minecraft.client.renderer.MultiBufferSource$BufferSource.getBuffer:43
+         2  dev.lorp.tei.client.gui.ItemBatch.flush:118
+         2  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:118
+         1  dev.lorp.tei.client.gui.ItemListOverlay$Space.scrolling:3371
+
+== Frames: Recipe screen: piston recipes (398 frames, FPS unlimited) ==
+whole frame                      avg  2.619 ms  p50  2.438  p95  5.338  max  7.031  (~382 FPS)
+screen render (vanilla + TEI)    avg  0.770 ms  p50  0.733  p95  1.157  max  1.430
+TEI item list overlay            avg  0.473 ms  p50  0.431  p95  0.805  max  1.065
+  item list overlay samples (top frames, ~1 ms each):
+       153  [class loading from] net.neoforged.devlaunch.Main.main:57
+       113  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:77
+        90  com.mojang.blaze3d.vertex.BufferBuilder.addVertex:266
+         9  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderSearch:2359
+         9  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:112
+         7  org.lwjgl.opengl.GL15C.nglBufferData:-2
+         5  net.minecraft.client.renderer.entity.ItemRenderer.render:135
+         4  [tei] dev.lorp.tei.client.gui.ItemListOverlay.renderEntry:2261
+         4  net.minecraft.core.Holder$Reference.is:169
+         4  [tei] dev.lorp.tei.client.gui.TeiDraw.centered:168
+         4  org.joml.Matrix4f.rotate:11295
+         4  dev.lorp.tei.client.gui.ItemListOverlay.renderEntry:2261
+         3  it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get:327
+         3  net.minecraft.client.renderer.entity.ItemRenderer.renderModelLists:95
+         2  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:71
+         2  dev.lorp.tei.client.ExclusionAreas$Rect.equals:91
+         2  org.lwjgl.opengl.GL20C.glUseProgram:-2
+         2  net.minecraft.client.StringSplitter.stringWidth:44
+         2  net.minecraft.client.renderer.MultiBufferSource$BufferSource.getBuffer:43
+         2  it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap.get:321
+         2  com.mojang.blaze3d.vertex.PoseStack.pushPose:58
+         2  [tei] dev.lorp.tei.client.ExclusionAreas$Rect.equals:91
+         1  org.joml.Matrix4f.translateGeneric:6587
+         1  net.neoforged.neoforge.client.NeoForgeRenderTypes$CustomizableTextureState.setupRenderState:349
+         1  [tei] dev.lorp.tei.client.gui.ItemBatch.flush:72
+
+== Memory == heap used after GC: 943 MB of 4096 MB max

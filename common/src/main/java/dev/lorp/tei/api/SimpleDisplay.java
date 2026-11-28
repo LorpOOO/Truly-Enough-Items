@@ -1,0 +1,171 @@
+package dev.lorp.tei.api;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+
+public class SimpleDisplay implements TeiDisplay {
+   @Nullable
+   private final ResourceLocation id;
+   private final TeiCategory category;
+   private final List<TeiSlot> slots;
+   private final List<SimpleDisplay.Decorator> decorators;
+   private final List<SimpleDisplay.TooltipArea> tooltips;
+   private final int width;
+   private final int height;
+   @Nullable
+   private final SimpleDisplay.Background background;
+   @Nullable
+   private final SimpleDisplay.Overlay overlay;
+
+   protected SimpleDisplay(SimpleDisplay.Builder b) {
+      this.width = b.width;
+      this.background = b.background;
+      this.overlay = b.overlay;
+      this.height = b.height;
+      this.id = b.id;
+      this.category = b.category;
+      this.slots = List.copyOf(b.slots);
+      this.decorators = List.copyOf(b.decorators);
+      this.tooltips = List.copyOf(b.tooltips);
+   }
+
+   public static SimpleDisplay.Builder builder(TeiCategory category, @Nullable ResourceLocation id) {
+      return new SimpleDisplay.Builder(category, id);
+   }
+
+   @Nullable
+   @Override
+   public ResourceLocation id() {
+      return this.id;
+   }
+
+   @Override
+   public TeiCategory category() {
+      return this.category;
+   }
+
+   @Override
+   public List<TeiSlot> slots() {
+      return this.slots;
+   }
+
+   @Override
+   public int width() {
+      return this.width > 0 ? this.width : this.category.width();
+   }
+
+   @Override
+   public int height() {
+      return this.height > 0 ? this.height : this.category.height();
+   }
+
+   @Override
+   public void renderOverlay(GuiGraphics graphics, Font font, int x, int y) {
+      if (this.overlay != null) {
+         this.overlay.render(graphics, font, x, y);
+      }
+   }
+
+   @Override
+   public void renderBackground(GuiGraphics graphics, int x, int y) {
+      if (this.background != null) {
+         this.background.render(graphics, x, y);
+      }
+   }
+
+   @Override
+   public void render(GuiGraphics graphics, Font font, int x, int y, int mouseX, int mouseY, long tick) {
+      for (SimpleDisplay.Decorator d : this.decorators) {
+         d.render(graphics, font, x, y, mouseX, mouseY, tick);
+      }
+   }
+
+   @Override
+   public List<Component> tooltip(int relX, int relY) {
+      for (SimpleDisplay.TooltipArea a : this.tooltips) {
+         if (relX >= a.x && relX < a.x + a.w && relY >= a.y && relY < a.y + a.h) {
+            return a.lines;
+         }
+      }
+
+      return List.of();
+   }
+
+   @FunctionalInterface
+   public interface Background {
+      void render(GuiGraphics var1, int var2, int var3);
+   }
+
+   public static final class Builder {
+      private final TeiCategory category;
+      @Nullable
+      private final ResourceLocation id;
+      private final List<TeiSlot> slots = new ArrayList<>();
+      private final List<SimpleDisplay.Decorator> decorators = new ArrayList<>();
+      private final List<SimpleDisplay.TooltipArea> tooltips = new ArrayList<>();
+      private int width = -1;
+      private int height = -1;
+      @Nullable
+      private SimpleDisplay.Background background;
+      @Nullable
+      private SimpleDisplay.Overlay overlay;
+
+      private Builder(TeiCategory category, @Nullable ResourceLocation id) {
+         this.category = category;
+         this.id = id;
+      }
+
+      public SimpleDisplay.Builder slot(TeiSlot slot) {
+         this.slots.add(slot);
+         return this;
+      }
+
+      public SimpleDisplay.Builder decorate(SimpleDisplay.Decorator decorator) {
+         this.decorators.add(decorator);
+         return this;
+      }
+
+      public SimpleDisplay.Builder tooltip(int x, int y, int w, int h, List<Component> lines) {
+         this.tooltips.add(new SimpleDisplay.TooltipArea(x, y, w, h, List.copyOf(lines)));
+         return this;
+      }
+
+      public SimpleDisplay.Builder overlay(SimpleDisplay.Overlay overlay) {
+         this.overlay = overlay;
+         return this;
+      }
+
+      public SimpleDisplay.Builder background(SimpleDisplay.Background background) {
+         this.background = background;
+         return this;
+      }
+
+      public SimpleDisplay.Builder size(int width, int height) {
+         this.width = width;
+         this.height = height;
+         return this;
+      }
+
+      public SimpleDisplay build() {
+         return new SimpleDisplay(this);
+      }
+   }
+
+   @FunctionalInterface
+   public interface Decorator {
+      void render(GuiGraphics var1, Font var2, int var3, int var4, int var5, int var6, long var7);
+   }
+
+   @FunctionalInterface
+   public interface Overlay {
+      void render(GuiGraphics var1, Font var2, int var3, int var4);
+   }
+
+   public static record TooltipArea(int x, int y, int w, int h, List<Component> lines) {
+   }
+}

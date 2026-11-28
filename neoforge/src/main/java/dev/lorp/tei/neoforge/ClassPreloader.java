@@ -1,0 +1,86 @@
+package dev.lorp.tei.neoforge;
+
+import dev.lorp.tei.TrulyEnoughItems;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforgespi.language.ModFileScanData;
+import net.neoforged.neoforgespi.language.ModFileScanData.AnnotationData;
+import net.neoforged.neoforgespi.language.ModFileScanData.ClassData;
+import org.objectweb.asm.Type;
+
+public final class ClassPreloader {
+   private static final Type MIXIN = Type.getType("Lorg/spongepowered/asm/mixin/Mixin;");
+   private static final Set<Type> PLUGINS = Set.of(Type.getType("Lmezz/jei/api/JeiPlugin;"), Type.getType("Ldev/emi/emi/api/EmiEntrypoint;"));
+   private static boolean started;
+
+   private ClassPreloader() {
+   }
+
+   public static void start() {
+      if (!started) {
+         started = true;
+
+         List<String> names;
+         try {
+            names = collect();
+         } catch (Throwable var3) {
+            TrulyEnoughItems.LOGGER.debug("[TEI] Class preloading skipped", var3);
+            return;
+         }
+
+         ClassLoader loader = TrulyEnoughItems.class.getClassLoader();
+         Thread t = new Thread(() -> {
+            long s = System.nanoTime();
+            int ok = 0;
+
+            for (String n : names) {
+               try {
+                  Class.forName(n, false, loader);
+                  ok++;
+               } catch (Throwable var8) {
+               }
+            }
+
+            TrulyEnoughItems.LOGGER.info("[TEI] Preloaded {} of {} classes in {} ms", new Object[]{ok, names.size(), (System.nanoTime() - s) / 1000000L});
+         }, "TEI-Preload");
+         t.setDaemon(true);
+         t.setPriority(1);
+         t.start();
+      }
+   }
+
+   private static List<String> collect() {
+      List<String> plugins = new ArrayList<>();
+      List<String> own = new ArrayList<>();
+
+      for (ModFileScanData data : ModList.get().getAllScanData()) {
+         boolean tei = data.getIModInfoData().stream().anyMatch(f -> f.getMods().stream().anyMatch(m -> m.getModId().equals("tei")));
+         Set<String> mixins = new HashSet<>();
+
+         for (AnnotationData a : data.getAnnotations()) {
+            if (a.annotationType().equals(MIXIN)) {
+               mixins.add(a.clazz().getClassName());
+            } else if (PLUGINS.contains(a.annotationType())) {
+               plugins.add(a.clazz().getClassName());
+            }
+         }
+
+         if (tei) {
+            for (ClassData c : data.getClasses()) {
+               String n = c.clazz().getClassName();
+               if (!mixins.contains(n) && !n.contains(".mixin.") && !n.endsWith("package-info")) {
+                  own.add(n);
+               }
+            }
+         }
+      }
+
+      List<String> out = new ArrayList<>(plugins.size() + own.size());
+      out.addAll(plugins);
+      out.addAll(own);
+      return out;
+   }
+}

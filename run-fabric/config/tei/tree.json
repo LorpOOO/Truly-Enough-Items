@@ -1,0 +1,8 @@
+{
+  "goal": "minecraft:netherite_pickaxe_smithing",
+  "item": "minecraft:netherite_pickaxe",
+  "batches": 1,
+  "crafting": false,
+  "auto": true,
+  "resolutions": {}
+}

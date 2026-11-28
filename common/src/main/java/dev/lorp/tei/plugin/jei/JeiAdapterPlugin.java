@@ -1,0 +1,2865 @@
+package dev.lorp.tei.plugin.jei;
+
+import com.mojang.blaze3d.platform.InputConstants.Key;
+import com.mojang.blaze3d.platform.InputConstants.Type;
+import dev.lorp.tei.TrulyEnoughItems;
+import dev.lorp.tei.api.CategoryIcons;
+import dev.lorp.tei.api.CategoryWorkstations;
+import dev.lorp.tei.api.ITeiPlugin;
+import dev.lorp.tei.api.TeiCategory;
+import dev.lorp.tei.api.TeiDisplay;
+import dev.lorp.tei.api.TeiPlugin;
+import dev.lorp.tei.api.TeiRegistry;
+import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.client.FluidIngredients;
+import dev.lorp.tei.client.ModIngredientStacks;
+import dev.lorp.tei.client.TeiAliases;
+import dev.lorp.tei.client.TeiBenchmark;
+import dev.lorp.tei.client.TooltipHandler;
+import dev.lorp.tei.client.gui.DisplayRenderer;
+import dev.lorp.tei.client.gui.TeiDraw;
+import dev.lorp.tei.core.IndexManager;
+import dev.lorp.tei.core.IndexTimings;
+import dev.lorp.tei.fluid.TeiFluidStack;
+import dev.lorp.tei.platform.BuiltinPlugins;
+import dev.lorp.tei.platform.Platform;
+import dev.lorp.tei.platform.Services;
+import dev.lorp.tei.plugin.vanilla.VanillaPlugin;
+import it.unimi.dsi.fastutil.objects.ObjectOpenCustomHashSet;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.ITickTimer;
+import mezz.jei.api.gui.builder.IIngredientAcceptor;
+import mezz.jei.api.gui.builder.IIngredientConsumer;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.drawable.IDrawableAnimated;
+import mezz.jei.api.gui.drawable.IDrawableStatic;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawablesView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
+import mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.gui.inputs.IJeiGuiEventListener;
+import mezz.jei.api.gui.inputs.IJeiInputHandler;
+import mezz.jei.api.gui.inputs.IJeiUserInput;
+import mezz.jei.api.gui.placement.HorizontalAlignment;
+import mezz.jei.api.gui.placement.IPlaceable;
+import mezz.jei.api.gui.placement.VerticalAlignment;
+import mezz.jei.api.gui.widgets.IDrawableWidget;
+import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
+import mezz.jei.api.gui.widgets.IRecipeWidget;
+import mezz.jei.api.gui.widgets.IScrollGridWidget;
+import mezz.jei.api.gui.widgets.ITextWidget;
+import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.helpers.IJeiHelpers;
+import mezz.jei.api.helpers.IModIdHelper;
+import mezz.jei.api.helpers.IPlatformFluidHelper;
+import mezz.jei.api.ingredients.IIngredientHelper;
+import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.ingredients.IIngredientType;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.ingredients.subtypes.UidContext;
+import mezz.jei.api.recipe.IFocusFactory;
+import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.advanced.IRecipeManagerPlugin;
+import mezz.jei.api.recipe.advanced.ISimpleRecipeManagerPlugin;
+import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.recipe.category.extensions.vanilla.crafting.IExtendableCraftingRecipeCategory;
+import mezz.jei.api.registration.IAdvancedRegistration;
+import mezz.jei.api.registration.IExtraIngredientRegistration;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.registration.IIngredientAliasRegistration;
+import mezz.jei.api.registration.IModIngredientRegistration;
+import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
+import mezz.jei.api.registration.IVanillaCategoryExtensionRegistration;
+import mezz.jei.api.runtime.IIngredientManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenPosition;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackLinkedSet;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag.Default;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.material.Fluid;
+import org.jetbrains.annotations.Nullable;
+
+@TeiPlugin
+public final class JeiAdapterPlugin implements ITeiPlugin {
+   private static List<IModPlugin> plugins;
+   public static volatile Set<ResourceLocation> covered = Set.of();
+   public static volatile Set<String> jeiMods = Set.of();
+   public static volatile Set<ResourceLocation> coveredRecipes = Set.of();
+   static final Map<Object, IIngredientRenderer<?>> RENDERERS = new ConcurrentHashMap<>();
+   static final Map<Object, IIngredientHelper<?>> HELPERS = new ConcurrentHashMap<>();
+   private volatile List<TeiCategory> categories = List.of();
+   private volatile List<TeiDisplay> displays = List.of();
+   @Nullable
+   private static volatile JeiAdapterPlugin.Snapshot snapshot;
+   static final Map<Object, List<Object>> modIngredients = new ConcurrentHashMap<>();
+   private final List<ItemStack> extraStacks = new ArrayList<>();
+   private volatile List<ItemStack> listCarriers = List.of();
+   private static final Map<Object, ModIngredientStacks.Handler> MOD_HANDLERS = new ConcurrentHashMap<>();
+   private final Map<ResourceLocation, IRecipeCategory<?>> cats = new LinkedHashMap<>();
+   private final Map<ResourceLocation, RecipeType<?>> types = new LinkedHashMap<>();
+   private final Map<ResourceLocation, List<Object>> recipes = new LinkedHashMap<>();
+   private final Map<ResourceLocation, List<ItemStack>> catalysts = new LinkedHashMap<>();
+   private final List<JeiAdapterPlugin.Info> infos = new ArrayList<>();
+   private final JeiCraftingExtensions craftingExtensions = new JeiCraftingExtensions();
+   public static volatile Set<ResourceLocation> craftingExtensionRecipes = Set.of();
+   public static volatile Set<String> infoTexts = Set.of();
+   private static volatile Map<Object, ResourceLocation> recipeIdByValue = Map.of();
+   @Nullable
+   private ArrayDeque<Runnable> regSteps;
+   @Nullable
+   private JeiAdapterPlugin.DisplayJob job;
+   private final List<IRecipeManagerPlugin> managerPlugins = new ArrayList<>();
+   private final List<Entry<RecipeType<?>, ISimpleRecipeManagerPlugin<?>>> typedManagerPlugins = new ArrayList<>();
+   private static final IFocusGroup EMPTY_FOCUS = JeiProxy.of(IFocusGroup.class, Map.of("isEmpty", (p, a) -> true));
+
+   public static Set<String> jeiMods() {
+      plugins();
+      return jeiMods;
+   }
+
+   @Nullable
+   static JeiAdapterPlugin.Snapshot snapshot() {
+      return snapshot;
+   }
+
+   static List<IModPlugin> pluginList() {
+      return plugins();
+   }
+
+   private static boolean listable(Object type) {
+      return type != VanillaTypes.ITEM_STACK && type != Services.PLATFORM.jeiFluidType() && HELPERS.containsKey(type) && RENDERERS.containsKey(type);
+   }
+
+   private void buildCarriers() {
+      List<ItemStack> out = new ArrayList<>();
+
+      for (Entry<Object, List<Object>> e : modIngredients.entrySet()) {
+         if (listable(e.getKey())) {
+            IIngredientHelper helper = HELPERS.get(e.getKey());
+
+            for (Object ing : e.getValue()) {
+               Object shown = ing;
+
+               try {
+                  Object n = helper.normalizeIngredient(ing);
+                  if (n != null) {
+                     shown = n;
+                  }
+               } catch (Throwable var9) {
+               }
+
+               ItemStack c = carrierOf(e.getKey(), shown, true);
+               if (c != null) {
+                  out.add(c);
+               }
+            }
+         }
+      }
+
+      this.listCarriers = List.copyOf(out);
+   }
+
+   @Override
+   public List<ItemStack> extraListStacks() {
+      List<ItemStack> out = new ArrayList<>(this.extraStacks);
+      out.addAll(this.listCarriers);
+      return out;
+   }
+
+   @Nullable
+   static ItemStack carrierOf(Object type, Object ingredient) {
+      return carrierOf(type, ingredient, false);
+   }
+
+   @Nullable
+   static ItemStack carrierOf(Object type, Object ingredient, boolean listEntry) {
+      if (type != null && ingredient != null && listable(type)) {
+         try {
+            ModIngredientStacks.Handler handler = MOD_HANDLERS.computeIfAbsent(type, JeiAdapterPlugin.JeiIngredientHandler::new);
+            String typeId = type instanceof IIngredientType<?> t ? t.getUid() : type.getClass().getName();
+            return ModIngredientStacks.carrier(typeId, type, ingredient, handler, listEntry);
+         } catch (Throwable var6) {
+            return null;
+         }
+      } else {
+         return null;
+      }
+   }
+
+   @Override
+   public ResourceLocation id() {
+      return TrulyEnoughItems.id("jei_adapter");
+   }
+
+   @Override
+   public int priority() {
+      return 500;
+   }
+
+   private static synchronized List<IModPlugin> plugins() {
+      if (plugins != null) {
+         return plugins;
+      } else {
+         List<IModPlugin> found = new ArrayList<>();
+         Set<String> mods = new HashSet<>();
+         Platform.PluginKind kind = Platform.PluginKind.JEI;
+
+         for (Platform.PluginCandidate c : BuiltinPlugins.with(kind, Services.PLATFORM.plugins(kind))) {
+            mods.add(c.modId());
+            String cn = c.className();
+            if (!cn.startsWith("dev.lorp.tei.compat.ae2.") || Services.PLATFORM.isModLoaded("ae2")) {
+               try {
+                  if (Class.forName(cn).getDeclaredConstructor().newInstance() instanceof IModPlugin p) {
+                     found.add(p);
+                  }
+               } catch (Throwable var8) {
+                  TrulyEnoughItems.LOGGER.warn("[TEI] Could not load JEI plugin {}: {}", cn, var8.toString());
+               }
+            }
+         }
+
+         TrulyEnoughItems.LOGGER.info("[TEI] Found {} JEI plugin(s)", found.size());
+         plugins = List.copyOf(found);
+         jeiMods = Set.copyOf(mods);
+         return plugins;
+      }
+   }
+
+   public static String infoKey(List<Component> text) {
+      StringBuilder key = new StringBuilder();
+
+      for (Component c : text) {
+         key.append(c.getString()).append('|');
+      }
+
+      return key.toString();
+   }
+
+   @Override
+   public void prepare(RegistryAccess access) {
+      this.abortJob();
+      List<IModPlugin> list = plugins();
+      if (!list.isEmpty()) {
+         clearIngredientState(false);
+         JeiRuntime.beginRegistration();
+         boolean ok = false;
+
+         try {
+            this.regSteps = this.registerPlugins(list);
+            ok = true;
+         } finally {
+            if (!ok) {
+               JeiRuntime.endRegistration();
+            }
+         }
+      }
+   }
+
+   @Override
+   public boolean prepareStep(long deadlineNs) {
+      ArrayDeque<Runnable> steps = this.regSteps;
+      if (steps != null) {
+         boolean failed = true;
+
+         try {
+            // Plugin registration calls, as many as fit in this slice (at least one)
+            do {
+               steps.poll().run();
+            } while (!steps.isEmpty() && System.nanoTime() < deadlineNs);
+
+            if (steps.isEmpty()) {
+               this.regSteps = null;
+               timedUnit("jei new DisplayJob", () -> this.job = new JeiAdapterPlugin.DisplayJob());
+            }
+
+            failed = false;
+         } finally {
+            if (failed) {
+               this.regSteps = null;
+               this.job = null;
+               JeiRuntime.endRegistration();
+            }
+         }
+
+         return false;
+      }
+
+      JeiAdapterPlugin.DisplayJob j = this.job;
+      if (j == null) {
+         return true;
+      } else {
+         boolean done = true;
+
+         try {
+            done = j.step(deadlineNs);
+         } finally {
+            if (done) {
+               this.job = null;
+               JeiRuntime.endRegistration();
+            }
+         }
+
+         return done;
+      }
+   }
+
+   private void abortJob() {
+      if (this.job != null || this.regSteps != null) {
+         this.job = null;
+         this.regSteps = null;
+         JeiRuntime.endRegistration();
+      }
+   }
+
+   private static void clearIngredientState(boolean stacks) {
+      RENDERERS.clear();
+      HELPERS.clear();
+      MOD_HANDLERS.clear();
+      if (stacks) {
+         ModIngredientStacks.clear();
+      }
+   }
+
+   @Override
+   public void clear() {
+      this.abortJob();
+      clearIngredientState(true);
+      this.categories = List.of();
+      this.displays = List.of();
+      this.listCarriers = List.of();
+      snapshot = null;
+      recipeIdByValue = Map.of();
+      this.cats.clear();
+      this.types.clear();
+      this.recipes.clear();
+      this.catalysts.clear();
+      this.infos.clear();
+      this.craftingExtensions.clear();
+      this.extraStacks.clear();
+      modIngredients.clear();
+      this.managerPlugins.clear();
+      this.typedManagerPlugins.clear();
+      // Session state published to shared registries: it would otherwise outlive the world until the next build.
+      TeiAliases.clearSource("jei");
+      CategoryWorkstations.set("jei", Map.of());
+      JeiHandlers.transfer = Map.of();
+      JeiHandlers.universal = List.of();
+      JeiHandlers.ghost = List.of();
+      JeiHandlers.containers = List.of();
+      JeiHandlers.global = List.of();
+      JeiHandlers.screens = List.of();
+   }
+
+   public static void requestRebuild() {
+      IndexManager.markDirty();
+   }
+
+   /** Sets up the registrations and returns the plugin calls as steps, so they can run spread over several frames. */
+   private ArrayDeque<Runnable> registerPlugins(List<IModPlugin> list) {
+      ArrayDeque<Runnable> steps = new ArrayDeque<>();
+      this.cats.clear();
+      this.types.clear();
+      this.recipes.clear();
+      this.catalysts.clear();
+      this.infos.clear();
+      this.craftingExtensions.clear();
+      this.managerPlugins.clear();
+      this.typedManagerPlugins.clear();
+      IJeiHelpers helpers = this.helpers();
+      IIngredientManager ingredients = ingredientManager();
+      ISubtypeRegistration subtypes = JeiProxy.of(ISubtypeRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers));
+      modIngredients.clear();
+      this.extraStacks.clear();
+      IModIngredientRegistration modIngredientReg = JeiProxy.of(IModIngredientRegistration.class, Map.of("register", (px, a) -> {
+         Object type = a[0];
+
+         for (Object o : a) {
+            if (o instanceof IIngredientRenderer<?> r) {
+               RENDERERS.put(type, r);
+            }
+
+            if (o instanceof IIngredientHelper<?> hp) {
+               HELPERS.put(type, hp);
+            }
+         }
+
+         if (a.length > 1 && a[1] instanceof Collection<?> all) {
+            modIngredients.computeIfAbsent(type, k -> new ArrayList<>()).addAll((Collection<? extends Object>)all);
+         }
+
+         return null;
+      }));
+      IExtraIngredientRegistration extraReg = JeiProxy.of(IExtraIngredientRegistration.class, Map.of("addExtraIngredients", (px, a) -> {
+         if (a[0] == VanillaTypes.ITEM_STACK) {
+            collectStacks(a[1], this.extraStacks);
+         } else if (a[1] instanceof Collection<?> all) {
+            modIngredients.computeIfAbsent(a[0], k -> new ArrayList<>()).addAll((Collection<? extends Object>)all);
+         }
+
+         return null;
+      }));
+      IRecipeCategoryRegistration catReg = JeiProxy.of(
+         IRecipeCategoryRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers, "addRecipeCategories", (px, a) -> {
+            for (Object o : (Object[])a[0]) {
+               IRecipeCategory<?> c = (IRecipeCategory<?>)o;
+               if (!c.getRecipeType().getUid().getNamespace().equals("ftbquests")) {
+                  this.cats.put(c.getRecipeType().getUid(), c);
+                  this.types.put(c.getRecipeType().getUid(), c.getRecipeType());
+               }
+            }
+
+            return null;
+         })
+      );
+      IExtendableCraftingRecipeCategory craftingReg = this.craftingExtensions.registration();
+      IVanillaCategoryExtensionRegistration vanilla = JeiProxy.of(
+         IVanillaCategoryExtensionRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers, "getCraftingCategory", (px, a) -> craftingReg)
+      );
+      IRecipeRegistration recipeReg = JeiProxy.of(
+         IRecipeRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers, "getIngredientManager", (px, a) -> ingredients, "addRecipes", (px, a) -> {
+            RecipeType<?> t = (RecipeType<?>)a[0];
+            this.recipes.computeIfAbsent(t.getUid(), k -> new ArrayList<>()).addAll((List)a[1]);
+            this.types.putIfAbsent(t.getUid(), t);
+            return null;
+         }, "addIngredientInfo", (px, a) -> {
+            List<ItemStack> stacks = new ArrayList<>();
+            collectStacks(a[0], stacks);
+            List<Component> text = new ArrayList<>();
+
+            for (Object o : (Object[])a[2]) {
+               if (o instanceof Component c) {
+                  text.add(c);
+               }
+            }
+
+            if (!stacks.isEmpty() && !text.isEmpty()) {
+               this.infos.add(new JeiAdapterPlugin.Info(stacks, text));
+            }
+
+            return null;
+         })
+      );
+      IRecipeCatalystRegistration catalystReg = JeiProxy.of(
+         IRecipeCatalystRegistration.class,
+         Map.of(
+            "getJeiHelpers",
+            (px, a) -> helpers,
+            "getIngredientManager",
+            (px, a) -> ingredients,
+            "addRecipeCatalysts",
+            (px, a) -> this.addCatalysts(a),
+            "addRecipeCatalyst",
+            (px, a) -> this.addCatalysts(a)
+         )
+      );
+      IAdvancedRegistration advanced = JeiProxy.of(
+         IAdvancedRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers, "addRecipeManagerPlugin", (px, a) -> {
+            if (a[0] instanceof IRecipeManagerPlugin mp) {
+               this.managerPlugins.add(mp);
+            }
+
+            return null;
+         }, "addTypedRecipeManagerPlugin", (px, a) -> {
+            if (a[0] instanceof RecipeType<?> t && a[1] instanceof ISimpleRecipeManagerPlugin<?> sp) {
+               this.typedManagerPlugins.add(Map.entry(t, sp));
+            }
+
+            return null;
+         })
+      );
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerItemSubtypes", () -> p.registerItemSubtypes(subtypes)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerIngredients", () -> p.registerIngredients(modIngredientReg)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerExtraIngredients", () -> p.registerExtraIngredients(extraReg)));
+      }
+
+      steps.add(() -> timedUnit("jei buildCarriers", this::buildCarriers));
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerCategories", () -> p.registerCategories(catReg)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerVanillaCategoryExtensions", () -> p.registerVanillaCategoryExtensions(vanilla)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerRecipes", () -> p.registerRecipes(recipeReg)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerRecipeCatalysts", () -> p.registerRecipeCatalysts(catalystReg)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerAdvanced", () -> p.registerAdvanced(advanced)));
+      }
+
+      steps.add(() -> TeiAliases.clearSource("jei"));
+      IIngredientAliasRegistration aliasReg = JeiAliases.registration();
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerIngredientAliases", () -> p.registerIngredientAliases(aliasReg)));
+      }
+
+      JeiHandlers.Collector handlers = new JeiHandlers.Collector();
+      IRecipeTransferRegistration transferReg = handlers.transferRegistration(helpers);
+      IGuiHandlerRegistration guiReg = handlers.guiRegistration(helpers);
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerRecipeTransferHandlers", () -> p.registerRecipeTransferHandlers(transferReg)));
+      }
+
+      for (IModPlugin p : list) {
+         steps.add(() -> run(p, "registerGuiHandlers", () -> p.registerGuiHandlers(guiReg)));
+      }
+
+      steps.add(() -> timedUnit("jei handlers publish", handlers::publish));
+      return steps;
+   }
+
+   private static void run(IModPlugin p, String stage, Runnable r) {
+      long s = System.nanoTime();
+
+      try {
+         r.run();
+      } catch (Throwable var7) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] JEI plugin {} failed in {}: {}", new Object[]{safeUid(p), stage, var7.toString()});
+      }
+
+      long d = System.nanoTime() - s;
+      IndexTimings.PREPARE_NS.merge("jei stage: " + stage, d, Long::sum);
+      IndexTimings.PREPARE_NS.merge("jei mod: " + safeUid(p), d, Long::sum);
+      IndexTimings.unit("jei " + stage + " " + safeUid(p), d);
+   }
+
+   public static void timedUnit(String label, Runnable r) {
+      long s = System.nanoTime();
+
+      try {
+         r.run();
+      } finally {
+         IndexTimings.unit(label, System.nanoTime() - s);
+      }
+   }
+
+   private static String safeUid(IModPlugin p) {
+      try {
+         return String.valueOf(p.getPluginUid());
+      } catch (Throwable var2) {
+         return p.getClass().getName();
+      }
+   }
+
+   private Object addCatalysts(Object[] a) {
+      List<RecipeType<?>> targets = new ArrayList<>();
+      List<ItemStack> stacks = new ArrayList<>();
+
+      for (Object o : a) {
+         if (o instanceof RecipeType<?> t) {
+            targets.add(t);
+         } else if (o instanceof RecipeType<?>[] arr) {
+            targets.addAll(List.of(arr));
+         } else if (o instanceof Consumer<?> c) {
+            ((Consumer<IIngredientAcceptor<?>>)c).accept(JeiLayout.acceptor(stacks));
+         } else {
+            collectStacks(o, stacks);
+         }
+      }
+
+      for (RecipeType<?> t : targets) {
+         this.catalysts.computeIfAbsent(t.getUid(), k -> new ArrayList<>()).addAll(stacks);
+      }
+
+      return null;
+   }
+
+   private static void collectStacks(Object o, List<ItemStack> out) {
+      if (o instanceof ItemStack s) {
+         if (!s.isEmpty()) {
+            out.add(s.copyWithCount(1));
+         }
+      } else if (o instanceof ItemLike il) {
+         out.add(new ItemStack(il));
+      } else {
+         TeiFluidStack b = JeiFluids.asFluid(o);
+         if (b instanceof TeiFluidStack) {
+            ItemStack bx = b.isEmpty() ? ItemStack.EMPTY : FluidIngredients.stack(b.getFluid());
+            if (!bx.isEmpty()) {
+               out.add(bx);
+            }
+         } else if (o instanceof Object[] arr) {
+            for (Object x : arr) {
+               collectStacks(x, out);
+            }
+         } else if (o instanceof Collection) {
+            for (Object x : (Collection)o) {
+               collectStacks(x, out);
+            }
+         }
+      }
+   }
+
+   private IJeiHelpers helpers() {
+      IGuiHelper gui = guiHelper();
+      IIngredientManager ingredients = ingredientManager();
+      IModIdHelper modIds = JeiProxy.of(
+         IModIdHelper.class,
+         Map.of(
+            "getModNameForModId",
+            (p, a) -> Services.PLATFORM.modName((String)a[0]).orElse((String)a[0]),
+            "getFormattedModNameForModId",
+            (p, a) -> "§9§o" + Services.PLATFORM.modName((String)a[0]).orElse((String)a[0]),
+            "isDisplayingModNameEnabled",
+            (p, a) -> false
+         )
+      );
+      IPlatformFluidHelper<?> fluids = JeiProxy.of(
+         IPlatformFluidHelper.class,
+         Map.of(
+            "getFluidIngredientType",
+            (p, a) -> Services.PLATFORM.jeiFluidType(),
+            "create",
+            (p, a) -> {
+               int amount = (int)Math.min(2147483647L, ((Number)a[1]).longValue());
+               return a.length > 2 && a[2] instanceof DataComponentPatch patch
+                  ? Services.PLATFORM.toJeiFluid(new TeiFluidStack(holderOf(a[0]), (long)amount, patch))
+                  : Services.PLATFORM.toJeiFluid(new TeiFluidStack((Fluid)holderOf(a[0]).value(), (long)amount));
+            },
+            "bucketVolume",
+            (p, a) -> 1000L,
+            "getTemperature",
+            (p, a) -> 300
+         )
+      );
+      IFocusFactory focus = JeiProxy.of(IFocusFactory.class, JeiRuntime.focusFactoryHandlers());
+      Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+      h.put("getGuiHelper", (p, a) -> gui);
+      h.put("getIngredientManager", (p, a) -> ingredients);
+      h.put("getModIdHelper", (p, a) -> modIds);
+      h.put("getPlatformFluidHelper", (p, a) -> fluids);
+      h.put("getFocusFactory", (p, a) -> focus);
+      h.put("getStackHelper", (p, a) -> JeiStacks.STACK_HELPER);
+      h.put("getRecipeType", (p, a) -> {
+         RecipeType<?> t = this.types.get((ResourceLocation)a[0]);
+         if (t != null && a.length > 1 && a[1] instanceof Class<?> cls && !cls.isAssignableFrom(t.getRecipeClass())) {
+            t = null;
+         }
+
+         return Optional.ofNullable(t);
+      });
+      h.put("getAllRecipeTypes", (p, a) -> this.types.values().stream());
+      h.put("getIngredientVisibility", (p, a) -> JeiStacks.visibility());
+      return JeiProxy.of(IJeiHelpers.class, h);
+   }
+
+   private static Holder holderOf(Object fluid) {
+      return (Holder)(fluid instanceof Holder ? (Holder)fluid : ((Fluid)fluid).builtInRegistryHolder());
+   }
+
+   private static IFocusGroup emptyFocus() {
+      return EMPTY_FOCUS;
+   }
+
+   private static IIngredientManager ingredientManager() {
+      return JeiRuntime.ingredientManager();
+   }
+
+   private static IGuiHelper guiHelper() {
+      Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+      h.put("drawableBuilder", (p, a) -> new JeiDrawables.Builder((ResourceLocation)a[0], (Integer)a[1], (Integer)a[2], (Integer)a[3], (Integer)a[4]));
+      h.put("createDrawableSprite", (p, a) -> sprite(a));
+      h.put("createScalableDrawableSprite", (p, a) -> sprite(a));
+      h.put(
+         "createAnimatedDrawable",
+         (p, a) -> a[1] instanceof ITickTimer timer
+               ? new JeiDrawables.Animated((IDrawableStatic)a[0], timer, (IDrawableAnimated.StartDirection)a[2])
+               : JeiDrawables.animated((IDrawableStatic)a[0], (Integer)a[1], (IDrawableAnimated.StartDirection)a[2], (Boolean)a[3])
+      );
+      h.put("getSlotDrawable", (p, a) -> JeiDrawables.widget(0, 0, 18, 18));
+      h.put("getOutputSlot", (p, a) -> JeiDrawables.widget(18, 0, 26, 26));
+      h.put("getRecipeArrow", (p, a) -> JeiDrawables.widget(44, 0, 24, 17));
+      h.put("getRecipeArrowFilled", (p, a) -> JeiDrawables.widget(44, 17, 24, 17));
+      h.put(
+         "createAnimatedRecipeArrow",
+         (p, a) -> JeiDrawables.animated(JeiDrawables.widget(44, 17, 24, 17), (Integer)a[0], IDrawableAnimated.StartDirection.LEFT, false)
+      );
+      h.put("getRecipePlusSign", (p, a) -> JeiDrawables.widget(82, 0, 13, 13));
+      h.put("getRecipeFlameFilled", (p, a) -> JeiDrawables.widget(68, 14, 14, 14));
+      h.put("getRecipeFlameEmpty", (p, a) -> JeiDrawables.widget(68, 0, 14, 14));
+      h.put(
+         "createAnimatedRecipeFlame",
+         (p, a) -> JeiDrawables.animated(JeiDrawables.widget(68, 14, 14, 14), (Integer)a[0], IDrawableAnimated.StartDirection.TOP, true)
+      );
+      h.put("createBlankDrawable", (p, a) -> new JeiDrawables.Blank((Integer)a[0], (Integer)a[1]));
+      h.put("createDrawableIngredient", (p, a) -> {
+         Object v = a[a.length - 1];
+         if (v instanceof ITypedIngredient<?> t) {
+            v = t.getIngredient();
+         }
+
+         if (v instanceof ItemStack s) {
+            return new JeiDrawables.Item(s);
+         } else {
+            TeiFluidStack patt0$temp = JeiFluids.asFluid(v);
+            if (patt0$temp instanceof TeiFluidStack) {
+               return new JeiDrawables.Item(FluidIngredients.stack(patt0$temp.getFluid()));
+            } else {
+               Object type = a.length > 1 ? a[0] : null;
+               if (a[a.length - 1] instanceof ITypedIngredient<?> t) {
+                  type = t.getType();
+               }
+
+               return new JeiAdapterPlugin.IngredientDrawable(type, v);
+            }
+         }
+      });
+      h.put("createTickTimer", (p, a) -> new JeiDrawables.Timer((Integer)a[0], (Integer)a[1], (Boolean)a[2]));
+      h.put("getScrollBoxScrollbarExtraWidth", (p, a) -> 6);
+      h.put("createCraftingGridHelper", (p, a) -> JeiCraftingGrid.INSTANCE);
+      return JeiProxy.of(IGuiHelper.class, h);
+   }
+
+   private static Object sprite(Object[] a) {
+      ResourceLocation id = null;
+      int w = -1;
+      int h = -1;
+
+      for (Object o : a) {
+         if (o instanceof ResourceLocation rl) {
+            id = rl;
+         }
+      }
+
+      if (a.length >= 3 && a[a.length - 1] instanceof Integer hh && a[a.length - 2] instanceof Integer ww) {
+         w = ww;
+         h = hh;
+      }
+
+      if (w < 0) {
+         try {
+            TextureAtlasSprite s = Minecraft.getInstance().getGuiSprites().getSprite(id);
+            w = s.contents().width();
+            h = s.contents().height();
+         } catch (Throwable var9) {
+            h = 16;
+            w = 16;
+         }
+      }
+
+      return new JeiDrawables.Sprite(id, w, h);
+   }
+
+   private static TeiCategory teiCategory(ResourceLocation uid, IRecipeCategory<?> cat, List<ItemStack> ws, int order) {
+      int w;
+      int h;
+      try {
+         w = cat.getWidth();
+         h = cat.getHeight();
+      } catch (Throwable var14) {
+         w = 150;
+         h = 60;
+      }
+
+      ItemStack icon = iconOf(cat, ws);
+
+      Component title;
+      try {
+         title = cat.getTitle();
+      } catch (Throwable var13) {
+         title = Component.literal(uid.toString());
+      }
+
+      TeiCategory tc = new TeiCategory(uid, title, icon, w, h, ws, order);
+
+      try {
+         IDrawable drawable = cat.getIcon();
+         if (drawable != null && !(drawable instanceof JeiDrawables.Item)) {
+            int iw = drawable.getWidth();
+            int ih = drawable.getHeight();
+            CategoryIcons.register(uid, (g, x, y) -> drawable.draw(g, x + (16 - iw) / 2, y + (16 - ih) / 2));
+         }
+      } catch (Throwable var12) {
+      }
+
+      return tc;
+   }
+
+   @Nullable
+   static JeiAdapterPlugin.JeiDisplay buildDisplay(IRecipeCategory<Object> cat, Object recipe, TeiCategory tc, ResourceLocation uid, int index) {
+      if (!cat.isHandled(recipe)) {
+         return null;
+      } else {
+         boolean timed = TeiBenchmark.ENABLED;
+         long t0 = timed ? System.nanoTime() : 0L;
+         JeiLayout layout = new JeiLayout();
+         cat.setRecipe(layout.builder(), recipe, EMPTY_FOCUS);
+         long t1 = timed ? System.nanoTime() : 0L;
+         JeiAdapterPlugin.JeiDisplay d = new JeiAdapterPlugin.JeiDisplay(cat, recipe, tc, layout, recipeId(cat, recipe, uid, index), tc.width(), tc.height());
+         long t2 = timed ? System.nanoTime() : 0L;
+
+         try {
+            cat.createRecipeExtras(d.extrasBuilder(), recipe, EMPTY_FOCUS);
+         } catch (Throwable var19) {
+         }
+
+         long t3 = timed ? System.nanoTime() : 0L;
+         d.finish();
+         if (timed) {
+            long t4 = System.nanoTime();
+            Map<String, Long> m = IndexTimings.PREPARE_NS;
+            m.merge("jei build: setRecipe (mods)", t1 - t0, Long::sum);
+            m.merge("jei build: new JeiDisplay", t2 - t1, Long::sum);
+            m.merge("jei build: createRecipeExtras", t3 - t2, Long::sum);
+            m.merge("jei build: finish()", t4 - t3, Long::sum);
+            m.merge("jei build cat: " + uid, t4 - t0, Long::sum);
+         }
+
+         return d;
+      }
+   }
+
+   private List<Object> withManagerPluginRecipes(ResourceLocation uid, IRecipeCategory<Object> cat, List<Object> registered) {
+      if (this.managerPlugins.isEmpty() && this.typedManagerPlugins.isEmpty()) {
+         return registered;
+      } else {
+         List<Object> extra = new ArrayList<>();
+
+         for (IRecipeManagerPlugin mp : this.managerPlugins) {
+            try {
+               List<Object> l = mp.getRecipes(cat);
+               if (l != null) {
+                  extra.addAll(l);
+               }
+            } catch (Throwable var11) {
+               TrulyEnoughItems.LOGGER
+                  .debug("[TEI] JEI recipe manager plugin {} failed for {}: {}", new Object[]{mp.getClass().getName(), uid, var11.toString()});
+            }
+         }
+
+         for (Entry<RecipeType<?>, ISimpleRecipeManagerPlugin<?>> e : this.typedManagerPlugins) {
+            try {
+               if (e.getKey().getUid().equals(uid)) {
+                  List<?> l = e.getValue().getAllRecipes();
+                  if (l != null) {
+                     extra.addAll((Collection<? extends Object>)l);
+                  }
+               }
+            } catch (Throwable var10) {
+               TrulyEnoughItems.LOGGER
+                  .debug("[TEI] JEI typed recipe manager plugin {} failed for {}: {}", new Object[]{e.getValue().getClass().getName(), uid, var10.toString()});
+            }
+         }
+
+         if (extra.isEmpty()) {
+            return registered;
+         } else {
+            Set<Object> same = Collections.newSetFromMap(new IdentityHashMap<>());
+            Set<Object> equal = new HashSet<>();
+            List<Object> merged = new ArrayList<>(registered.size() + extra.size());
+
+            for (Object r : registered) {
+               merged.add(r);
+               same.add(r);
+               addEqual(equal, r);
+            }
+
+            for (Object r : extra) {
+               if (r != null && same.add(r) && addEqual(equal, r)) {
+                  merged.add(r);
+               }
+            }
+
+            if (merged.size() == registered.size()) {
+               return registered;
+            } else {
+               this.recipes.put(uid, merged);
+               return merged;
+            }
+         }
+      }
+   }
+
+   private static boolean addEqual(Set<Object> set, Object r) {
+      try {
+         return set.add(r);
+      } catch (Throwable var3) {
+         return true;
+      }
+   }
+
+   private static ItemStack iconOf(IRecipeCategory<?> cat, List<ItemStack> catalysts) {
+      try {
+         if (cat.getIcon() instanceof JeiDrawables.Item item) {
+            return item.stack.copyWithCount(1);
+         }
+      } catch (Throwable var4) {
+      }
+
+      return catalysts.isEmpty() ? new ItemStack(Items.BOOK) : catalysts.getFirst();
+   }
+
+   private static ResourceLocation recipeId(IRecipeCategory<Object> cat, Object recipe, ResourceLocation uid, int index) {
+      ResourceLocation base = baseRecipeId(cat, recipe, uid, index);
+      if (recipe instanceof RecipeHolder<?> h && !uid.getNamespace().equals("minecraft") && base.equals(h.id())) {
+         ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(h.value().getType());
+         if (type != null && type.getNamespace().equals("minecraft")) {
+            return ResourceLocation.fromNamespaceAndPath(base.getNamespace(), base.getPath() + "/" + uid.getNamespace() + "/" + uid.getPath());
+         }
+      }
+
+      return base;
+   }
+
+   private static ResourceLocation baseRecipeId(IRecipeCategory<Object> cat, Object recipe, ResourceLocation uid, int index) {
+      try {
+         ResourceLocation id = cat.getRegistryName(recipe);
+         if (id != null) {
+            return id;
+         }
+      } catch (Throwable var5) {
+      }
+
+      if (recipe instanceof RecipeHolder<?> h) {
+         return h.id();
+      } else {
+         ResourceLocation byValue = recipeIdByValue.get(recipe);
+         return byValue != null ? byValue : TrulyEnoughItems.id("jei/" + uid.getNamespace() + "/" + uid.getPath() + "/" + index);
+      }
+   }
+
+   public static boolean isJeiDisplay(TeiDisplay d) {
+      return d instanceof JeiAdapterPlugin.JeiDisplay;
+   }
+
+   @Nullable
+   static JeiTransfer.Source jeiSource(TeiDisplay d) {
+      if (d instanceof JeiAdapterPlugin.JeiDisplay jd) {
+         try {
+            return new JeiTransfer.Source(jd.recipe, jd.cat.getRecipeType().getUid(), jd.view);
+         } catch (Throwable var3) {
+            return null;
+         }
+      } else {
+         return null;
+      }
+   }
+
+   @Override
+   public void register(TeiRegistry registry) {
+      for (TeiCategory c : this.categories) {
+         registry.addCategory(c);
+      }
+
+      registry.addDisplays(this.displays);
+   }
+
+   private final class DisplayJob {
+      private final List<TeiCategory> outCats = new ArrayList<>();
+      private final List<TeiDisplay> out = new ArrayList<>();
+      private final Set<ResourceLocation> cov = new HashSet<>();
+      private final Map<ResourceLocation, TeiCategory> allCats = new LinkedHashMap<>();
+      private final Map<Object, JeiAdapterPlugin.JeiDisplay> displayOf = new IdentityHashMap<>();
+      @Nullable
+      private final RecipeManager recipeManager;
+      private final Iterator<Entry<ResourceLocation, IRecipeCategory<?>>> catIt;
+      private int order = 300;
+      @Nullable
+      private IRecipeCategory<Object> cat;
+      private ResourceLocation uid;
+      private TeiCategory tc;
+      private List<Object> list = List.of();
+      private int index;
+      private int built;
+      @Nullable
+      private List<RecipeHolder<CraftingRecipe>> extRecipes;
+      private int extIndex;
+      private final Set<ResourceLocation> extensionIds = new HashSet<>();
+
+      DisplayJob() {
+         Minecraft mc = Minecraft.getInstance();
+         this.recipeManager = mc.level != null ? mc.level.getRecipeManager() : null;
+         Map<Object, ResourceLocation> byValue = new IdentityHashMap<>();
+         if (this.recipeManager != null) {
+            try {
+               for (RecipeHolder<?> h : this.recipeManager.getRecipes()) {
+                  byValue.put(h.value(), h.id());
+               }
+            } catch (Throwable var6) {
+            }
+         }
+
+         JeiAdapterPlugin.recipeIdByValue = byValue;
+         this.catIt = new ArrayList<>(JeiAdapterPlugin.this.cats.entrySet()).iterator();
+      }
+
+      boolean step(long deadlineNs) {
+         long s = System.nanoTime();
+
+         boolean var9;
+         try {
+            while (true) {
+               long us = System.nanoTime();
+               ResourceLocation before = this.uid;
+               boolean end = this.unit();
+               IndexTimings.unit("jei recipe in " + (this.cat != null ? this.uid : before), System.nanoTime() - us);
+               if (end) {
+                  break;
+               }
+
+               if (System.nanoTime() >= deadlineNs) {
+                  return false;
+               }
+            }
+
+            timedUnit("jei finish", this::finish);
+            var9 = true;
+         } finally {
+            IndexTimings.PREPARE_NS.merge("jei: build displays", System.nanoTime() - s, Long::sum);
+         }
+
+         return var9;
+      }
+
+      private boolean unit() {
+         if (this.cat == null) {
+            if (this.catIt.hasNext()) {
+               Entry<ResourceLocation, IRecipeCategory<?>> e = this.catIt.next();
+               ResourceLocation id = e.getKey();
+               if (id.toString().equals("modern_industrialization:multiblock_shapes")) {
+                  return false;
+               } else {
+                  IRecipeCategory<Object> c = (IRecipeCategory<Object>)e.getValue();
+                  List<Object> l = JeiAdapterPlugin.this.withManagerPluginRecipes(id, c, JeiAdapterPlugin.this.recipes.getOrDefault(id, List.of()));
+                  List<ItemStack> ws = JeiAdapterPlugin.this.catalysts.getOrDefault(id, List.of());
+                  TeiCategory t = JeiAdapterPlugin.teiCategory(id, c, ws, this.order++);
+                  this.allCats.put(id, t);
+                  if (l.isEmpty()) {
+                     return false;
+                  } else {
+                     this.cat = c;
+                     this.uid = id;
+                     this.tc = t;
+                     this.list = l;
+                     this.index = 0;
+                     this.built = 0;
+                     return false;
+                  }
+               }
+            } else if (JeiAdapterPlugin.this.craftingExtensions.isEmpty()) {
+               return true;
+            } else if (this.extRecipes == null) {
+               this.extRecipes = JeiAdapterPlugin.this.craftingExtensions.recipes(this.recipeManager);
+               return false;
+            } else if (this.extIndex >= this.extRecipes.size()) {
+               return true;
+            } else {
+               RecipeHolder<CraftingRecipe> holder = this.extRecipes.get(this.extIndex++);
+               IRecipeCategory<Object> craftCat = (IRecipeCategory)JeiAdapterPlugin.this.craftingExtensions;
+
+               try {
+                  JeiAdapterPlugin.JeiDisplay d = JeiAdapterPlugin.buildDisplay(
+                     craftCat, holder, VanillaPlugin.CRAFTING, JeiAdapterPlugin.this.craftingExtensions.getRecipeType().getUid(), this.extIndex
+                  );
+                  if (d != null) {
+                     this.out.add(d);
+                     this.displayOf.putIfAbsent(holder, d);
+                     this.extensionIds.add(holder.id());
+                  }
+               } catch (Throwable var7) {
+                  TrulyEnoughItems.LOGGER.warn("[TEI] JEI crafting extension failed on {}: {}", holder.id(), var7.toString());
+               }
+
+               return false;
+            }
+         } else if (this.index < this.list.size()) {
+            Object recipe = this.list.get(this.index++);
+
+            try {
+               JeiAdapterPlugin.JeiDisplay d = JeiAdapterPlugin.buildDisplay(this.cat, recipe, this.tc, this.uid, this.index);
+               if (d != null) {
+                  this.out.add(d);
+                  this.displayOf.putIfAbsent(recipe, d);
+                  this.built++;
+               }
+            } catch (Throwable var8) {
+               if (this.built == 0 && this.index == 1) {
+                  TrulyEnoughItems.LOGGER.warn("[TEI] JEI category {} failed: {}", this.uid, var8.toString());
+               }
+            }
+
+            return false;
+         } else {
+            if (this.built > 0) {
+               this.outCats.add(this.tc);
+               this.cov.add(this.uid);
+            }
+
+            this.cat = null;
+            return false;
+         }
+      }
+
+      private void finish() {
+         JeiAdapterPlugin.craftingExtensionRecipes = Set.copyOf(this.extensionIds);
+         Map<ResourceLocation, List<ItemStack>> foreignCatalysts = new LinkedHashMap<>();
+         JeiAdapterPlugin.this.catalysts.forEach((k, v) -> {
+            if (!JeiAdapterPlugin.this.cats.containsKey(k)) {
+               foreignCatalysts.put(k, (List<ItemStack>)v);
+            }
+         });
+         CategoryWorkstations.set("jei", foreignCatalysts);
+         Map<ResourceLocation, List<Object>> recipeCopy = new LinkedHashMap<>();
+         JeiAdapterPlugin.this.recipes.forEach((k, v) -> recipeCopy.put(k, Collections.unmodifiableList(new ArrayList<>(v))));
+         Map<ResourceLocation, List<ItemStack>> catalystCopy = new LinkedHashMap<>();
+         JeiAdapterPlugin.this.catalysts.forEach((k, v) -> catalystCopy.put(k, Collections.unmodifiableList(new ArrayList<>(v))));
+         JeiAdapterPlugin.snapshot = new JeiAdapterPlugin.Snapshot(
+            new LinkedHashMap<>(JeiAdapterPlugin.this.cats),
+            new LinkedHashMap<>(JeiAdapterPlugin.this.types),
+            recipeCopy,
+            catalystCopy,
+            this.allCats,
+            this.displayOf,
+            JeiAdapterPlugin.this.helpers()
+         );
+         if (!JeiAdapterPlugin.this.infos.isEmpty()) {
+            TeiCategory info = new TeiCategory(
+               TrulyEnoughItems.id("information"), Component.translatable("tei.category.tei.information"), new ItemStack(Items.BOOK), 160, 60, List.of(), 299
+            );
+            this.outCats.add(info);
+            ResourceLocation infoIcon = TrulyEnoughItems.id("textures/gui/widgets.png");
+            CategoryIcons.register(info.id(), (g, x, y) -> g.blit(infoIcon, x, y, 48.0F, 72.0F, 16, 16, 256, 256));
+            int i = 0;
+            Map<String, JeiAdapterPlugin.Info> merged = new LinkedHashMap<>();
+            // Pages with the same text: stacks are appended in order, skipping ones already present (same item and
+            // components). The hash set answers "already present" directly instead of rescanning the list per stack.
+            Map<String, List<ItemStack>> mergedStacks = new HashMap<>();
+            Map<String, Set<ItemStack>> mergedSeen = new HashMap<>();
+
+            for (JeiAdapterPlugin.Info in : JeiAdapterPlugin.this.infos) {
+               String key = JeiAdapterPlugin.infoKey(in.text());
+               JeiAdapterPlugin.Info first = merged.putIfAbsent(key, in);
+               if (first != null) {
+                  List<ItemStack> all = mergedStacks.get(key);
+                  Set<ItemStack> seen = mergedSeen.get(key);
+                  if (all == null) {
+                     all = new ArrayList<>(first.stacks());
+                     seen = new ObjectOpenCustomHashSet<>(ItemStackLinkedSet.TYPE_AND_TAG);
+                     seen.addAll(first.stacks());
+                     mergedStacks.put(key, all);
+                     mergedSeen.put(key, seen);
+                  }
+
+                  for (ItemStack s : in.stacks()) {
+                     if (seen.add(s)) {
+                        all.add(s);
+                     }
+                  }
+               }
+            }
+
+            for (Entry<String, List<ItemStack>> e : mergedStacks.entrySet()) {
+               merged.put(e.getKey(), new JeiAdapterPlugin.Info(e.getValue(), merged.get(e.getKey()).text()));
+            }
+
+            for (JeiAdapterPlugin.Info in : merged.values()) {
+               this.out.add(new JeiAdapterPlugin.InfoDisplay(info, in, i++));
+            }
+
+            JeiAdapterPlugin.infoTexts = Set.copyOf(merged.keySet());
+         } else {
+            JeiAdapterPlugin.infoTexts = Set.of();
+         }
+
+         JeiAdapterPlugin.covered = Set.copyOf(this.cov);
+         Set<ResourceLocation> ids = new HashSet<>();
+
+         for (TeiDisplay d : this.out) {
+            if (d.id() != null) {
+               ids.add(d.id());
+            }
+         }
+
+         JeiAdapterPlugin.coveredRecipes = Set.copyOf(ids);
+         JeiAdapterPlugin.this.categories = List.copyOf(this.outCats);
+         JeiAdapterPlugin.this.displays = List.copyOf(this.out);
+         TrulyEnoughItems.LOGGER.info("[TEI] JEI plugins: {} categories, {} recipes", this.outCats.size(), this.out.size());
+         if (Boolean.getBoolean("tei.debug")) {
+            for (Entry<ResourceLocation, List<Object>> e : JeiAdapterPlugin.this.recipes.entrySet()) {
+               long distinct = e.getValue().stream().map(System::identityHashCode).distinct().count();
+               TrulyEnoughItems.LOGGER
+                  .info(
+                     "[TEI-DEBUG] jei {} -> {} recipes ({} distinct), category={}",
+                     new Object[]{e.getKey(), e.getValue().size(), distinct, JeiAdapterPlugin.this.cats.containsKey(e.getKey())}
+                  );
+            }
+         }
+      }
+   }
+
+   private static record Info(List<ItemStack> stacks, List<Component> text) {
+   }
+
+   private static final class InfoDisplay implements TeiDisplay {
+      private final TeiCategory category;
+      private final ResourceLocation id;
+      private final List<TeiSlot> slots;
+      private final List<Component> text;
+      private final int height;
+
+      InfoDisplay(TeiCategory category, JeiAdapterPlugin.Info info, int index) {
+         this.category = category;
+         this.id = TrulyEnoughItems.id("information/" + index);
+         this.slots = List.of(TeiSlot.output(71, 0, info.stacks()));
+         this.text = info.text();
+         Font font = Minecraft.getInstance().font;
+         int lines = 0;
+
+         for (Component c : this.text) {
+            lines += Math.max(1, font.split(c, 160).size());
+         }
+
+         this.height = 22 + lines * 10;
+      }
+
+      @Override
+      public ResourceLocation id() {
+         return this.id;
+      }
+
+      @Override
+      public TeiCategory category() {
+         return this.category;
+      }
+
+      @Override
+      public List<TeiSlot> slots() {
+         return this.slots;
+      }
+
+      @Override
+      public int height() {
+         return Math.min(this.height, 200);
+      }
+
+      @Override
+      public boolean usableForRecipeTree() {
+         return false;
+      }
+
+      @Override
+      public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
+         int yy = y + 22;
+
+         for (Component c : this.text) {
+            for (FormattedCharSequence line : font.split(c, 160)) {
+               g.drawString(font, line, x, yy, -12566464, false);
+               yy += 10;
+            }
+         }
+      }
+   }
+
+   private static record IngredientDrawable(Object type, Object ingredient) implements IDrawable {
+      @Override
+      public int getWidth() {
+         return 16;
+      }
+
+      @Override
+      public int getHeight() {
+         return 16;
+      }
+
+      @Override
+      public void draw(GuiGraphics g, int x, int y) {
+         IIngredientRenderer r = JeiAdapterPlugin.RENDERERS.get(this.type);
+         if (r != null) {
+            g.pose().pushPose();
+            g.pose().translate((float)x, (float)y, 0.0F);
+
+            try {
+               r.render(g, this.ingredient);
+            } catch (Throwable var6) {
+            }
+
+            g.pose().popPose();
+         }
+      }
+   }
+
+   // Ad Astra blits its machine art (main panel plus a separate 7px bottom-edge strip) outside the size its categories report (4px above, shifted sideways per category):
+   // the art itself, plus 3px so the frame bevel (which starts 1px outside the box) sits exactly 4px from it on every side, is the recipe's real box.
+   private static final java.util.Map<String, int[]> AD_ASTRA_ART = java.util.Map.of(
+      "AlloyingCategory", new int[]{-2, -4, 184, 117},
+      "CompressingCategory", new int[]{-1, -4, 184, 111},
+      "CryoFreezingCategory", new int[]{1, -4, 177, 103},
+      "NasaWorkbenchCategory", new int[]{1, -4, 177, 147},
+      "OxygenLoadingCategory", new int[]{2, -4, 177, 107},
+      "RefiningCategory", new int[]{2, -4, 177, 107}
+   );
+
+   @org.jetbrains.annotations.Nullable
+   static int[] artBounds(Object cat) {
+      Class<?> c = cat.getClass();
+      if (!c.getName().startsWith("earth.terrarium.adastra.")) {
+         return null;
+      }
+
+      int[] a = AD_ASTRA_ART.get(c.getSimpleName());
+      return a == null ? null : new int[]{a[0] - 3, a[1] - 3, a[2] + 6, a[3] + 6};
+   }
+
+   static final class JeiDisplay implements TeiDisplay {
+      private final IRecipeCategory<Object> cat;
+      private final Object recipe;
+      private final TeiCategory category;
+      private final JeiLayout layout;
+      private final ResourceLocation id;
+      private final int width;
+      private final int height;
+      private final List<TeiSlot> all = new ArrayList<>();
+      private final List<TeiSlot> visible = new ArrayList<>();
+      private final List<Object[]> extras = new ArrayList<>();
+      private final IRecipeSlotsView view;
+      private boolean failed;
+      private final List<JeiAdapterPlugin.JeiDisplay.Grid> grids = new ArrayList<>();
+      private final List<IRecipeWidget> widgets = new ArrayList<>();
+      private final List<IJeiGuiEventListener> listeners = new ArrayList<>();
+      private final List<IJeiInputHandler> inputHandlers = new ArrayList<>();
+      private long widgetTick = Long.MIN_VALUE;
+      private long shownCycle = Long.MIN_VALUE;
+      private final Map<TeiSlot, JeiLayout.Slot> slotByTei = new IdentityHashMap<>();
+      private Map<TeiSlot, JeiLayout.Slot> gridSlotByTei = new IdentityHashMap<>();
+      private List<TeiSlot> renderCache;
+      private int[] renderKey;
+      private final Map<Object, JeiLayout.Slot> slotOf = new IdentityHashMap<>();
+      private final List<JeiAdapterPlugin.JeiDisplay.TooltipArea> tooltipAreas = new ArrayList<>();
+      private int lastMx = -10000;
+      private int lastMy = -10000;
+
+      JeiDisplay(IRecipeCategory<Object> cat, Object recipe, TeiCategory category, JeiLayout layout, ResourceLocation id, int width, int height) {
+         this.cat = cat;
+         this.recipe = recipe;
+         this.category = category;
+         this.layout = layout;
+         this.id = id;
+         this.width = width;
+         this.height = height;
+
+         for (JeiLayout.Slot s : layout.slots) {
+            this.all.add(teiSlot(s, s.x - 1, s.y - 1, s.standardBackground));
+         }
+
+         this.view = this.slotsView();
+      }
+
+      Object recipe() {
+         return this.recipe;
+      }
+
+      boolean hasIngredient(Object ingredient, RecipeIngredientRole role) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (s.role == role) {
+               if (ingredient instanceof ItemStack) {
+                  ItemStack st = (ItemStack)ingredient;
+
+                  for (ItemStack o : s.stacks) {
+                     if (ItemStack.isSameItem(o, st)) {
+                        return true;
+                     }
+                  }
+               } else {
+                  TeiFluidStack var7 = JeiFluids.asFluid(ingredient);
+                  if (var7 instanceof TeiFluidStack) {
+                     TeiFluidStack fs = var7;
+
+                     for (TeiFluidStack ox : s.fluids) {
+                        if (TeiFluidStack.isSameFluid(ox, fs)) {
+                           return true;
+                        }
+                     }
+                  } else {
+                     for (Object[] oxx : s.others) {
+                        if (ingredient.equals(oxx[1])) {
+                           return true;
+                        }
+
+                        if (JeiAdapterPlugin.HELPERS.get(oxx[0]) instanceof IIngredientHelper h) {
+                           try {
+                              if (h.getIngredientType().getIngredientClass().isInstance(ingredient)
+                                 && Objects.equals(h.getUid(oxx[1], UidContext.Recipe), h.getUid(ingredient, UidContext.Recipe))) {
+                                 return true;
+                              }
+                           } catch (Throwable var11) {
+                           }
+                        }
+                     }
+                  }
+               }
+            }
+         }
+
+         return false;
+      }
+
+      private static TeiSlot teiSlot(JeiLayout.Slot s, int x, int y, boolean back) {
+         return teiSlot(s, x, y, back, false);
+      }
+
+      static List<ItemStack> carriers(JeiLayout.Slot s) {
+         List<ItemStack> c = s.carriers;
+         if (c != null) {
+            return c;
+         } else {
+            List<ItemStack> out = new ArrayList<>();
+
+            for (Object[] o : s.others) {
+               ItemStack st = JeiAdapterPlugin.carrierOf(o[0], o[1]);
+               if (st != null) {
+                  out.add(st);
+               }
+            }
+
+            c = out.isEmpty() ? List.of() : List.copyOf(out);
+            s.carriers = c;
+            return c;
+         }
+      }
+
+      private static TeiSlot teiSlot(JeiLayout.Slot s, int x, int y, boolean back, boolean forDrawing) {
+         TeiSlot.Role role = switch (s.role) {
+            case INPUT -> TeiSlot.Role.INPUT;
+            case OUTPUT -> TeiSlot.Role.OUTPUT;
+            default -> TeiSlot.Role.CATALYST;
+         };
+         List<ItemStack> base = s.stacks.isEmpty() && !s.others.isEmpty() ? carriers(s) : s.stacks;
+         boolean modDrawn = s.stacks.isEmpty() && !s.others.isEmpty() && base.isEmpty();
+         List<ItemStack> stacks = !forDrawing || s.customRenderer == null && s.fluids.isEmpty() && !modDrawn ? base : List.of();
+         return new TeiSlot(x, y, stacks, role, false, 0, s.fluidNote, back);
+      }
+
+      void finish() {
+         Set<JeiLayout.Slot> inGrid = Collections.newSetFromMap(new IdentityHashMap<>());
+
+         for (JeiAdapterPlugin.JeiDisplay.Grid g : this.grids) {
+            inGrid.addAll(g.slots);
+         }
+
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && !inGrid.contains(s) && s.customRenderer == null && !s.fluidRenderer) {
+               TeiSlot t = teiSlot(s, s.x - 1, s.y - 1, s.standardBackground && !s.widgetOwned, true);
+               this.visible.add(t);
+               this.slotByTei.put(t, s);
+            }
+         }
+      }
+
+      private void drawWidgets(GuiGraphics g, double rx, double ry) {
+         if (!this.widgets.isEmpty() || !this.listeners.isEmpty() || !this.inputHandlers.isEmpty()) {
+            ClientLevel level = Minecraft.getInstance().level;
+            long now = level != null ? level.getGameTime() : System.currentTimeMillis() / 50L;
+            boolean tick = now != this.widgetTick;
+            this.widgetTick = now;
+            long cycle = System.currentTimeMillis() / 1000L;
+            if (cycle != this.shownCycle) {
+               this.shownCycle = cycle;
+               List<IRecipeSlotDrawable> drawables = new ArrayList<>(this.layout.slots.size());
+
+               for (JeiLayout.Slot s : this.layout.slots) {
+                  drawables.add((IRecipeSlotDrawable)this.slotDrawable(s));
+               }
+
+               try {
+                  this.cat.onDisplayedIngredientsUpdate(this.recipe, drawables, JeiAdapterPlugin.EMPTY_FOCUS);
+               } catch (Throwable var20) {
+                  TrulyEnoughItems.LOGGER.debug("[TEI] {} onDisplayedIngredientsUpdate failed: {}", this.category.id(), var20.toString());
+               }
+            }
+
+            for (IRecipeWidget w : this.widgets) {
+               if (tick) {
+                  w.tick();
+               }
+
+               ScreenPosition pos = w.getPosition();
+               g.pose().pushPose();
+               g.pose().translate((float)pos.x(), (float)pos.y(), 0.0F);
+               int saved = DisplayRenderer.poseScissor;
+               if (w.getClass().getName().startsWith("com.lowdragmc.")) {
+                  DisplayRenderer.poseScissor = 0;
+               }
+
+               try {
+                  w.drawWidget(g, rx - (double)pos.x(), ry - (double)pos.y());
+               } finally {
+                  DisplayRenderer.poseScissor = saved;
+               }
+
+               g.pose().popPose();
+            }
+
+            for (IJeiGuiEventListener l : this.listeners) {
+               if (inside(l.getArea(), rx, ry)) {
+                  l.mouseMoved(rx, ry);
+               }
+            }
+
+            for (IJeiInputHandler h : this.inputHandlers) {
+               if (inside(h.getArea(), rx, ry)) {
+                  h.handleMouseMoved(rx, ry);
+               }
+            }
+         }
+      }
+
+      private static boolean inside(@Nullable ScreenRectangle r, double x, double y) {
+         return r != null && x >= (double)r.left() && x < (double)r.right() && y >= (double)r.top() && y < (double)r.bottom();
+      }
+
+      @Override
+      public boolean mouseClicked(double rx, double ry, int button) {
+         try {
+            for (IJeiGuiEventListener l : this.listeners) {
+               if (inside(l.getArea(), rx, ry) && l.mouseClicked(rx, ry, button)) {
+                  return true;
+               }
+            }
+
+            if (!this.inputHandlers.isEmpty()) {
+               Key key = Type.MOUSE.getOrCreate(button);
+               IJeiUserInput input = JeiProxy.of(
+                  IJeiUserInput.class,
+                  Map.of(
+                     "getKey",
+                     (p, a) -> key,
+                     "getMouseX",
+                     (p, a) -> rx,
+                     "getMouseY",
+                     (p, a) -> ry,
+                     "getModifiers",
+                     (p, a) -> 0,
+                     "isSimulate",
+                     (p, a) -> false,
+                     "is",
+                     (p, a) -> false,
+                     "isMouse",
+                     (p, a) -> true
+                  )
+               );
+
+               for (IJeiInputHandler h : this.inputHandlers) {
+                  if (inside(h.getArea(), rx, ry) && h.handleInput(rx, ry, input)) {
+                     return true;
+                  }
+               }
+            }
+         } catch (Throwable var10) {
+            TrulyEnoughItems.LOGGER.debug("[TEI] JEI widget input failed in {}: {}", this.category.id(), var10.toString());
+         }
+
+         return false;
+      }
+
+      @Override
+      public void mouseDragged(double rx, double ry, int button, double dx, double dy) {
+         try {
+            for (IJeiGuiEventListener l : this.listeners) {
+               if (inside(l.getArea(), rx, ry) && l.mouseDragged(rx, ry, button, dx, dy)) {
+                  return;
+               }
+            }
+
+            Key key = Type.MOUSE.getOrCreate(button);
+
+            for (IJeiInputHandler h : this.inputHandlers) {
+               if (inside(h.getArea(), rx, ry) && h.handleMouseDragged(rx, ry, key, dx, dy)) {
+                  return;
+               }
+            }
+         } catch (Throwable var13) {
+         }
+      }
+
+      @Override
+      public boolean mouseScrolled(double rx, double ry, double delta) {
+         try {
+            for (IJeiGuiEventListener l : this.listeners) {
+               if (inside(l.getArea(), rx, ry) && l.mouseScrolled(rx, ry, 0.0, delta)) {
+                  return true;
+               }
+            }
+
+            for (IJeiInputHandler h : this.inputHandlers) {
+               if (inside(h.getArea(), rx, ry) && h.handleMouseScrolled(rx, ry, 0.0, delta)) {
+                  return true;
+               }
+            }
+         } catch (Throwable var9) {
+         }
+
+         for (JeiAdapterPlugin.JeiDisplay.Grid g : this.grids) {
+            if (rx >= (double)g.x && rx < (double)(g.x + g.width()) && ry >= (double)g.y && ry < (double)(g.y + g.height()) && g.totalRows() > g.rows) {
+               g.scroll = Mth.clamp(g.scroll - (int)Math.signum(delta), 0, g.totalRows() - g.rows);
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      IRecipeExtrasBuilder extrasBuilder() {
+         Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+         h.put("addDrawable", (p, a) -> {
+            int[] pos = a.length >= 3 ? new int[]{(Integer)a[1], (Integer)a[2]} : new int[]{0, 0};
+            this.extras.add(new Object[]{a[0], pos});
+            return a.length >= 3 ? null : placeable(pos);
+         });
+         h.put("addRecipeArrow", (p, a) -> this.addExtra(JeiDrawables.widget(44, 0, 24, 17), a));
+         h.put("getRecipeSlots", (p, a) -> JeiProxy.of(IRecipeSlotDrawablesView.class, Map.of("getSlots", (pp, aa) -> {
+               List<Object> list = new ArrayList<>();
+
+               for (JeiLayout.Slot s : this.layout.slots) {
+                  if (aa == null || aa.length != 1 || aa[0] == s.role) {
+                     list.add(this.slotDrawable(s));
+                  }
+               }
+
+               return list;
+            })));
+         h.put("addScrollGridWidget", (p, a) -> {
+            List<JeiLayout.Slot> gs = new ArrayList<>();
+
+            for (Object o : (List)a[0]) {
+               JeiLayout.Slot s = this.slotOf.get(o);
+               if (s != null) {
+                  gs.add(s);
+               }
+            }
+
+            JeiAdapterPlugin.JeiDisplay.Grid g = new JeiAdapterPlugin.JeiDisplay.Grid(gs, (Integer)a[1], (Integer)a[2]);
+            this.grids.add(g);
+            return JeiProxy.of(IScrollGridWidget.class, Map.of("setPosition", (pp, aa) -> {
+               int[] pos = JeiLayout.place(aa, g.width(), g.height());
+               g.x = pos[0];
+               g.y = pos[1];
+               return pp;
+            }, "getWidth", (pp, aa) -> g.width(), "getHeight", (pp, aa) -> g.height()));
+         });
+         h.put("addRecipePlusSign", (p, a) -> this.addExtra(JeiDrawables.widget(82, 0, 13, 13), a));
+         h.put(
+            "addAnimatedRecipeArrow",
+            (p, a) -> this.addExtra(
+                  JeiDrawables.animated(JeiDrawables.widget(44, 17, 24, 17), (Integer)a[0], IDrawableAnimated.StartDirection.LEFT, false), dropFirst(a)
+               )
+         );
+         h.put(
+            "addAnimatedRecipeFlame",
+            (p, a) -> this.addExtra(
+                  JeiDrawables.animated(JeiDrawables.widget(68, 14, 14, 14), (Integer)a[0], IDrawableAnimated.StartDirection.TOP, true), dropFirst(a)
+               )
+         );
+         h.put("addText", (p, a) -> {
+            List<FormattedText> lines = new ArrayList<>();
+            Object patt0$temp = a[0];
+            if (patt0$temp instanceof List) {
+               for (Object o : (List)patt0$temp) {
+                  lines.add((FormattedText)o);
+               }
+            } else {
+               lines.add((FormattedText)a[0]);
+            }
+
+            boolean legacy = a.length == 5;
+            patt0$temp = new JeiAdapterPlugin.JeiDisplay.TextExtra(lines, (Integer)a[legacy ? 3 : 1], (Integer)a[legacy ? 4 : 2]);
+            int[] pos = legacy ? new int[]{(Integer)a[1], (Integer)a[2]} : new int[]{0, 0};
+            this.extras.add(new Object[]{patt0$temp, pos});
+            return this.textWidget((JeiAdapterPlugin.JeiDisplay.TextExtra)patt0$temp, pos);
+         });
+         h.put("addDrawableWidget", (p, a) -> this.drawableWidget((IDrawable)a[0]));
+         h.put("addRecipeArrowWidget", (p, a) -> this.drawableWidget(JeiDrawables.widget(44, 0, 24, 17)));
+         h.put("addRecipePlusSignWidget", (p, a) -> this.drawableWidget(JeiDrawables.widget(82, 0, 13, 13)));
+         h.put(
+            "addAnimatedRecipeArrowWidget",
+            (p, a) -> this.drawableWidget(
+                  JeiDrawables.animated(JeiDrawables.widget(44, 17, 24, 17), (Integer)a[0], IDrawableAnimated.StartDirection.LEFT, false)
+               )
+         );
+         h.put(
+            "addAnimatedRecipeFlameWidget",
+            (p, a) -> this.drawableWidget(JeiDrawables.animated(JeiDrawables.widget(68, 14, 14, 14), (Integer)a[0], IDrawableAnimated.StartDirection.TOP, true))
+         );
+         h.put(
+            "addTooltipArea",
+            (p, a) -> {
+               JeiAdapterPlugin.JeiDisplay.TooltipArea area = new JeiAdapterPlugin.JeiDisplay.TooltipArea(
+                  (Integer)a[0], (Integer)a[1], (Integer)a[2], (Integer)a[3]
+               );
+               this.tooltipAreas.add(area);
+               return this.areaWidget(area);
+            }
+         );
+         h.put("addWidget", (p, a) -> {
+            this.widgets.add((IRecipeWidget)a[0]);
+            return null;
+         });
+         h.put("addSlottedWidget", (p, a) -> {
+            this.widgets.add((IRecipeWidget)a[0]);
+            if (a.length > 1) {
+               Object patt0$temp = a[1];
+               if (patt0$temp instanceof List) {
+                  for (Object o : (List)patt0$temp) {
+                     JeiLayout.Slot s = this.slotOf.get(o);
+                     if (s != null) {
+                        s.widgetOwned = true;
+                     }
+                  }
+               }
+            }
+
+            return null;
+         });
+         h.put("addGuiEventListener", (p, a) -> {
+            this.listeners.add((IJeiGuiEventListener)a[0]);
+            return null;
+         });
+         h.put("addInputHandler", (p, a) -> {
+            this.inputHandlers.add((IJeiInputHandler)a[0]);
+            return null;
+         });
+         return JeiProxy.of(IRecipeExtrasBuilder.class, h);
+      }
+
+      private static void addTooltipLines(List<Component> out, Object arg) {
+         if (arg instanceof Component c) {
+            out.add(c);
+         } else if (arg instanceof FormattedText ft) {
+            out.add(Component.literal(ft.getString()));
+         } else if (arg instanceof Collection) {
+            for (Object o : (Collection)arg) {
+               addTooltipLines(out, o);
+            }
+         }
+      }
+
+      private Object textWidget(JeiAdapterPlugin.JeiDisplay.TextExtra t, int[] pos) {
+         Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+         h.put("setColor", (p, a) -> {
+            t.color = (Integer)a[0];
+            return p;
+         });
+         h.put("setShadow", (p, a) -> {
+            t.shadow = (Boolean)a[0];
+            return p;
+         });
+         h.put("setLineSpacing", (p, a) -> {
+            t.spacing = (Integer)a[0];
+            return p;
+         });
+         h.put("setFont", (p, a) -> p);
+         h.put("setTextAlignment", (p, a) -> {
+            if (a[0] instanceof HorizontalAlignment x) {
+               t.ha = x;
+            }
+
+            if (a[0] instanceof VerticalAlignment v) {
+               t.va = v;
+            }
+
+            return p;
+         });
+         h.put("setPosition", (p, a) -> {
+            int[] np = JeiLayout.place(a, t.w, t.h);
+            pos[0] = np[0];
+            pos[1] = np[1];
+            return p;
+         });
+         h.put("getWidth", (p, a) -> t.w);
+         h.put("getHeight", (p, a) -> t.h);
+         h.put("setTooltip", (p, a) -> {
+            JeiAdapterPlugin.JeiDisplay.TooltipArea area = new JeiAdapterPlugin.JeiDisplay.TooltipArea(pos[0], pos[1], t.w, t.h);
+            addTooltipLines(area.lines(), a[0]);
+            this.tooltipAreas.add(area);
+            return p;
+         });
+         return JeiProxy.of(ITextWidget.class, h);
+      }
+
+      private Object drawableWidget(IDrawable d) {
+         int[] pos = new int[]{0, 0};
+         this.extras.add(new Object[]{d, pos});
+         Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+         h.put("setPosition", (p, a) -> {
+            int[] np = JeiLayout.place(a, d.getWidth(), d.getHeight());
+            pos[0] = np[0];
+            pos[1] = np[1];
+            return p;
+         });
+         h.put("getWidth", (p, a) -> d.getWidth());
+         h.put("getHeight", (p, a) -> d.getHeight());
+         h.put("setTooltip", (p, a) -> {
+            JeiAdapterPlugin.JeiDisplay.TooltipArea area = new JeiAdapterPlugin.JeiDisplay.TooltipArea(pos[0], pos[1], d.getWidth(), d.getHeight());
+            addTooltipLines(area.lines(), a[0]);
+            this.tooltipAreas.add(area);
+            return p;
+         });
+         return JeiProxy.of(IDrawableWidget.class, h);
+      }
+
+      private Object areaWidget(JeiAdapterPlugin.JeiDisplay.TooltipArea area) {
+         Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+         h.put("setPosition", (p, a) -> p);
+         h.put("getWidth", (p, a) -> area.w());
+         h.put("getHeight", (p, a) -> area.h());
+         h.put("setTooltip", (p, a) -> {
+            addTooltipLines(area.lines(), a[0]);
+            return p;
+         });
+         return JeiProxy.of(IDrawableWidget.class, h);
+      }
+
+      private static Object[] dropFirst(Object[] a) {
+         Object[] r = new Object[Math.max(0, a.length - 1)];
+         System.arraycopy(a, 1, r, 0, r.length);
+         return r;
+      }
+
+      private Object addExtra(IDrawable d, Object[] posArgs) {
+         int[] pos = posArgs.length >= 2 ? new int[]{(Integer)posArgs[0], (Integer)posArgs[1]} : new int[]{0, 0};
+         this.extras.add(new Object[]{d, pos});
+         return posArgs.length >= 2 ? null : placeable(pos);
+      }
+
+      private Object slotDrawable(JeiLayout.Slot s) {
+         for (Entry<Object, JeiLayout.Slot> e : this.slotOf.entrySet()) {
+            if (e.getValue() == s) {
+               return e.getKey();
+            }
+         }
+
+         IRecipeSlotView view = slotView(s);
+         Map<String, JeiProxy.Handler> h = JeiProxy.handlers();
+         h.put("getAllIngredients", (p, a) -> view.getAllIngredients());
+         h.put("getDisplayedIngredients", (p, a) -> view.getDisplayedIngredients());
+         h.put("isEmpty", (p, a) -> view.isEmpty());
+         h.put("drawHighlight", (p, a) -> {
+            view.drawHighlight((GuiGraphics)a[0], (Integer)a[1]);
+            return null;
+         });
+         h.put("getDisplayedIngredient", (p, a) -> {
+            Optional<ITypedIngredient<?>> shown = view.getDisplayedIngredient();
+            if (a != null && a.length != 0) {
+               Object type = a[0];
+               return shown.filter(t -> t.getType().equals(type)).map(ITypedIngredient::getIngredient);
+            } else {
+               return shown;
+            }
+         });
+         h.put("getAllIngredientsList", (p, a) -> view.getAllIngredients().map(t -> t).toList());
+         h.put("getTagKey", (p, a) -> Optional.empty());
+         h.put("getRole", (p, a) -> s.role);
+         h.put("getSlotName", (p, a) -> Optional.ofNullable(s.name));
+         int[] at = new int[]{s.x, s.y};
+         h.put("getRect", (p, a) -> new Rect2i(at[0], at[1], this.slotW(s), this.slotH(s)));
+         h.put("getAreaIncludingBackground", (p, a) -> new Rect2i(at[0] - 1, at[1] - 1, this.slotW(s) + 2, this.slotH(s) + 2));
+         h.put(
+            "isMouseOver",
+            (p, a) -> (Double)a[0] >= (double)at[0]
+                  && (Double)a[0] < (double)(at[0] + this.slotW(s))
+                  && (Double)a[1] >= (double)at[1]
+                  && (Double)a[1] < (double)(at[1] + this.slotH(s))
+         );
+         h.put("setPosition", (p, a) -> {
+            at[0] = (Integer)a[0];
+            at[1] = (Integer)a[1];
+            return null;
+         });
+         h.put("draw", (p, a) -> {
+            GuiGraphics g = (GuiGraphics)a[0];
+            if (!s.fluids.isEmpty()) {
+               JeiFluids.draw(g, s, at[0], at[1]);
+            } else {
+               displayed(s).ifPresent(st -> {
+                  g.renderItem(st, at[0], at[1]);
+                  g.renderItemDecorations(Minecraft.getInstance().font, st, at[0], at[1]);
+               });
+            }
+
+            return null;
+         });
+         h.put("drawHoverOverlays", (p, a) -> {
+            ((GuiGraphics)a[0]).fill(at[0], at[1], at[0] + this.slotW(s), at[1] + this.slotH(s), -2130706433);
+            return null;
+         });
+         h.put(
+            "getTooltip",
+            (p, a) -> {
+               List<Component> lines = !s.fluids.isEmpty()
+                  ? JeiFluids.tooltip(s)
+                  : displayed(s).map(st -> Screen.getTooltipFromItem(Minecraft.getInstance(), st)).orElse(List.of());
+               if (a != null && a.length == 1 && a[0] instanceof ITooltipBuilder tb) {
+                  tb.addAll(lines);
+                  return null;
+               } else {
+                  return lines;
+               }
+            }
+         );
+         h.put("drawTooltip", (p, a) -> null);
+         h.put("clearDisplayOverrides", (p, a) -> null);
+         h.put("createDisplayOverrides", (p, a) -> JeiProxy.of(IIngredientConsumer.class, Map.of()));
+         h.put("addTooltipCallback", (p, a) -> null);
+         Object d = JeiProxy.of(IRecipeSlotDrawable.class, h);
+         this.slotOf.put(d, s);
+         return d;
+      }
+
+      private static IPlaceable<?> placeable(int[] pos) {
+         return JeiProxy.of(IPlaceable.class, Map.of("setPosition", (p, a) -> {
+            if (a.length == 2 && a[0] instanceof Integer x && a[1] instanceof Integer y) {
+               pos[0] = x;
+               pos[1] = y;
+            }
+
+            return p;
+         }));
+      }
+
+      private IRecipeSlotsView slotsView() {
+         List<IRecipeSlotView> views = new ArrayList<>();
+
+         for (JeiLayout.Slot s : this.layout.slots) {
+            views.add(slotView(s));
+         }
+
+         return JeiProxy.of(IRecipeSlotsView.class, Map.of("getSlotViews", (p, a) -> views));
+      }
+
+      private int slotW(JeiLayout.Slot s) {
+         return s.customRenderer != null ? customSize(s)[0] : (s.fluidRenderer ? s.fluidW : 16);
+      }
+
+      private int slotH(JeiLayout.Slot s) {
+         return s.customRenderer != null ? customSize(s)[1] : (s.fluidRenderer ? s.fluidH : 16);
+      }
+
+      private static IRecipeSlotView slotView(JeiLayout.Slot s) {
+         JeiAdapterPlugin.JeiDisplay.TypedCache cache = new JeiAdapterPlugin.JeiDisplay.TypedCache(s);
+         return JeiProxy.of(
+            IRecipeSlotView.class,
+            Map.of(
+               "getAllIngredients",
+               (p, a) -> Stream.concat(cache.items().stream(), cache.fluids().stream()),
+               "getDisplayedIngredient",
+               (p, a) -> cache.displayed(),
+               "getDisplayedIngredients",
+               (p, a) -> cache.displayed().stream(),
+               "getRole",
+               (p, a) -> s.role,
+               "getSlotName",
+               (p, a) -> Optional.ofNullable(s.name),
+               "isEmpty",
+               (p, a) -> s.stacks.isEmpty() && s.fluids.isEmpty(),
+               "drawHighlight",
+               (p, a) -> {
+                  ((GuiGraphics)a[0]).fill(s.x, s.y, s.x + 16, s.y + 16, (Integer)a[1]);
+                  return null;
+               }
+            )
+         );
+      }
+
+      private static Optional<ItemStack> displayed(JeiLayout.Slot s) {
+         if (s.stacks.isEmpty()) {
+            return Optional.empty();
+         } else {
+            long tick = System.currentTimeMillis() / 50L;
+            return Optional.of(s.stacks.get((int)(tick / 20L % (long)s.stacks.size())));
+         }
+      }
+
+      private static ITypedIngredient<?> typed(ItemStack stack) {
+         return JeiProxy.of(
+            ITypedIngredient.class, Map.of("getType", (p, a) -> VanillaTypes.ITEM_STACK, "getIngredient", (p, a) -> stack, "normalize", (p, a) -> p)
+         );
+      }
+
+      @Nullable
+      @Override
+      public ResourceLocation id() {
+         return this.id;
+      }
+
+      @Override
+      public TeiCategory category() {
+         return this.category;
+      }
+
+      @Override
+      public List<TeiSlot> slots() {
+         return this.all;
+      }
+
+      @Override
+      public boolean catalystMark(TeiSlot slot) {
+         JeiLayout.Slot s = this.slotByTei.get(slot);
+         if (s == null) {
+            s = this.gridSlotByTei.get(slot);
+         }
+
+         // Every non-input/output JEI role becomes a TEI catalyst, but render-only slots (machine icons, decorations)
+         // are not ingredients at all and JEI never marks them.
+         return s != null ? s.role == mezz.jei.api.recipe.RecipeIngredientRole.CATALYST : TeiDisplay.super.catalystMark(slot);
+      }
+
+      @Override
+      public boolean drawsSlotItself(TeiSlot slot) {
+         JeiLayout.Slot s = this.slotByTei.get(slot);
+         return s != null && s.widgetOwned;
+      }
+
+      @Override
+      public List<TeiSlot> renderSlots() {
+         if (this.grids.isEmpty()) {
+            return this.visible;
+         } else {
+            int[] key = this.renderKey;
+            if (this.renderCache != null && key != null && key.length == this.grids.size() * 3) {
+               boolean same = true;
+
+               for (int gi = 0; gi < this.grids.size(); gi++) {
+                  JeiAdapterPlugin.JeiDisplay.Grid g = this.grids.get(gi);
+                  if (key[gi * 3] != g.scroll || key[gi * 3 + 1] != g.x || key[gi * 3 + 2] != g.y) {
+                     same = false;
+                     break;
+                  }
+               }
+
+               if (same) {
+                  return this.renderCache;
+               }
+            }
+
+            Map<TeiSlot, JeiLayout.Slot> frame = new IdentityHashMap<>();
+            List<TeiSlot> out = new ArrayList<>(this.visible);
+
+            for (JeiAdapterPlugin.JeiDisplay.Grid g : this.grids) {
+               int first = g.scroll * g.cols;
+
+               for (int i = first; i < g.slots.size() && i < first + g.rows * g.cols; i++) {
+                  int k = i - first;
+                  TeiSlot t = teiSlot(g.slots.get(i), g.x + k % g.cols * 18, g.y + k / g.cols * 18, true, true);
+                  frame.put(t, g.slots.get(i));
+                  out.add(t);
+               }
+            }
+
+            this.gridSlotByTei = frame;
+            key = new int[this.grids.size() * 3];
+
+            for (int gi = 0; gi < this.grids.size(); gi++) {
+               JeiAdapterPlugin.JeiDisplay.Grid g = this.grids.get(gi);
+               key[gi * 3] = g.scroll;
+               key[gi * 3 + 1] = g.x;
+               key[gi * 3 + 2] = g.y;
+            }
+
+            this.renderKey = key;
+            this.renderCache = out;
+            return out;
+         }
+      }
+
+      @Override
+      public int width() {
+         return this.width;
+      }
+
+      @Override
+      public int overflowRight() {
+         return 8;
+      }
+
+      @Override
+      public int[] bounds() {
+         int[] art = artBounds(this.cat);
+         return art != null ? art : new int[]{0, 0, this.width, this.height};
+      }
+
+      @Override
+      public int height() {
+         return this.height;
+      }
+
+      @Override
+      public void renderBackground(GuiGraphics g, int x, int y) {
+         if (!this.failed) {
+            try {
+               IDrawable bg = this.cat.getBackground();
+               if (bg != null) {
+                  bg.draw(g, x, y);
+               }
+            } catch (Throwable var6) {
+            }
+
+            for (JeiLayout.Slot s : this.layout.slots) {
+               if (!s.invisible && !s.widgetOwned) {
+                  if (s.outputBackground) {
+                     TeiDraw.slot(g, x + s.x - 5, y + s.y - 5, 26);
+                  }
+
+                  if (s.standardBackground && s.fluidRenderer && s.customRenderer == null) {
+                     TeiDraw.slot(g, x + s.x - 1, y + s.y - 1, 18);
+                  }
+
+                  if (s.background != null) {
+                     s.background.draw(g, x + s.x + s.bgX, y + s.y + s.bgY);
+                  }
+               }
+            }
+         }
+      }
+
+      private void renderEmptyFluidSlots(GuiGraphics g) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (s.emptyFluid() && s.background == null) {
+               int w = s.fluidRenderer ? s.fluidW : 16;
+               int h = s.fluidRenderer ? s.fluidH : 16;
+               TeiDraw.fluidDroplet(g, s.x, s.y, w, h);
+            }
+         }
+      }
+
+      @Override
+      public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
+         this.lastMx = mx;
+         this.lastMy = my;
+         if (!this.failed) {
+            g.pose().pushPose();
+            g.pose().translate((float)x, (float)y, 0.0F);
+
+            try {
+               this.renderEmptyFluidSlots(g);
+
+               for (Object[] e : this.extras) {
+                  int[] pos = (int[])e[1];
+                  ((IDrawable)e[0]).draw(g, pos[0], pos[1]);
+               }
+
+               if (this.layout.shapeless && this.cat.getRecipeType().getUid().equals(ResourceLocation.withDefaultNamespace("crafting"))) {
+                  int sx = this.layout.shapelessX >= 0 ? this.layout.shapelessX : this.width - 19;
+                  int sy = this.layout.shapelessY >= 0 ? this.layout.shapelessY : 0;
+                  TeiDraw.shapeless(g, sx, sy);
+               }
+
+               for (JeiAdapterPlugin.JeiDisplay.Grid gr : this.grids) {
+                  if (gr.totalRows() > gr.rows) {
+                     int bx = gr.x + gr.cols * 18 + 1;
+                     int track = gr.height();
+                     int thumb = Math.max(6, track * gr.rows / gr.totalRows());
+                     int ty = gr.y + (track - thumb) * gr.scroll / Math.max(1, gr.totalRows() - gr.rows);
+                     g.fill(bx, gr.y, bx + 4, gr.y + track, -13158601);
+                     g.fill(bx, ty, bx + 4, ty + thumb, -3750202);
+                  }
+               }
+
+               this.cat.draw(this.recipe, this.view, g, (double)(mx - x), (double)(my - y));
+               this.drawWidgets(g, (double)(mx - x), (double)(my - y));
+            } catch (Throwable var18) {
+               this.failed = true;
+               TrulyEnoughItems.LOGGER.warn("[TEI] JEI category {} failed to draw: {}", this.category.id(), var18.toString());
+            } finally {
+               g.pose().popPose();
+            }
+         }
+      }
+
+      @Nullable
+      private static Object displayedAny(JeiLayout.Slot s) {
+         if (!s.others.isEmpty()) {
+            return displayedOther(s)[1];
+         } else if (!s.fluids.isEmpty()) {
+            return JeiFluids.displayed(s);
+         } else if (!s.stacks.isEmpty()) {
+            long tick = System.currentTimeMillis() / 50L;
+            return s.stacks.get((int)(tick / 20L % (long)s.stacks.size()));
+         } else {
+            return null;
+         }
+      }
+
+      private static int[] customSize(JeiLayout.Slot s) {
+         try {
+            IIngredientRenderer r = (IIngredientRenderer)s.customRenderer;
+            return new int[]{r.getWidth(), r.getHeight()};
+         } catch (Throwable var2) {
+            return new int[]{16, 16};
+         }
+      }
+
+      private static void renderCustom(GuiGraphics g, JeiLayout.Slot s, int x, int y) {
+         Object v = displayedAny(s);
+         if (v != null) {
+            g.pose().pushPose();
+            g.pose().translate((float)x, (float)y, 150.0F);
+
+            try {
+               ((IIngredientRenderer)s.customRenderer).render(g, v);
+            } catch (Throwable var6) {
+            }
+
+            g.pose().popPose();
+         }
+      }
+
+      private static List<Component> customTooltip(JeiLayout.Slot s) {
+         Object v = displayedAny(s);
+         if (v == null) {
+            return List.of();
+         } else {
+            List<Component> lines = new ArrayList<>();
+
+            try {
+               IIngredientRenderer r = (IIngredientRenderer)s.customRenderer;
+               Default flag = Minecraft.getInstance().options.advancedItemTooltips ? Default.ADVANCED : Default.NORMAL;
+               r.getTooltip(tooltipCollector(lines), v, flag);
+               if (lines.isEmpty()) {
+                  lines.addAll(r.getTooltip(v, flag));
+               }
+            } catch (Throwable var5) {
+            }
+
+            addModName(lines, s.others.isEmpty() ? null : displayedOther(s)[0], v);
+            return lines;
+         }
+      }
+
+      private static void addModName(List<Component> lines, @Nullable Object type, Object v) {
+         String ns = null;
+
+         try {
+            if (v instanceof ItemStack st) {
+               ns = BuiltInRegistries.ITEM.getKey(st.getItem()).getNamespace();
+            } else {
+               TeiFluidStack var7 = JeiFluids.asFluid(v);
+               if (var7 instanceof TeiFluidStack) {
+                  ns = BuiltInRegistries.FLUID.getKey(var7.getFluid()).getNamespace();
+               } else if (type != null && JeiAdapterPlugin.HELPERS.get(type) instanceof IIngredientHelper h) {
+                  ns = h.getResourceLocation(v).getNamespace();
+               }
+            }
+         } catch (Throwable var8) {
+         }
+
+         if (ns != null) {
+            String name = TooltipHandler.modName(ns);
+
+            for (Component l : lines) {
+               if (l.getString().equals(name)) {
+                  return;
+               }
+            }
+
+            lines.add(Component.literal(name).withStyle(ChatFormatting.BLUE));
+         }
+      }
+
+      private static Object[] displayedOther(JeiLayout.Slot s) {
+         long tick = System.currentTimeMillis() / 50L;
+         return s.others.get((int)(tick / 20L % (long)s.others.size()));
+      }
+
+      private static void renderOther(GuiGraphics g, JeiLayout.Slot s, int x, int y) {
+         Object[] o = displayedOther(s);
+         IIngredientRenderer r = JeiAdapterPlugin.RENDERERS.get(o[0]);
+         if (r != null) {
+            g.pose().pushPose();
+            g.pose().translate((float)x, (float)y, 150.0F);
+
+            try {
+               r.render(g, o[1]);
+            } catch (Throwable var7) {
+            }
+
+            g.pose().popPose();
+         }
+      }
+
+      private static List<Component> otherTooltip(JeiLayout.Slot s) {
+         Object[] o = displayedOther(s);
+         IIngredientRenderer r = JeiAdapterPlugin.RENDERERS.get(o[0]);
+         if (r == null) {
+            return List.of();
+         } else {
+            List<Component> lines = new ArrayList<>();
+
+            try {
+               Default flag = Minecraft.getInstance().options.advancedItemTooltips ? Default.ADVANCED : Default.NORMAL;
+               r.getTooltip(tooltipCollector(lines), o[1], flag);
+               if (lines.isEmpty()) {
+                  lines.addAll(r.getTooltip(o[1], flag));
+               }
+            } catch (Throwable var5) {
+            }
+
+            addModName(lines, o[0], o[1]);
+            return lines;
+         }
+      }
+
+      @Override
+      public List<Component> slotTooltip(TeiSlot slot) {
+         JeiLayout.Slot s = this.slotByTei.get(slot);
+         if (s == null) {
+            s = this.gridSlotByTei.get(slot);
+         }
+
+         if (s != null && !s.tooltipCallbacks.isEmpty()) {
+            List<Component> lines = new ArrayList<>();
+            ITooltipBuilder tb = tooltipCollector(lines);
+            IRecipeSlotView v = slotView(s);
+
+            for (Object cb : s.tooltipCallbacks) {
+               try {
+                  if (cb instanceof IRecipeSlotRichTooltipCallback rich) {
+                     rich.onRichTooltip(v, tb);
+                  } else if (cb instanceof IRecipeSlotTooltipCallback legacy) {
+                     legacy.onTooltip(v, lines);
+                  }
+               } catch (Throwable var10) {
+               }
+            }
+
+            return lines;
+         } else {
+            return List.of();
+         }
+      }
+
+      static ITooltipBuilder tooltipCollector(List<Component> lines) {
+         return JeiProxy.of(ITooltipBuilder.class, Map.of("add", (p, a) -> {
+            if (a[0] instanceof Component c) {
+               lines.add(c);
+            } else if (a[0] instanceof FormattedText ft) {
+               lines.add(Component.literal(ft.getString()));
+            }
+
+            return null;
+         }, "addAll", (p, a) -> {
+            for (Object o : (Collection)a[0]) {
+               if (o instanceof Component c) {
+                  lines.add(c);
+               } else if (o instanceof FormattedText ft) {
+                  lines.add(Component.literal(ft.getString()));
+               }
+            }
+
+            return null;
+         }));
+      }
+
+      private void highlightLargeSlots(GuiGraphics g, int x, int y) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && !s.widgetOwned && (s.customRenderer != null || s.fluidRenderer)) {
+               int[] size = s.customRenderer != null ? customSize(s) : new int[]{s.fluidW, s.fluidH};
+               int rx = this.lastMx - x;
+               int ry = this.lastMy - y;
+               if (rx >= s.x && rx < s.x + size[0] && ry >= s.y && ry < s.y + size[1]) {
+                  TeiDraw.slotHighlight(g, x + s.x, y + s.y, size[0], size[1]);
+               }
+            }
+         }
+      }
+
+      @Override
+      public void renderOverlay(GuiGraphics g, Font font, int x, int y) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && !s.widgetOwned) {
+               if (s.customRenderer != null) {
+                  renderCustom(g, s, x + s.x, y + s.y);
+               } else if (!s.fluids.isEmpty()) {
+                  JeiFluids.draw(g, s, x + s.x, y + s.y);
+               } else if (s.stacks.isEmpty() && !s.others.isEmpty() && carriers(s).isEmpty()) {
+                  renderOther(g, s, x + s.x, y + s.y);
+               }
+            }
+         }
+
+         this.highlightLargeSlots(g, x, y);
+         g.pose().pushPose();
+         g.pose().translate(0.0F, 0.0F, 200.0F);
+
+         for (JeiLayout.Slot sx : this.layout.slots) {
+            if (!sx.invisible && !sx.widgetOwned && sx.overlay != null) {
+               sx.overlay.draw(g, x + sx.x + sx.overlayX, y + sx.y + sx.overlayY);
+            }
+         }
+
+         g.pose().popPose();
+      }
+
+      @Override
+      public Optional<TooltipComponent> tooltipImage(int relX, int relY) {
+         for (JeiAdapterPlugin.JeiDisplay.TooltipArea ar : this.tooltipAreas) {
+            if (!ar.lines().isEmpty() && relX >= ar.x() && relX < ar.x() + ar.w() && relY >= ar.y() && relY < ar.y() + ar.h()) {
+               return Optional.empty();
+            }
+         }
+
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && s.customRenderer != null) {
+               int[] size = customSize(s);
+               if (relX >= s.x && relX < s.x + size[0] && relY >= s.y && relY < s.y + size[1]) {
+                  return Optional.empty();
+               }
+            }
+         }
+
+         for (JeiLayout.Slot sx : this.layout.slots) {
+            if (!sx.invisible && !sx.fluids.isEmpty()) {
+               int w = sx.fluidRenderer ? sx.fluidW : 16;
+               int h = sx.fluidRenderer ? sx.fluidH : 16;
+               if (relX >= sx.x && relX < sx.x + w && relY >= sx.y && relY < sx.y + h) {
+                  return JeiFluids.image(sx);
+               }
+            }
+         }
+
+         return Optional.empty();
+      }
+
+      @Nullable
+      @Override
+      public List<TeiFluidStack> fluidsAt(int relX, int relY) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && !s.fluids.isEmpty() && s.customRenderer == null) {
+               int w = s.fluidRenderer ? s.fluidW : 16;
+               int h = s.fluidRenderer ? s.fluidH : 16;
+               if (relX >= s.x && relX < s.x + w && relY >= s.y && relY < s.y + h) {
+                  return s.fluids;
+               }
+            }
+         }
+
+         return null;
+      }
+
+      @Nullable
+      @Override
+      public TeiSlot fluidSlotAt(int relX, int relY) {
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && !s.fluids.isEmpty() && s.customRenderer == null) {
+               int w = s.fluidRenderer ? s.fluidW : 16;
+               int h = s.fluidRenderer ? s.fluidH : 16;
+               if (relX >= s.x && relX < s.x + w && relY >= s.y && relY < s.y + h) {
+                  return teiSlot(s, s.x - 1, s.y - 1, false, false);
+               }
+            }
+         }
+
+         return null;
+      }
+
+      @Override
+      public List<List<TeiFluidStack>> fluidInputs() {
+         List<List<TeiFluidStack>> out = new ArrayList<>();
+
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.fluids.isEmpty() && s.role != RecipeIngredientRole.OUTPUT) {
+               out.add(s.fluids);
+            }
+         }
+
+         return out;
+      }
+
+      @Override
+      public List<Component> tooltip(int relX, int relY) {
+         List<Component> lines = new ArrayList<>();
+
+         for (JeiAdapterPlugin.JeiDisplay.TooltipArea ar : this.tooltipAreas) {
+            if (!ar.lines().isEmpty() && relX >= ar.x() && relX < ar.x() + ar.w() && relY >= ar.y() && relY < ar.y() + ar.h()) {
+               return new ArrayList<>(ar.lines());
+            }
+         }
+
+         for (JeiLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && s.customRenderer != null) {
+               int[] size = customSize(s);
+               if (relX >= s.x && relX < s.x + size[0] && relY >= s.y && relY < s.y + size[1]) {
+                  return customTooltip(s);
+               }
+            }
+         }
+
+         for (JeiLayout.Slot sx : this.layout.slots) {
+            if (!sx.invisible && !sx.fluids.isEmpty()) {
+               int w = sx.fluidRenderer ? sx.fluidW : 16;
+               int h = sx.fluidRenderer ? sx.fluidH : 16;
+               if (relX >= sx.x && relX < sx.x + w && relY >= sx.y && relY < sx.y + h) {
+                  return JeiFluids.tooltip(sx);
+               }
+            }
+         }
+
+         for (JeiLayout.Slot sxx : this.layout.slots) {
+            if (!sxx.invisible
+               && sxx.stacks.isEmpty()
+               && !sxx.others.isEmpty()
+               && carriers(sxx).isEmpty()
+               && relX >= sxx.x
+               && relX < sxx.x + 16
+               && relY >= sxx.y
+               && relY < sxx.y + 16) {
+               return otherTooltip(sxx);
+            }
+         }
+
+         try {
+            ITooltipBuilder tb = JeiProxy.of(ITooltipBuilder.class, Map.of("add", (p, a) -> {
+               if (a[0] instanceof Component c) {
+                  lines.add(c);
+               } else if (a[0] instanceof FormattedText ft) {
+                  lines.add(Component.literal(ft.getString()));
+               }
+
+               return null;
+            }, "addAll", (p, a) -> {
+               for (Object o : (Collection)a[0]) {
+                  if (o instanceof Component c) {
+                     lines.add(c);
+                  } else if (o instanceof FormattedText ft) {
+                     lines.add(Component.literal(ft.getString()));
+                  }
+               }
+
+               return null;
+            }));
+
+            for (IRecipeWidget w : this.widgets) {
+               ScreenPosition pos = w.getPosition();
+               w.getTooltip(tb, (double)(relX - pos.x()), (double)(relY - pos.y()));
+            }
+
+            if (!lines.isEmpty()) {
+               return lines;
+            }
+
+            this.cat.getTooltip(tb, this.recipe, this.view, (double)relX, (double)relY);
+            if (lines.isEmpty()) {
+               lines.addAll(this.cat.getTooltipStrings(this.recipe, this.view, (double)relX, (double)relY));
+            }
+         } catch (Throwable var8) {
+         }
+
+         return lines;
+      }
+
+      private static final class Grid {
+         final List<JeiLayout.Slot> slots;
+         final int cols;
+         final int rows;
+         int x;
+         int y;
+         int scroll;
+
+         Grid(List<JeiLayout.Slot> slots, int cols, int rows) {
+            this.slots = slots;
+            this.cols = Math.max(1, cols);
+            this.rows = Math.max(1, rows);
+         }
+
+         int totalRows() {
+            return (this.slots.size() + this.cols - 1) / this.cols;
+         }
+
+         int width() {
+            return this.cols * 18 + (this.totalRows() > this.rows ? 6 : 0);
+         }
+
+         int height() {
+            return this.rows * 18;
+         }
+      }
+
+      static final class TextExtra implements IDrawable {
+         final List<FormattedText> lines;
+         final int w;
+         final int h;
+         int color = -16777216;
+         int spacing = 2;
+         boolean shadow;
+         HorizontalAlignment ha = HorizontalAlignment.LEFT;
+         VerticalAlignment va = VerticalAlignment.TOP;
+
+         TextExtra(List<FormattedText> lines, int w, int h) {
+            this.lines = lines;
+            this.w = w;
+            this.h = h;
+         }
+
+         @Override
+         public int getWidth() {
+            return this.w;
+         }
+
+         @Override
+         public int getHeight() {
+            return this.h;
+         }
+
+         @Override
+         public void draw(GuiGraphics g, int x, int y) {
+            Font font = Minecraft.getInstance().font;
+            List<FormattedCharSequence> split = new ArrayList<>();
+
+            for (FormattedText t : this.lines) {
+               split.addAll(font.split(t, Math.max(1, this.w)));
+            }
+
+            int lineH = 9 + this.spacing;
+            int total = split.size() * lineH - this.spacing;
+
+            int ty = switch (this.va) {
+               case TOP -> y;
+               case CENTER -> y + (this.h - total) / 2;
+               case BOTTOM -> y + this.h - total;
+            };
+
+            for (FormattedCharSequence line : split) {
+               if (ty + 9 > y + this.h + 1) {
+                  break;
+               }
+
+               int lw = font.width(line);
+
+               int tx = switch (this.ha) {
+                  case LEFT -> x;
+                  case CENTER -> x + (this.w - lw) / 2;
+                  case RIGHT -> x + this.w - lw;
+               };
+               g.drawString(font, line, tx, ty, this.color, this.shadow);
+               ty += lineH;
+            }
+         }
+      }
+
+      static record TooltipArea(int x, int y, int w, int h, List<Component> lines) {
+         TooltipArea(int x, int y, int w, int h) {
+            this(x, y, w, h, new ArrayList<>());
+         }
+      }
+
+      private static final class TypedCache {
+         private final JeiLayout.Slot s;
+         private List<Object> itemSrc = List.of();
+         private List<Object> fluidSrc = List.of();
+         private List<ITypedIngredient<?>> items = List.of();
+         private List<ITypedIngredient<?>> fluids = List.of();
+
+         TypedCache(JeiLayout.Slot s) {
+            this.s = s;
+         }
+
+         private static boolean same(List<?> cached, List<?> now) {
+            if (cached.size() != now.size()) {
+               return false;
+            } else {
+               for (int i = 0; i < now.size(); i++) {
+                  if (cached.get(i) != now.get(i)) {
+                     return false;
+                  }
+               }
+
+               return true;
+            }
+         }
+
+         List<ITypedIngredient<?>> items() {
+            if (!same(this.itemSrc, this.s.stacks)) {
+               List<ITypedIngredient<?>> out = new ArrayList<>(this.s.stacks.size());
+
+               for (ItemStack st : this.s.stacks) {
+                  if (!ModIngredientStacks.isCarrier(st)) {
+                     out.add(JeiAdapterPlugin.JeiDisplay.typed(st));
+                  }
+               }
+
+               this.itemSrc = new ArrayList<>(this.s.stacks);
+               this.items = out;
+            }
+
+            return this.items;
+         }
+
+         List<ITypedIngredient<?>> fluids() {
+            if (!same(this.fluidSrc, this.s.fluids)) {
+               List<ITypedIngredient<?>> out = new ArrayList<>(this.s.fluids.size());
+
+               for (TeiFluidStack f : this.s.fluids) {
+                  out.add(JeiFluids.typed(f));
+               }
+
+               this.fluidSrc = new ArrayList<>(this.s.fluids);
+               this.fluids = out;
+            }
+
+            return this.fluids;
+         }
+
+         Optional<ITypedIngredient<?>> displayed() {
+            List<ITypedIngredient<?>> l = this.items();
+            if (l.isEmpty()) {
+               l = this.fluids();
+            }
+
+            if (l.isEmpty()) {
+               return Optional.empty();
+            } else {
+               long tick = System.currentTimeMillis() / 50L;
+               return Optional.of(l.get((int)(tick / 20L % (long)l.size())));
+            }
+         }
+      }
+   }
+
+   private static record JeiIngredientHandler(Object type) implements ModIngredientStacks.Handler {
+      @Override
+      public void render(GuiGraphics g, Object ingredient) {
+         IIngredientRenderer r = JeiAdapterPlugin.RENDERERS.get(this.type);
+         if (r != null) {
+            Object shown = ingredient;
+
+            try {
+               Object n = ((IIngredientHelper<Object>)JeiAdapterPlugin.HELPERS.get(this.type)).normalizeIngredient(ingredient);
+               if (n != null) {
+                  shown = n;
+               }
+            } catch (Throwable var6) {
+            }
+
+            r.render(g, shown);
+         }
+      }
+
+      @Override
+      public List<Component> tooltip(Object ingredient) {
+         IIngredientRenderer r = JeiAdapterPlugin.RENDERERS.get(this.type);
+         List<Component> lines = new ArrayList<>();
+         if (r == null) {
+            return lines;
+         } else {
+            Default flag = Minecraft.getInstance().options.advancedItemTooltips ? Default.ADVANCED : Default.NORMAL;
+
+            try {
+               r.getTooltip(JeiAdapterPlugin.JeiDisplay.tooltipCollector(lines), ingredient, flag);
+            } catch (Throwable var7) {
+            }
+
+            if (lines.isEmpty()) {
+               try {
+                  lines.addAll(r.getTooltip(ingredient, flag));
+               } catch (Throwable var6) {
+               }
+            }
+
+            return lines;
+         }
+      }
+
+      private IIngredientHelper helper() {
+         return JeiAdapterPlugin.HELPERS.get(this.type);
+      }
+
+      @Override
+      public String name(Object ingredient) {
+         return this.helper().getDisplayName(ingredient);
+      }
+
+      @Override
+      public String namespace(Object ingredient) {
+         return this.helper().getDisplayModId(ingredient);
+      }
+
+      @Override
+      public String uid(Object ingredient) {
+         Object uid;
+         try {
+            uid = this.helper().getUid(ingredient, UidContext.Ingredient);
+         } catch (Throwable var4) {
+            uid = this.helper().getResourceLocation(ingredient);
+         }
+
+         return String.valueOf(uid);
+      }
+   }
+
+   static record Snapshot(
+      Map<ResourceLocation, IRecipeCategory<?>> cats,
+      Map<ResourceLocation, RecipeType<?>> types,
+      Map<ResourceLocation, List<Object>> recipes,
+      Map<ResourceLocation, List<ItemStack>> catalysts,
+      Map<ResourceLocation, TeiCategory> teiCats,
+      Map<Object, JeiAdapterPlugin.JeiDisplay> displayOf,
+      IJeiHelpers helpers
+   ) {
+   }
+}

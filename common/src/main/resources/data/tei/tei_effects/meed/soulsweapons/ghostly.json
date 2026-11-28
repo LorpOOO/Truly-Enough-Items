@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "soulsweapons"
+    },
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "emiffect"
+      }
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "soulsweapons:ghostly",
+  "providers": [
+    {
+      "item": "soulsweapons:shadow_assassin_scythe"
+    },
+    {
+      "item": "soulsweapons:darkin_scythe"
+    }
+  ]
+}

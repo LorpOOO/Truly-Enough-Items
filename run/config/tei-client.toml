@@ -1,0 +1,117 @@
+[itemList]
+	showItemList = true
+	showFavorites = true
+	collapseStacks = true
+	maxColumns = 12
+	leftClickShowsRecipes = true
+	recipeBookAction = "DEFAULT"
+	sort = "CREATIVE"
+	scrolling = false
+
+[tooltips]
+	showRawMaterials = true
+	showRecipeIds = false
+
+[recipes]
+	hiddenCategories = []
+
+#Options ported from EMI's config (emi.css), same names and defaults.
+[general]
+	cheatMode = "CREATIVE"
+	helpLevel = "NORMAL"
+	indexSource = "CREATIVE"
+	searchSidebar = "RIGHT"
+	searchTooltipByDefault = true
+	searchModNameByDefault = false
+	searchTagsByDefault = false
+
+[ui]
+	effectLocation = "TOP"
+	showHoverOverlay = true
+	appendModId = true
+	appendItemModId = true
+	miscraftPrevention = true
+	fluidUnit = "MILLIBUCKETS"
+	useBatchedRenderer = true
+	centerSearchBar = true
+	searchSidebarFocus = "INDEX"
+	emptySearchSidebarFocus = "NONE"
+	configButtonVisibility = "SHOWN"
+	recipeTreeButtonVisibility = "AUTO"
+	maximumRecipeScreenHeight = 256
+	recipePageMode = "SINGLE"
+	minimumRecipeScreenWidth = 176
+	verticalMargin = 20
+	workstationLocation = "BOTTOM"
+	showCostPerBatch = true
+	recipeDefaultButton = true
+	recipeTreeButton = true
+	recipeFillButton = true
+	recipeScreenshotButton = false
+	recipeScreenshotScale = 0
+	leftSidebarPages = "favorites"
+	leftSidebarSubpanels = "none"
+	leftSidebarSize = "12, 100"
+	leftSidebarMargins = "2, 2, 2, 2"
+	leftSidebarAlign = "left, top"
+	leftSidebarHeader = "VISIBLE"
+	leftSidebarTheme = "TRANSPARENT"
+	rightSidebarPages = "index, craftables"
+	rightSidebarSubpanels = "none"
+	rightSidebarSize = "12, 100"
+	rightSidebarMargins = "2, 2, 2, 2"
+	rightSidebarAlign = "right, top"
+	rightSidebarHeader = "VISIBLE"
+	rightSidebarTheme = "TRANSPARENT"
+	topSidebarPages = "none"
+	topSidebarSubpanels = "none"
+	topSidebarSize = "9, 9"
+	topSidebarMargins = "2, 2, 2, 2"
+	topSidebarAlign = "center, center"
+	topSidebarHeader = "VISIBLE"
+	topSidebarTheme = "TRANSPARENT"
+	bottomSidebarPages = "none"
+	bottomSidebarSubpanels = "none"
+	bottomSidebarSize = "9, 9"
+	bottomSidebarMargins = "2, 2, 2, 2"
+	bottomSidebarAlign = "center, center"
+	bottomSidebarHeader = "VISIBLE"
+	bottomSidebarTheme = "TRANSPARENT"
+
+#Binds use EMI's format: optional "ctrl"/"alt"/"shift" followed by a key name such as key.keyboard.r or key.mouse.left.
+[binds]
+	toggleVisibility = ["ctrl key.keyboard.o"]
+	focusSearch = ["ctrl key.keyboard.f"]
+	clearSearch = ["key.keyboard.unknown"]
+	displayAllRecipes = ["ctrl key.keyboard.y"]
+	viewRecipes = ["key.keyboard.r", "key.mouse.left"]
+	viewUses = ["key.keyboard.u", "key.mouse.right"]
+	favorite = ["key.keyboard.a"]
+	defaultStack = ["ctrl key.mouse.left"]
+	viewStackTree = ["key.keyboard.unknown"]
+	viewTree = ["key.keyboard.unknown"]
+	back = ["key.keyboard.backspace"]
+	forward = ["key.keyboard.unknown"]
+	craftOne = ["key.mouse.left"]
+	craftAll = ["shift key.mouse.left"]
+	craftOneToInventory = ["key.keyboard.unknown"]
+	craftAllToInventory = ["key.keyboard.unknown"]
+	craftOneToCursor = ["ctrl key.mouse.left"]
+	showCraft = ["key.keyboard.left.shift"]
+	cheatOneToInventory = ["ctrl key.mouse.right"]
+	cheatStackToInventory = ["ctrl key.mouse.left"]
+	cheatOneToCursor = ["ctrl key.mouse.middle"]
+	cheatStackToCursor = ["key.keyboard.unknown"]
+	deleteCursorStack = ["key.mouse.left"]
+	copyRecipeId = ["key.keyboard.unknown"]
+	hideStack = ["ctrl key.mouse.left"]
+	hideStackById = ["ctrl shift key.mouse.left"]
+
+[dev]
+	devMode = true
+	editMode = false
+	logUntranslatedTags = true
+	logNonTagIngredients = false
+	showRecipeDecorators = true
+	highlightDefaulted = false
+	highlightExclusionAreas = false

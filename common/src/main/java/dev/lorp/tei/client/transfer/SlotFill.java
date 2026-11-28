@@ -1,0 +1,440 @@
+package dev.lorp.tei.client.transfer;
+
+import dev.lorp.tei.platform.Net;
+import dev.lorp.tei.transfer.TransferNetwork;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Map.Entry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+public final class SlotFill {
+   private SlotFill() {
+   }
+
+   public static boolean matches(ItemStack have, ItemStack want) {
+      if (!have.isEmpty() && !want.isEmpty() && have.is(want.getItem())) {
+         DataComponentPatch patch = want.getComponentsPatch();
+         if (patch.isEmpty()) {
+            return true;
+         } else {
+            for (Entry<DataComponentType<?>, Optional<?>> e : patch.entrySet()) {
+               Object mine = have.get(e.getKey());
+               if (e.getValue().isPresent() ? !Objects.equals(mine, e.getValue().get()) : mine != null) {
+                  return false;
+               }
+            }
+
+            return true;
+         }
+      } else {
+         return false;
+      }
+   }
+
+   public static List<ItemStack> contents(List<Slot> sources, @Nullable AbstractContainerMenu menu) {
+      List<ItemStack> out = new ArrayList<>();
+      Player player = Minecraft.getInstance().player;
+
+      for (Slot s : sources) {
+         if (s != null && s.hasItem() && (player == null || s.mayPickup(player))) {
+            out.add(s.getItem());
+         }
+      }
+
+      if (menu != null && !menu.getCarried().isEmpty()) {
+         out.add(menu.getCarried());
+      }
+
+      return out;
+   }
+
+   public static List<Slot> playerSlots(AbstractContainerMenu menu) {
+      List<Slot> out = new ArrayList<>();
+
+      for (Slot s : menu.slots) {
+         if (s.container instanceof Inventory && s.getContainerSlot() < 36) {
+            out.add(s);
+         }
+      }
+
+      return out;
+   }
+
+   public static List<Boolean> availability(List<List<ItemStack>> ingredients, List<ItemStack> inventory) {
+      int[] left = counts(inventory);
+      List<Boolean> out = new ArrayList<>();
+
+      for (List<ItemStack> ing : ingredients) {
+         out.add(ing.isEmpty() || take(ing, inventory, left, 1L));
+      }
+
+      return out;
+   }
+
+   public static boolean canCraft(List<List<ItemStack>> ingredients, List<ItemStack> inventory, long amount) {
+      int[] left = counts(inventory);
+      boolean any = false;
+
+      for (List<ItemStack> ing : ingredients) {
+         if (!ing.isEmpty()) {
+            any = true;
+            if (!take(ing, inventory, left, amount)) {
+               return false;
+            }
+         }
+      }
+
+      return any;
+   }
+
+   public static long maxBatches(List<List<ItemStack>> ingredients, List<ItemStack> inventory) {
+      if (!canCraft(ingredients, inventory, 1L)) {
+         return 0L;
+      } else {
+         long lo = 1L;
+         long hi = 1L;
+
+         while (hi < 1048576L && canCraft(ingredients, inventory, hi * 2L)) {
+            hi *= 2L;
+         }
+
+         lo = hi;
+         hi *= 2L;
+
+         while (hi - lo > 1L) {
+            long mid = (lo + hi) / 2L;
+            if (canCraft(ingredients, inventory, mid)) {
+               lo = mid;
+            } else {
+               hi = mid;
+            }
+         }
+
+         return lo;
+      }
+   }
+
+   private static int[] counts(List<ItemStack> inventory) {
+      int[] c = new int[inventory.size()];
+
+      for (int i = 0; i < c.length; i++) {
+         c[i] = inventory.get(i).getCount();
+      }
+
+      return c;
+   }
+
+   private static boolean take(List<ItemStack> alternatives, List<ItemStack> inventory, int[] left, long batches) {
+      for (ItemStack alt : alternatives) {
+         long desired = (long)Math.max(1, alt.getCount()) * batches;
+         long have = 0L;
+
+         for (int i = 0; i < inventory.size(); i++) {
+            if (matches(inventory.get(i), alt)) {
+               have += (long)left[i];
+            }
+         }
+
+         if (have >= desired) {
+            for (int ix = 0; ix < inventory.size() && desired > 0L; ix++) {
+               if (matches(inventory.get(ix), alt)) {
+                  int t = (int)Math.min((long)left[ix], desired);
+                  left[ix] -= t;
+                  desired -= (long)t;
+               }
+            }
+
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   @Nullable
+   public static List<ItemStack> plan(
+      List<List<ItemStack>> ingredients, List<Slot> sources, List<Slot> crafting, @Nullable Slot output, ItemStack expectedOutput, int amount
+   ) {
+      List<SlotFill.Discovered> discovered = new ArrayList<>();
+      Map<Item, Integer> weightDivider = new HashMap<>();
+      boolean any = false;
+
+      for (int i = 0; i < ingredients.size(); i++) {
+         List<ItemStack> ingredient = ingredients.get(i);
+         if (ingredient.isEmpty()) {
+            discovered.add(null);
+         } else {
+            any = true;
+            List<SlotFill.Discovered> d = new ArrayList<>();
+
+            for (ItemStack alt : ingredient) {
+               label129:
+               for (Slot s : sources) {
+                  if (s != null) {
+                     ItemStack ss = s.getItem();
+                     if (matches(ss, alt)) {
+                        for (SlotFill.Discovered di : d) {
+                           if (ItemStack.isSameItemSameComponents(ss, di.stack)) {
+                              di.amount = di.amount + ss.getCount();
+                              continue label129;
+                           }
+                        }
+
+                        d.add(new SlotFill.Discovered(alt, ss, ss.getCount(), Math.max(1, alt.getCount()), ss.getMaxStackSize()));
+                     }
+                  }
+               }
+            }
+
+            SlotFill.Discovered biggest = null;
+
+            for (SlotFill.Discovered dix : d) {
+               if (biggest == null) {
+                  biggest = dix;
+               } else {
+                  int a = dix.amount / (weightDivider.getOrDefault(dix.stack.getItem(), 0) + dix.consumed);
+                  int ba = biggest.amount / (weightDivider.getOrDefault(biggest.stack.getItem(), 0) + biggest.consumed);
+                  if (ba < a) {
+                     biggest = dix;
+                  }
+               }
+            }
+
+            if (biggest == null || i >= crafting.size() || crafting.get(i) == null) {
+               return null;
+            }
+
+            weightDivider.merge(biggest.stack.getItem(), biggest.consumed, Integer::sum);
+            biggest.max = Math.min(biggest.max, crafting.get(i).getMaxStackSize(biggest.stack));
+            discovered.add(biggest);
+         }
+      }
+
+      if (!any) {
+         return null;
+      } else {
+         List<SlotFill.Discovered> unique = new ArrayList<>();
+
+         label91:
+         for (SlotFill.Discovered dixx : discovered) {
+            if (dixx != null) {
+               for (SlotFill.Discovered ui : unique) {
+                  if (ItemStack.isSameItemSameComponents(dixx.stack, ui.stack)) {
+                     ui.consumed = ui.consumed + dixx.consumed;
+                     continue label91;
+                  }
+               }
+
+               unique.add(new SlotFill.Discovered(dixx.ingredient, dixx.stack, dixx.amount, dixx.consumed, dixx.max));
+            }
+         }
+
+         int maxAmount = Integer.MAX_VALUE;
+
+         for (SlotFill.Discovered uix : unique) {
+            maxAmount = Math.min(maxAmount, uix.amount / uix.consumed);
+            maxAmount = Math.min(maxAmount, uix.max);
+         }
+
+         long wanted = (long)amount + (long)batchesPresent(ingredients, crafting, output, expectedOutput);
+         maxAmount = (int)Math.min((long)maxAmount, wanted);
+         if (maxAmount <= 0) {
+            return null;
+         } else {
+            List<ItemStack> desired = new ArrayList<>();
+
+            for (SlotFill.Discovered dixxx : discovered) {
+               if (dixxx == null) {
+                  desired.add(ItemStack.EMPTY);
+               } else {
+                  desired.add(dixxx.stack.copyWithCount(dixxx.consumed * maxAmount));
+               }
+            }
+
+            return desired;
+         }
+      }
+   }
+
+   private static int batchesPresent(List<List<ItemStack>> ingredients, List<Slot> crafting, @Nullable Slot output, ItemStack expectedOutput) {
+      if (output != null && output.hasItem() && !expectedOutput.isEmpty() && !ItemStack.isSameItemSameComponents(output.getItem(), expectedOutput)) {
+         return 0;
+      } else {
+         long amount = Long.MAX_VALUE;
+
+         for (int i = 0; i < ingredients.size(); i++) {
+            ItemStack have = i < crafting.size() && crafting.get(i) != null ? crafting.get(i).getItem() : ItemStack.EMPTY;
+            List<ItemStack> ing = ingredients.get(i);
+            if (ing.isEmpty()) {
+               if (!have.isEmpty()) {
+                  return 0;
+               }
+            } else {
+               Iterator var9 = ing.iterator();
+
+               ItemStack alt;
+               int per;
+               do {
+                  if (!var9.hasNext()) {
+                     return 0;
+                  }
+
+                  alt = (ItemStack)var9.next();
+                  per = Math.max(1, alt.getCount());
+               } while (!matches(have, alt) || have.getCount() < per);
+
+               amount = Math.min(amount, (long)(have.getCount() / per));
+            }
+         }
+
+         return amount < Long.MAX_VALUE && amount > 0L ? (int)amount : 0;
+      }
+   }
+
+   public static boolean serverSupported() {
+      ClientPacketListener c = Minecraft.getInstance().getConnection();
+
+      try {
+         return c != null && Net.serverHasChannel(TransferNetwork.FillPayload.TYPE);
+      } catch (Throwable var2) {
+         return false;
+      }
+   }
+
+   public static boolean fill(
+      AbstractContainerMenu menu, List<Slot> sources, List<Slot> crafting, @Nullable Slot output, List<ItemStack> stacks, Transfer.Destination destination
+   ) {
+      if (serverSupported()) {
+         int action = switch (destination) {
+            case NONE -> 0;
+            case CURSOR -> 1;
+            case INVENTORY -> 2;
+         };
+         List<Integer> ids = new ArrayList<>();
+
+         for (Slot s : sources) {
+            if (s != null) {
+               ids.add(s.index);
+            }
+         }
+
+         List<Integer> craft = new ArrayList<>();
+
+         for (Slot sx : crafting) {
+            craft.add(sx == null ? -1 : sx.index);
+         }
+
+         Net.sendToServer(
+            new TransferNetwork.FillPayload(
+               menu.containerId, action, ids, craft, output == null ? -1 : output.index, stacks.stream().<ItemStack>map(ItemStack::copy).toList()
+            )
+         );
+         return true;
+      } else {
+         return clientFill(menu, sources, crafting, output, stacks, destination);
+      }
+   }
+
+   public static boolean clientFill(
+      AbstractContainerMenu menu, List<Slot> sources, List<Slot> crafting, @Nullable Slot output, List<ItemStack> stacks, Transfer.Destination destination
+   ) {
+      Minecraft mc = Minecraft.getInstance();
+      MultiPlayerGameMode gm = mc.gameMode;
+      Player player = mc.player;
+      if (gm != null && player != null && menu.getCarried().isEmpty()) {
+         for (Slot slot : crafting) {
+            if (slot != null && slot.hasItem()) {
+               gm.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, player);
+            }
+         }
+
+         label74:
+         for (int i = 0; i < stacks.size(); i++) {
+            ItemStack stack = stacks.get(i);
+            if (!stack.isEmpty()) {
+               if (i >= crafting.size() || crafting.get(i) == null) {
+                  return false;
+               }
+
+               Slot target = crafting.get(i);
+               int needed = stack.getCount();
+
+               for (Slot input : sources) {
+                  if (input != null && !crafting.contains(input)) {
+                     ItemStack is = input.getItem().copy();
+                     if (ItemStack.isSameItemSameComponents(is, stack)) {
+                        gm.handleInventoryMouseClick(menu.containerId, input.index, 0, ClickType.PICKUP, player);
+                        if (is.getCount() <= needed) {
+                           needed -= is.getCount();
+                           gm.handleInventoryMouseClick(menu.containerId, target.index, 0, ClickType.PICKUP, player);
+                        } else {
+                           while (needed > 0) {
+                              gm.handleInventoryMouseClick(menu.containerId, target.index, 1, ClickType.PICKUP, player);
+                              needed--;
+                           }
+
+                           gm.handleInventoryMouseClick(menu.containerId, input.index, 0, ClickType.PICKUP, player);
+                        }
+                     }
+
+                     if (needed == 0) {
+                        continue label74;
+                     }
+                  }
+               }
+
+               return false;
+            }
+         }
+
+         clickOutput(menu, output, destination);
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public static void clickOutput(AbstractContainerMenu menu, @Nullable Slot output, Transfer.Destination destination) {
+      Minecraft mc = Minecraft.getInstance();
+      if (output != null && mc.gameMode != null && mc.player != null) {
+         if (destination == Transfer.Destination.CURSOR) {
+            mc.gameMode.handleInventoryMouseClick(menu.containerId, output.index, 0, ClickType.PICKUP, mc.player);
+         } else if (destination == Transfer.Destination.INVENTORY) {
+            mc.gameMode.handleInventoryMouseClick(menu.containerId, output.index, 0, ClickType.QUICK_MOVE, mc.player);
+         }
+      }
+   }
+
+   private static final class Discovered {
+      final ItemStack ingredient;
+      final ItemStack stack;
+      int amount;
+      int consumed;
+      int max;
+
+      Discovered(ItemStack ingredient, ItemStack stack, int amount, int consumed, int max) {
+         this.ingredient = ingredient;
+         this.stack = stack.copy();
+         this.amount = amount;
+         this.consumed = consumed;
+         this.max = max;
+      }
+   }
+}

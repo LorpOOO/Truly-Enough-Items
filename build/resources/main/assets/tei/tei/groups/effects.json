@@ -1,0 +1,7 @@
+{
+  "id": "tei:effects",
+  "name": "tei.group.effects",
+  "entries": [
+    { "type": "tei:effect" }
+  ]
+}

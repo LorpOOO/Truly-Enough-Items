@@ -1,0 +1,253 @@
+package dev.lorp.tei.client.transfer;
+
+import dev.lorp.tei.api.TeiCategory;
+import dev.lorp.tei.api.TeiDisplay;
+import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.plugin.vanilla.VanillaPlugin;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.RecipeBookMenu;
+import net.minecraft.world.inventory.RecipeBookType;
+import net.minecraft.world.inventory.ResultSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import org.jetbrains.annotations.Nullable;
+
+public final class GridTransfer implements TransferHandler {
+   public static final Component NOT_ENOUGH = Component.translatableWithFallback("emi.not_enough_ingredients", "Not enough ingredients to craft");
+
+   @Override
+   public boolean alwaysShows(TeiDisplay display) {
+      TeiCategory c = display.category();
+      return c == VanillaPlugin.CRAFTING || c == VanillaPlugin.SMELTING || c == VanillaPlugin.BLASTING || c == VanillaPlugin.SMOKING;
+   }
+
+   static List<TeiSlot> inputs(TeiDisplay d) {
+      List<TeiSlot> out = new ArrayList<>();
+
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.INPUT) {
+            out.add(s);
+         }
+      }
+
+      return out;
+   }
+
+   static ItemStack firstOutput(TeiDisplay d) {
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.OUTPUT && !s.stacks().isEmpty()) {
+            return s.stacks().getFirst();
+         }
+      }
+
+      return ItemStack.EMPTY;
+   }
+
+   @Nullable
+   static RecipeHolder<?> holder(TeiDisplay d) {
+      ClientLevel level = Minecraft.getInstance().level;
+      return d.id() != null && level != null ? (RecipeHolder)level.getRecipeManager().byKey(d.id()).orElse(null) : null;
+   }
+
+   @Nullable
+   @Override
+   public Transfer find(AbstractContainerScreen<?> screen, TeiDisplay d) {
+      AbstractContainerMenu menu = screen.getMenu();
+      TeiCategory c = d.category();
+      if (c == VanillaPlugin.CRAFTING) {
+         return crafting(screen, menu, d);
+      } else {
+         RecipeBookType book = c == VanillaPlugin.SMELTING
+            ? RecipeBookType.FURNACE
+            : (c == VanillaPlugin.BLASTING ? RecipeBookType.BLAST_FURNACE : (c == VanillaPlugin.SMOKING ? RecipeBookType.SMOKER : null));
+         if (book != null && menu instanceof AbstractFurnaceMenu furnace && furnace.getRecipeBookType() == book) {
+            List<TeiSlot> in = inputs(d);
+            if (in.isEmpty()) {
+               return null;
+            }
+
+            List<Slot> crafting = List.of((Slot)menu.slots.get(0));
+            List<Slot> sources = new ArrayList<>(crafting);
+            sources.addAll(SlotFill.playerSlots(menu));
+            return new GridTransfer.Bound(screen, d, List.of(in.getFirst().stacks()), List.of(in.getFirst()), crafting, sources, null);
+         }
+
+         return null;
+      }
+   }
+
+   @Nullable
+   private static Transfer crafting(AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d) {
+      CraftingContainer grid = null;
+      List<Slot> gridSlots = new ArrayList<>();
+      Slot output = null;
+
+      for (Slot s : menu.slots) {
+         if (s instanceof ResultSlot && output == null) {
+            output = s;
+         }
+
+         if (s.container instanceof CraftingContainer cc && (grid == null || grid == cc)) {
+            grid = cc;
+            gridSlots.add(s);
+         }
+      }
+
+      if (grid != null && grid.getWidth() > 0 && grid.getHeight() > 0) {
+         int w = grid.getWidth();
+         int h = grid.getHeight();
+         gridSlots.sort(Comparator.comparingInt(Slot::getContainerSlot));
+         if (gridSlots.size() < w * h) {
+            return null;
+         } else {
+            RecipeHolder<?> holder = holder(d);
+            boolean shaped = holder == null || holder.value() instanceof ShapedRecipe;
+            List<List<ItemStack>> ingredients = new ArrayList<>();
+            List<TeiSlot> slotOf = new ArrayList<>();
+
+            for (int i = 0; i < w * h; i++) {
+               ingredients.add(List.of());
+               slotOf.add(null);
+            }
+
+            int next = 0;
+
+            for (TeiSlot s : inputs(d)) {
+               if (!s.stacks().isEmpty()) {
+                  int index;
+                  if (shaped) {
+                     int col = s.x() / 18;
+                     int row = s.y() / 18;
+                     if (col >= w || row >= h) {
+                        return null;
+                     }
+
+                     index = row * w + col;
+                  } else {
+                     if (next >= w * h) {
+                        return null;
+                     }
+
+                     index = next++;
+                  }
+
+                  ingredients.set(index, s.stacks());
+                  slotOf.set(index, s);
+               }
+            }
+
+            List<Slot> crafting = new ArrayList<>(gridSlots.subList(0, w * h));
+            List<Slot> sources = new ArrayList<>(crafting);
+            sources.addAll(SlotFill.playerSlots(menu));
+            return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
+         }
+      } else {
+         return null;
+      }
+   }
+
+   private static final class Bound implements Transfer {
+      final AbstractContainerScreen<?> screen;
+      final TeiDisplay display;
+      final List<List<ItemStack>> ingredients;
+      final List<TeiSlot> slotOf;
+      final List<Slot> crafting;
+      final List<Slot> sources;
+      @Nullable
+      final Slot output;
+      final List<Boolean> available;
+      final boolean can;
+      final List<ItemStack> inventory;
+
+      Bound(
+         AbstractContainerScreen<?> screen,
+         TeiDisplay display,
+         List<List<ItemStack>> ingredients,
+         List<TeiSlot> slotOf,
+         List<Slot> crafting,
+         List<Slot> sources,
+         @Nullable Slot output
+      ) {
+         this.screen = screen;
+         this.display = display;
+         this.ingredients = ingredients;
+         this.slotOf = slotOf;
+         this.crafting = crafting;
+         this.sources = sources;
+         this.output = output;
+         this.inventory = SlotFill.contents(sources, screen.getMenu());
+         this.available = SlotFill.availability(ingredients, this.inventory);
+         this.can = SlotFill.canCraft(ingredients, this.inventory, 1L);
+      }
+
+      @Override
+      public boolean canCraft() {
+         return this.can;
+      }
+
+      @Override
+      public List<Component> tooltip() {
+         return this.can ? List.of() : List.of(GridTransfer.NOT_ENOUGH);
+      }
+
+      @Override
+      public void renderFeedback(GuiGraphics g, int x, int y, int mx, int my) {
+         for (int i = 0; i < this.slotOf.size(); i++) {
+            TeiSlot s = this.slotOf.get(i);
+            if (s != null && !this.available.get(i)) {
+               g.fill(x + s.x(), y + s.y(), x + s.x() + s.size(), y + s.y() + s.size(), 1157562368);
+            }
+         }
+      }
+
+      @Override
+      public long batches() {
+         return SlotFill.maxBatches(this.ingredients, this.inventory);
+      }
+
+      @Override
+      public boolean craft(int amount, Transfer.Destination destination) {
+         AbstractContainerMenu menu = this.screen.getMenu();
+         List<ItemStack> stacks = SlotFill.plan(this.ingredients, this.sources, this.crafting, this.output, GridTransfer.firstOutput(this.display), amount);
+         if (stacks == null) {
+            return false;
+         } else if (SlotFill.serverSupported()) {
+            return SlotFill.fill(menu, this.sources, this.crafting, this.output, stacks, destination);
+         } else {
+            Minecraft mc = Minecraft.getInstance();
+            RecipeHolder<?> holder = GridTransfer.holder(this.display);
+            if (holder != null
+               && menu instanceof RecipeBookMenu
+               && mc.player != null
+               && mc.gameMode != null
+               && mc.player.getRecipeBook().contains(holder)
+               && menu.getCarried().isEmpty()) {
+               if (amount == Integer.MAX_VALUE) {
+                  mc.gameMode.handlePlaceRecipe(menu.containerId, holder, true);
+               } else {
+                  for (int i = 0; i < Math.min(64, Math.max(1, amount)); i++) {
+                     mc.gameMode.handlePlaceRecipe(menu.containerId, holder, false);
+                  }
+               }
+
+               SlotFill.clickOutput(menu, this.output, destination);
+               return true;
+            } else {
+               return SlotFill.clientFill(menu, this.sources, this.crafting, this.output, stacks, destination);
+            }
+         }
+      }
+   }
+}

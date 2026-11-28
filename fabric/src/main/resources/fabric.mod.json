@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "tei",
+  "version": "${version}",
+  "name": "Truly Enough Items",
+  "description": "A standalone, fast recipe viewer for NeoForge and Fabric. Works without JEI, REI or EMI. Advanced Loot Info by Yanny (MIT), Moderately Enough Effect Descriptions by Neon_Cranberries (MIT) and TEI's own Just Enough Effect Descriptions implementation are built in.",
+  "authors": [
+    "Lorp_OOO"
+  ],
+  "license": "MIT",
+  "icon": "tei_logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.lorp.tei.fabric.TeiFabric"
+    ],
+    "client": [
+      "dev.lorp.tei.fabric.TeiFabricClient"
+    ],
+    "modmenu": [
+      "dev.lorp.tei.fabric.TeiModMenu"
+    ]
+  },
+  "mixins": [
+    "tei.mixins.json",
+    "tei.loot.mixins.json",
+    "tei.fabric.mixins.json",
+    "tei.loot.fabric.mixins.json"
+  ],
+  "accessWidener": "tei.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  },
+  "breaks": {
+    "jei": "*",
+    "emi": "*"
+  }
+}

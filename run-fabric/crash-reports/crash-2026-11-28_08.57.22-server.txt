@@ -1,0 +1,165 @@
+---- Minecraft Crash Report ----
+// I'm sorry, Dave.
+
+Time: 2026-11-28 08:57:22
+Description: Exception in server tick loop
+
+java.lang.NullPointerException: Cannot invoke "net.minecraft.server.level.ServerLevel.getRecipeManager()" because the return value of "com.yanny.ali.api.IServerUtils.getServerLevel()" is null
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.lambda$collectFurnaceSmelt$8(ItemCollectorUtils.java:108)
+	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:197)
+	at java.base/java.util.AbstractList$RandomAccessSpliterator.forEachRemaining(AbstractList.java:722)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:509)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:499)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:575)
+	at java.base/java.util.stream.AbstractPipeline.evaluateToArrayNode(AbstractPipeline.java:260)
+	at java.base/java.util.stream.ReferencePipeline.toArray(ReferencePipeline.java:616)
+	at java.base/java.util.stream.ReferencePipeline.toArray(ReferencePipeline.java:622)
+	at java.base/java.util.stream.ReferencePipeline.toList(ReferencePipeline.java:627)
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.collectFurnaceSmelt(ItemCollectorUtils.java:114)
+	at knot//com.yanny.ali.manager.AliServerRegistry.lambda$registerItemCollector$1(AliServerRegistry.java:152)
+	at knot//com.yanny.ali.manager.AliServerRegistry.lambda$collectItems$16(AliServerRegistry.java:239)
+	at java.base/java.util.Optional.map(Optional.java:260)
+	at knot//com.yanny.ali.manager.AliServerRegistry.collectItems(AliServerRegistry.java:239)
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.lambda$collectItems$2(ItemCollectorUtils.java:60)
+	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:197)
+	at java.base/java.util.AbstractList$RandomAccessSpliterator.forEachRemaining(AbstractList.java:722)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:509)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:499)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:575)
+	at java.base/java.util.stream.AbstractPipeline.evaluateToArrayNode(AbstractPipeline.java:260)
+	at java.base/java.util.stream.ReferencePipeline.toArray(ReferencePipeline.java:616)
+	at java.base/java.util.stream.ReferencePipeline.toArray(ReferencePipeline.java:622)
+	at java.base/java.util.stream.ReferencePipeline.toList(ReferencePipeline.java:627)
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.collectItems(ItemCollectorUtils.java:60)
+	at knot//com.yanny.ali.manager.AliServerRegistry.lambda$registerItemCollector$0(AliServerRegistry.java:147)
+	at knot//com.yanny.ali.manager.AliServerRegistry.lambda$collectItems$15(AliServerRegistry.java:233)
+	at java.base/java.util.Optional.map(Optional.java:260)
+	at knot//com.yanny.ali.manager.AliServerRegistry.collectItems(AliServerRegistry.java:233)
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.collectLootPool(ItemCollectorUtils.java:50)
+	at knot//com.yanny.ali.plugin.server.ItemCollectorUtils.collectLootTable(ItemCollectorUtils.java:38)
+	at knot//com.yanny.ali.network.AbstractServer.getItems(AbstractServer.java:159)
+	at java.base/java.util.stream.Collectors.lambda$uniqKeysMapAccumulator$1(Collectors.java:180)
+	at java.base/java.util.stream.ReduceOps$3ReducingSink.accept(ReduceOps.java:169)
+	at java.base/java.util.HashMap$EntrySpliterator.forEachRemaining(HashMap.java:1858)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:509)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:499)
+	at java.base/java.util.stream.ReduceOps$ReduceOp.evaluateSequential(ReduceOps.java:921)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:234)
+	at java.base/java.util.stream.ReferencePipeline.collect(ReferencePipeline.java:682)
+	at knot//com.yanny.ali.network.AbstractServer.collectLootTableItems(AbstractServer.java:595)
+	at knot//com.yanny.ali.network.AbstractServer.readLootTables(AbstractServer.java:96)
+	at knot//com.yanny.ali.fabric.AliFabric.lambda$init$3(AliFabric.java:70)
+	at knot//net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.lambda$static$0(ServerLifecycleEvents.java:38)
+	at knot//net.minecraft.server.MinecraftServer.handler$zmg000$fabric-lifecycle-events-v1$beforeSetupServer(MinecraftServer.java:4638)
+	at knot//net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:664)
+	at knot//net.minecraft.server.MinecraftServer.method_29739(MinecraftServer.java:281)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- System Details --
+Details:
+	Minecraft Version: 1.21.1
+	Minecraft Version ID: 1.21.1
+	Operating System: Linux (amd64) version 7.3.4-arch1-2
+	Java Version: 21.0.13, Eclipse Adoptium
+	Java VM Version: OpenJDK 64-Bit Server VM (mixed mode, sharing), Eclipse Adoptium
+	Memory: 360146832 bytes (343 MiB) / 1044381696 bytes (996 MiB) up to 4294967296 bytes (4096 MiB)
+	CPUs: 12
+	Processor Vendor: AuthenticAMD
+	Processor Name: AMD Ryzen 5 240 w/ Radeon 760M Graphics
+	Identifier: AuthenticAMD Family 25 Model 117 Stepping 2
+	Microarchitecture: Zen 3
+	Frequency (GHz): -0.00
+	Number of physical packages: 1
+	Number of physical CPUs: 6
+	Number of logical CPUs: 12
+	Graphics card #0 name: GA107BM / GN20-P0-R-K2 [GeForce RTX 3050 6GB Laptop GPU]
+	Graphics card #0 vendor: NVIDIA Corporation (0x10de)
+	Graphics card #0 VRAM (MiB): 8224.00
+	Graphics card #0 deviceId: 0x25ac
+	Graphics card #0 versionInfo: unknown
+	Graphics card #1 name: HawkPoint1
+	Graphics card #1 vendor: Advanced Micro Devices, Inc. [AMD/ATI] (0x1002)
+	Graphics card #1 VRAM (MiB): 258.00
+	Graphics card #1 deviceId: 0x1900
+	Graphics card #1 versionInfo: unknown
+	Virtual memory max (MiB): 7640.93
+	Virtual memory used (MiB): 11873.46
+	Swap memory total (MiB): 0.00
+	Swap memory used (MiB): 0.00
+	Space in storage for jna.tmpdir (MiB): <path not set>
+	Space in storage for org.lwjgl.system.SharedLibraryExtractPath (MiB): <path not set>
+	Space in storage for io.netty.native.workdir (MiB): <path not set>
+	Space in storage for java.io.tmpdir (MiB): available: 7348.74, total: 7640.93
+	Space in storage for workdir (MiB): available: 334071.19, total: 477606.31
+	JVM Flags: 1 total; -Xmx4G
+	Fabric Mods: 
+		fabric-api: Fabric API 0.116.18+1.21.1
+		fabric-api-base: Fabric API Base 0.4.42+6573ed8c19
+		fabric-api-lookup-api-v1: Fabric API Lookup API (v1) 1.6.72+7b3d111d19
+		fabric-biome-api-v1: Fabric Biome API (v1) 13.0.31+d527f9fd19
+		fabric-block-api-v1: Fabric Block API (v1) 1.1.0+0bc3503219
+		fabric-block-view-api-v2: Fabric BlockView API (v2) 1.0.11+ebb2264e19
+		fabric-blockrenderlayer-v1: Fabric BlockRenderLayer Registration (v1) 1.1.52+0af3f5a719
+		fabric-client-tags-api-v1: Fabric Client Tags 1.2.0+1eb36c0719
+		fabric-command-api-v1: Fabric Command API (v1) 1.2.49+f71b366f19
+		fabric-command-api-v2: Fabric Command API (v2) 2.2.28+6ced4dd919
+		fabric-commands-v0: Fabric Commands (v0) 0.2.66+df3654b319
+		fabric-content-registries-v0: Fabric Content Registries (v0) 8.0.19+b559734419
+		fabric-convention-tags-v1: Fabric Convention Tags 2.1.7+7f945d5b19
+		fabric-convention-tags-v2: Fabric Convention Tags (v2) 2.12.0+c3656daa19
+		fabric-crash-report-info-v1: Fabric Crash Report Info (v1) 0.2.29+0af3f5a719
+		fabric-data-attachment-api-v1: Fabric Data Attachment API (v1) 1.4.7+5b36e0f719
+		fabric-data-generation-api-v1: Fabric Data Generation API (v1) 20.3.1+7439032a19
+		fabric-dimensions-v1: Fabric Dimensions API (v1) 4.0.1+65213ef819
+		fabric-entity-events-v1: Fabric Entity Events (v1) 1.8.0+2b27e0a419
+		fabric-events-interaction-v0: Fabric Events Interaction (v0) 0.7.14+ba9dae0619
+		fabric-game-rule-api-v1: Fabric Game Rule API (v1) 1.0.53+6ced4dd919
+		fabric-gametest-api-v1: Fabric Game Test API (v1) 2.0.5+6fc22b9919
+		fabric-item-api-v1: Fabric Item API (v1) 11.3.0+467044f319
+		fabric-item-group-api-v1: Fabric Item Group API (v1) 4.1.7+def88e3a19
+		fabric-key-binding-api-v1: Fabric Key Binding API (v1) 1.0.47+0af3f5a719
+		fabric-keybindings-v0: Fabric Key Bindings (v0) 0.2.45+df3654b319
+		fabric-lifecycle-events-v1: Fabric Lifecycle Events (v1) 2.6.0+0865547519
+		fabric-loot-api-v2: Fabric Loot API (v2) 3.0.15+3f89f5a519
+		fabric-loot-api-v3: Fabric Loot API (v3) 1.0.3+3f89f5a519
+		fabric-message-api-v1: Fabric Message API (v1) 6.0.14+8aaf3aca19
+		fabric-model-loading-api-v1: Fabric Model Loading API (v1) 2.1.0+b4d813fc19
+		fabric-networking-api-v1: Fabric Networking API (v1) 4.3.1+d30f6a7919
+		fabric-object-builder-api-v1: Fabric Object Builder API (v1) 15.2.1+40875a9319
+		fabric-particles-v1: Fabric Particles (v1) 4.0.2+6573ed8c19
+		fabric-recipe-api-v1: Fabric Recipe API (v1) 5.0.16+2475392c19
+		fabric-registry-sync-v0: Fabric Registry Sync (v0) 5.3.2+e3eddc2119
+		fabric-renderer-api-v1: Fabric Renderer API (v1) 3.4.1+b4d813fc19
+		fabric-renderer-indigo: Fabric Renderer - Indigo 1.7.1+c705a49c19
+		fabric-renderer-registries-v1: Fabric Renderer Registries (v1) 3.2.71+df3654b319
+		fabric-rendering-data-attachment-v1: Fabric Rendering Data Attachment (v1) 0.3.49+73761d2e19
+		fabric-rendering-fluids-v1: Fabric Rendering Fluids (v1) 3.1.6+1daea21519
+		fabric-rendering-v0: Fabric Rendering (v0) 1.1.74+df3654b319
+		fabric-rendering-v1: Fabric Rendering (v1) 5.2.1+f44c2eea19
+		fabric-resource-conditions-api-v1: Fabric Resource Conditions API (v1) 4.4.0+7439032a19
+		fabric-resource-loader-v0: Fabric Resource Loader (v0) 1.3.1+5b5275af19
+		fabric-screen-api-v1: Fabric Screen API (v1) 2.0.26+639b4c0719
+		fabric-screen-handler-api-v1: Fabric Screen Handler API (v1) 1.3.91+b559734419
+		fabric-sound-api-v1: Fabric Sound API (v1) 1.0.23+6573ed8c19
+		fabric-tag-api-v1: Fabric Tag API (v1) 1.3.0+1eb36c0719
+		fabric-transfer-api-v1: Fabric Transfer API (v1) 5.4.5+9eaf054019
+		fabric-transitive-access-wideners-v1: Fabric Transitive Access Wideners (v1) 6.2.0+45b9699719
+		fabricloader: Fabric Loader 0.16.14
+		java: OpenJDK 64-Bit Server VM 21
+		minecraft: Minecraft 1.21.1
+		mixinextras: MixinExtras 0.4.1
+		tei: Truly Enough Items 0.1.0
+	Server Running: true
+	Player Count: 0 / 8; []
+	Active Data Packs: vanilla, fabric, fabric-convention-tags-v2, fabric-gametest-api-v1, tei
+	Available Data Packs: bundle, fabric, fabric-convention-tags-v2, fabric-gametest-api-v1, tei, trade_rebalance, vanilla
+	Enabled Feature Flags: minecraft:vanilla
+	World Generation: Stable
+	World Seed: -2268247422426479658
+	Type: Integrated Server (map_client.txt)
+	Is Modded: Definitely; Client brand changed to 'fabric'; Server brand changed to 'fabric'
+	Launched Version: Fabric

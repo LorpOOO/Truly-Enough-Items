@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.lorp.tei.fabric.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BrewinAndChewinFabricMixin"
+  ],
+  "client": [
+    "ClientPacketListenerMixin",
+    "EffectRenderingInventoryScreenMixin",
+    "KeyboardHandlerMixin",
+    "MinecraftMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

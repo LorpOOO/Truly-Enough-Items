@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "com.yanny.ali.mixin",
+  "mixins": [
+    "MixinBushBlock"
+  ],
+  "client": [
+    "MixinClientPlayNetworkHandler"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}

@@ -1,0 +1,345 @@
+package dev.ftb.mods.ftbquests.block.entity;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.ftb.mods.ftblibrary.client.config.EditableConfigGroup;
+import dev.ftb.mods.ftblibrary.client.config.editable.EditableItemStack;
+import dev.ftb.mods.ftblibrary.client.util.ClientUtils;
+import dev.ftb.mods.ftblibrary.platform.Platform;
+import dev.ftb.mods.ftblibrary.platform.network.Play2ServerNetworking;
+import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
+import dev.ftb.mods.ftbquests.block.QuestBarrierBlock;
+import dev.ftb.mods.ftbquests.client.FTBQuestsClient;
+import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+import dev.ftb.mods.ftbquests.net.BlockConfigResponseMessage;
+import dev.ftb.mods.ftbquests.registry.ModBlocks;
+import dev.ftb.mods.ftbquests.registry.ModDataComponents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+import static dev.ftb.mods.ftbquests.block.QuestBarrierBlock.OPEN;
+
+public abstract class BaseBarrierBlockEntity extends EditableBlockEntity {
+	protected String objStr = "";
+	@Nullable
+	protected BlockState camo = null;
+	private boolean invisibleWhenOpen = false;
+	private ItemStack skin = ItemStack.EMPTY;
+	private TeleportData teleportData = TeleportData.NONE;
+
+	public BaseBarrierBlockEntity(BlockEntityType<?> blockEntityType, BlockPos blockPos, BlockState blockState) {
+		super(blockEntityType, blockPos, blockState);
+	}
+
+	public static void tick(Level level, BlockPos blockPos, BlockState blockState, BlockEntity blockEntity) {
+		if (blockEntity instanceof BaseBarrierBlockEntity barrier) {
+			if (level.isClientSide() && FTBQuestsClient.isClientDataLoaded() && level.getGameTime() % 5L == 0L) {
+				boolean completed = barrier.isOpen(ClientUtils.getClientPlayer());
+
+				if (completed != blockState.getValue(OPEN)) {
+					level.setBlock(blockPos, blockState.setValue(OPEN, completed), Block.UPDATE_CLIENTS | Block.UPDATE_IMMEDIATE);
+					blockEntity.setChanged();
+					barrier.forceAppearanceUpdate();
+				}
+			}
+		}
+	}
+
+    @Override
+    protected void loadAdditional(ValueInput valueInput) {
+        super.loadAdditional(valueInput);
+
+		valueInput.read("savedData", BarrierSavedData.CODEC).ifPresent(this::applySavedData);
+	}
+
+    @Override
+    protected void saveAdditional(ValueOutput valueOutput) {
+        super.saveAdditional(valueOutput);
+
+        valueOutput.store("savedData", BarrierSavedData.CODEC, BarrierSavedData.fromBlockEntity(this));
+    }
+
+    @Override
+	protected void applyImplicitComponents(DataComponentGetter dataComponentInput) {
+		super.applyImplicitComponents(dataComponentInput);
+
+		applySavedData(dataComponentInput.getOrDefault(ModDataComponents.BARRIER_SAVED.get(), BarrierSavedData.DEFAULT));
+	}
+
+    @Override
+	protected void collectImplicitComponents(DataComponentMap.Builder builder) {
+		super.collectImplicitComponents(builder);
+
+		builder.set(ModDataComponents.BARRIER_SAVED.get(), BarrierSavedData.fromBlockEntity(this));
+	}
+
+	protected void applySavedData(BarrierSavedData data) {
+		objStr = data.objStr;
+		setSkin(data.skin);
+		setInvisibleWhenOpen(data.invisibleWhenOpen);
+		teleportData = data.teleportData.orElse(TeleportData.NONE);
+	}
+
+	@Nullable
+	@Override
+	public Packet<ClientGamePacketListener> getUpdatePacket() {
+		return ClientboundBlockEntityDataPacket.create(this);
+	}
+
+	@Override
+	public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
+		return saveWithoutMetadata(provider);
+	}
+
+	@Override
+	public void setChanged() {
+		if (level instanceof ServerLevel) level.blockEntityChanged(getBlockPos());
+	}
+
+	public void updateFromString(String objStr) {
+		this.objStr = objStr;
+		setChanged();
+	}
+
+	public abstract boolean isOpen(Player player);
+
+	protected abstract void addConfigEntries(EditableConfigGroup cg);
+
+	public EditableConfigGroup fillConfigGroup() {
+		EditableConfigGroup group = new EditableConfigGroup("ftbquests.barrier", accepted -> {
+			if (accepted) {
+				Play2ServerNetworking.send(new BlockConfigResponseMessage(getBlockPos(), saveWithoutMetadata(getLevel().registryAccess())));
+			}
+		});
+
+		group.setNameKey(new ItemStack(getBlockState().getBlock()).getItem().getDescriptionId());
+		addConfigEntries(group);
+
+		if (Platform.get().isNeoForge()) {
+			EditableConfigGroup appearance = group.getOrCreateSubgroup("appearance").setNameKey("ftbquests.quest.appearance");
+			appearance.add("skin", new EditableItemStack(true, true), getSkin(), this::setSkin, ItemStack.EMPTY)
+					.withFilter(stack -> stack.getItem() instanceof BlockItem)
+					.setNameKey("block.ftbquests.screen.skin");
+			appearance.addBool("invis_when_open", isInvisibleWhenOpen(), this::setInvisibleWhenOpen, false).setNameKey("block.ftbquests.barrier.invis_when_open");
+		}
+
+		EditableConfigGroup teleport = group.getOrCreateSubgroup("teleport").setNameKey("ftbquests.barrier.teleport");
+		teleport.addBool("enabled", teleportData.enabled, v -> teleportData = teleportData.withEnabled(v), false);
+		teleport.addBool("relative", teleportData.relative, v -> teleportData = teleportData.withRelative(v), false);
+		teleport.addInt("dest_x", teleportData.dest.getX(), v -> teleportData = teleportData.withDestX(v), 0, Integer.MIN_VALUE, Integer.MAX_VALUE);
+		teleport.addInt("dest_y", teleportData.dest.getY(), v -> teleportData = teleportData.withDestY(v), 0, Integer.MIN_VALUE, Integer.MAX_VALUE);
+		teleport.addInt("dest_z", teleportData.dest.getZ(), v -> teleportData = teleportData.withDestZ(v), 0, Integer.MIN_VALUE, Integer.MAX_VALUE);
+		teleport.addDouble("pitch", teleportData.pitch, v -> teleportData = teleportData.withPitch(v.floatValue()), 0.0, -90.0, 90.0);
+		teleport.addDouble("yaw", teleportData.yaw, v -> teleportData = teleportData.withYaw(v.floatValue()), 0.0, 0.0, 360.0);
+		teleport.addString("dimension", teleportData.dimStr(), v -> teleportData = teleportData.withDimId(v), "");
+
+		return group;
+	}
+
+	public ItemStack getSkin() {
+		return skin;
+	}
+
+	public void setSkin(ItemStack skin) {
+		this.skin = skin;
+		forceAppearanceUpdate();
+		setChanged();
+	}
+
+	public boolean isInvisibleWhenOpen() {
+		return invisibleWhenOpen;
+	}
+
+	public void setInvisibleWhenOpen(boolean invisibleWhenOpen) {
+		this.invisibleWhenOpen = invisibleWhenOpen;
+		forceAppearanceUpdate();
+		setChanged();
+	}
+
+	public void forceAppearanceUpdate() {
+		camo = null;
+	}
+
+	public BlockState getClientAppearance() {
+		if (camo == null) {
+			if (isOpen(ClientUtils.getClientPlayer())) {
+				camo = invisibleWhenOpen ?
+						Blocks.AIR.defaultBlockState() :
+						ModBlocks.BARRIER.get().defaultBlockState().setValue(QuestBarrierBlock.OPEN, true);
+			} else {
+				camo = skin.getItem() instanceof BlockItem bi ?
+						bi.getBlock().defaultBlockState() :
+						ModBlocks.BARRIER.get().defaultBlockState().setValue(QuestBarrierBlock.OPEN, false);
+			}
+		}
+		return camo;
+	}
+
+	@Override
+	public boolean hasPermissionToEdit(Player player) {
+		return PermissionsHelper.canPlayerEdit(player);
+	}
+
+	public Optional<TeleportData> optionalTeleportData() {
+		return teleportData.equals(TeleportData.NONE) ? Optional.empty() : Optional.of(teleportData);
+	}
+
+	public record BarrierSavedData(String objStr, ItemStack skin, boolean invisibleWhenOpen, Optional<TeleportData> teleportData) {
+		public static final BarrierSavedData DEFAULT
+				= new BarrierSavedData("", ItemStack.EMPTY, false, Optional.empty());
+
+		public static BarrierSavedData fromBlockEntity(BaseBarrierBlockEntity b) {
+			return new BarrierSavedData(b.objStr, b.skin, b.invisibleWhenOpen, b.optionalTeleportData());
+		}
+
+		public static final Codec<BarrierSavedData> CODEC = RecordCodecBuilder.create(builder -> builder.group(
+				Codec.STRING.optionalFieldOf("object", "").forGetter(BarrierSavedData::objStr),
+				ItemStack.CODEC.optionalFieldOf("skin", ItemStack.EMPTY).forGetter(BarrierSavedData::skin),
+				Codec.BOOL.optionalFieldOf("invis_when_open", false).forGetter(BarrierSavedData::invisibleWhenOpen),
+				TeleportData.CODEC.optionalFieldOf("teleport").forGetter(BarrierSavedData::teleportData)
+		).apply(builder, BarrierSavedData::new));
+
+		public static StreamCodec<RegistryFriendlyByteBuf, BarrierSavedData> STREAM_CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, BarrierSavedData::objStr,
+				ItemStack.OPTIONAL_STREAM_CODEC, BarrierSavedData::skin,
+				ByteBufCodecs.BOOL, BarrierSavedData::invisibleWhenOpen,
+				ByteBufCodecs.optional(TeleportData.STREAM_CODEC), BarrierSavedData::teleportData,
+				BarrierSavedData::new
+		);
+
+		public void addTooltipInfo(BaseBarrierBlockEntity.BarrierSavedData data, Consumer<Component> tooltip, String what) {
+			tooltip.accept(Component.translatable("item.ftbquests.barrier.object." + what, data.objStr().isEmpty() ? "-" : data.objStr).withStyle(ChatFormatting.GRAY));
+			if (Platform.get().isNeoForge() && !data.skin().isEmpty()) {
+				tooltip.accept(Component.translatable("item.ftbquests.barrier.skin", data.skin().getDisplayName()).withStyle(ChatFormatting.GRAY));
+			}
+			tooltip.accept(Component.translatable("item.ftbquests.barrier.invis_when_open", data.invisibleWhenOpen()).withStyle(ChatFormatting.GRAY));
+		}
+	}
+
+	public record TeleportData(boolean enabled, boolean relative, BlockPos dest, float pitch, float yaw, Optional<ResourceKey<Level>> dimId) {
+		public static final Codec<TeleportData> CODEC = RecordCodecBuilder.create(builder -> builder.group(
+				Codec.BOOL.optionalFieldOf("enabled", false).forGetter(TeleportData::enabled),
+				Codec.BOOL.optionalFieldOf("relative", false).forGetter(TeleportData::relative),
+				BlockPos.CODEC.fieldOf("dest").forGetter(TeleportData::dest),
+				Codec.FLOAT.fieldOf("pitch").forGetter(TeleportData::pitch),
+				Codec.FLOAT.fieldOf("yaw").forGetter(TeleportData::yaw),
+				ResourceKey.codec(Registries.DIMENSION).optionalFieldOf("dim_id").forGetter(TeleportData::dimId)
+		).apply(builder, TeleportData::new));
+		public static final StreamCodec<RegistryFriendlyByteBuf, TeleportData> STREAM_CODEC = StreamCodec.composite(
+				ByteBufCodecs.BOOL, TeleportData::enabled,
+				ByteBufCodecs.BOOL, TeleportData::relative,
+				BlockPos.STREAM_CODEC, TeleportData::dest,
+				ByteBufCodecs.FLOAT, TeleportData::pitch,
+				ByteBufCodecs.FLOAT, TeleportData::yaw,
+				ByteBufCodecs.optional(ResourceKey.streamCodec(Registries.DIMENSION)), TeleportData::dimId,
+				TeleportData::new
+		);
+		public static final TeleportData NONE = new TeleportData(
+				false, false, BlockPos.ZERO, 0f, 0f, Optional.empty()
+		);
+
+		public TeleportData withEnabled(boolean enabled) {
+			return new TeleportData(enabled, relative, dest, pitch, yaw, dimId);
+		}
+
+		public TeleportData withRelative(boolean relative) {
+			return new TeleportData(enabled, relative, dest, pitch, yaw, dimId);
+		}
+
+		public TeleportData withPitch(float pitch) {
+			return new TeleportData(enabled, relative, dest, pitch, yaw, dimId);
+		}
+
+		public TeleportData withYaw(float yaw) {
+			return new TeleportData(enabled, relative, dest, pitch, yaw, dimId);
+		}
+
+		public TeleportData withDimId(String dimStr) {
+			return withDimId(dimStr.isEmpty() || Identifier.tryParse(dimStr) == null ?
+					null :
+                    ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimStr)));
+		}
+
+		public TeleportData withDimId(@Nullable ResourceKey<Level> dimId) {
+			return new TeleportData(enabled, relative, dest, pitch, yaw, Optional.ofNullable(dimId));
+		}
+
+		public TeleportData withDestPos(BlockPos pos) {
+			return new TeleportData(enabled, relative, pos, pitch, yaw, dimId);
+		}
+		public TeleportData withDestX(int x) {
+			return withDestPos(new BlockPos(x, dest.getY(), dest.getY()));
+		}
+		public TeleportData withDestY(int y) {
+			return withDestPos(new BlockPos(dest.getX(), y, dest.getY()));
+		}
+		public TeleportData withDestZ(int z) {
+			return withDestPos(new BlockPos(dest.getX(), dest.getY(), z));
+		}
+
+		public String dimStr() {
+			return dimId.map(id -> id.identifier().toString()).orElse("");
+		}
+
+		@Nullable
+		public Level getLevel(MinecraftServer server) {
+			return dimId.map(server::getLevel).orElse(null);
+		}
+
+		public TeleportData effectiveDest(BlockPos basePos) {
+			return relative ? this.withDestPos(basePos.offset(dest)) : this;
+		}
+
+		public void teleportPlayer(@Nullable ServerPlayer player) {
+            if (player != null && enabled) {
+                Vec3 dest = dest().getBottomCenter();
+                Level destLevel = Objects.requireNonNullElse(getLevel(player.level().getServer()), player.level());
+                if (destLevel instanceof ServerLevel serverLevel) {
+                    // TODO: @since 21.11: Relative.ALL might not be correct here.
+                    player.teleportTo(serverLevel, dest.x, dest.y, dest.z, Relative.ALL, yaw(), pitch(), true);
+                    var sound = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.PLAYER_TELEPORT);
+                    player.connection.send(new ClientboundSoundPacket(sound, SoundSource.PLAYERS, dest.x, dest.y, dest.z, 0.5f, 1f, serverLevel.getRandom().nextLong()));
+                }
+            }
+        }
+	}
+}

@@ -1,0 +1,160 @@
+package dev.lorp.tei.client;
+
+import dev.lorp.tei.cheat.CheatNetwork;
+import dev.lorp.tei.platform.Net;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen.ItemPickerMenu;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.commands.arguments.item.ItemInput;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+
+public final class Cheats {
+   private Cheats() {
+   }
+
+   public static boolean isCheatMode() {
+      Minecraft mc = Minecraft.getInstance();
+
+      return switch ((TeiConfig.CheatMode)TeiConfig.CHEAT_MODE.get()) {
+         case TRUE -> true;
+         case CREATIVE -> mc.player == null || mc.player.isCreative();
+         case FALSE -> false;
+      };
+   }
+
+   private static boolean hasServer() {
+      ClientPacketListener c = Minecraft.getInstance().getConnection();
+
+      try {
+         return c != null && Net.serverHasChannel(CheatNetwork.CreateItemPayload.TYPE);
+      } catch (Throwable var2) {
+         return false;
+      }
+   }
+
+   public static boolean give(ItemStack stack, int amount, int mode) {
+      Minecraft mc = Minecraft.getInstance();
+      LocalPlayer player = mc.player;
+      if (player != null && !stack.isEmpty() && ModIngredientStacks.isCarrier(stack)) {
+         // A fluid can't be given directly: give its filled bucket instead, if the fluid has one
+         ItemStack bucket = bucketOf(stack);
+         if (bucket.isEmpty()) {
+            return false;
+         }
+
+         stack = bucket;
+         amount = Math.min(amount, bucket.getMaxStackSize());
+      }
+
+      if (player == null || stack.isEmpty() || amount <= 0) {
+         return false;
+      } else if (ModIngredientStacks.isCarrier(stack)) {
+         return false;
+      } else {
+         ItemStack is = stack.copyWithCount(amount);
+         if (mode == 1 && player.isCreative() && mc.screen instanceof CreativeModeInventoryScreen cs) {
+            ((ItemPickerMenu)cs.getMenu()).setCarried(is);
+            return true;
+         } else if (hasServer()) {
+            Net.sendToServer(new CheatNetwork.CreateItemPayload(mode, is));
+            return true;
+         } else if (player.isCreative() && mc.gameMode != null) {
+            return creativeInsert(mc, player, is);
+         } else {
+            if (player.hasPermissions(2) && mc.level != null) {
+               String item = new ItemInput(is.getItemHolder(), is.getComponentsPatch()).serialize(mc.level.registryAccess());
+               String command = "give @s " + item + " " + amount;
+               if (command.length() < 256) {
+                  player.connection.sendCommand(command);
+                  return true;
+               }
+            }
+
+            return false;
+         }
+      }
+   }
+
+   private static ItemStack bucketOf(ItemStack carrier) {
+      Fluid fluid = FluidIngredients.fluidOf(carrier);
+      if (fluid == null) {
+         return ItemStack.EMPTY;
+      }
+
+      try {
+         Item bucket = fluid.getBucket();
+         // EMPTY bucket or AIR means the fluid has no bucket form
+         return bucket == null || bucket == Items.AIR || bucket == Items.BUCKET ? ItemStack.EMPTY : new ItemStack(bucket);
+      } catch (Throwable var3) {
+         return ItemStack.EMPTY;
+      }
+   }
+
+   private static boolean creativeInsert(Minecraft mc, LocalPlayer player, ItemStack stack) {
+      Inventory inv = player.getInventory();
+      int left = stack.getCount();
+      boolean any = false;
+
+      for (int guard = 0; left > 0 && guard < 64; guard++) {
+         int slot = inv.getSlotWithRemainingSpace(stack);
+         ItemStack target;
+         if (slot >= 0) {
+            ItemStack cur = inv.getItem(slot);
+            int add = Math.min(left, cur.getMaxStackSize() - cur.getCount());
+            if (add <= 0) {
+               break;
+            }
+
+            target = cur.copyWithCount(cur.getCount() + add);
+            left -= add;
+         } else {
+            slot = inv.getFreeSlot();
+            if (slot < 0) {
+               break;
+            }
+
+            int add = Math.min(left, stack.getMaxStackSize());
+            target = stack.copyWithCount(add);
+            left -= add;
+         }
+
+         inv.setItem(slot, target);
+         int menuSlot = slot < 9 ? 36 + slot : slot;
+         mc.gameMode.handleCreativeModeItemAdd(target, menuSlot);
+         any = true;
+      }
+
+      return any;
+   }
+
+   public static boolean deleteCursor(Screen screen) {
+      if (screen instanceof AbstractContainerScreen<?> acs) {
+         ItemStack carried = acs.getMenu().getCarried();
+         if (carried.isEmpty()) {
+            return false;
+         } else {
+            Minecraft mc = Minecraft.getInstance();
+            if (screen instanceof CreativeModeInventoryScreen && mc.player != null && mc.player.isCreative()) {
+               acs.getMenu().setCarried(ItemStack.EMPTY);
+               return true;
+            } else if (hasServer()) {
+               acs.getMenu().setCarried(ItemStack.EMPTY);
+               Net.sendToServer(new CheatNetwork.CreateItemPayload(1, ItemStack.EMPTY));
+               return true;
+            } else {
+               return false;
+            }
+         }
+      } else {
+         return false;
+      }
+   }
+}

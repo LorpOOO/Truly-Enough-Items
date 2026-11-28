@@ -1,0 +1,130 @@
+[
+  {
+    "problemId": {
+      "id": "invalid-at",
+      "displayName": "Invalid",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "WARNING",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 188
+    },
+    "contextualLabel": "Access transformer targeting record class net.minecraft.advancements.critereon.PlayerPredicate$StatMatcher attempts to widen its access without widening the constructor\u0027s access. You must AT the constructor too: \"public net.minecraft.advancements.critereon.PlayerPredicate$StatMatcher \u003cinit\u003e(Lnet/minecraft/stats/StatType;Lnet/minecraft/core/Holder;Lnet/minecraft/advancements/critereon/MinMaxBounds$Ints;Ljava/util/function/Supplier;)V\""
+  },
+  {
+    "problemId": {
+      "id": "invalid-at",
+      "displayName": "Invalid",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "WARNING",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 173
+    },
+    "contextualLabel": "Access transformer targeting record class net.minecraft.world.level.storage.loot.functions.ApplyBonusCount$FormulaType attempts to widen its access without widening the constructor\u0027s access. You must AT the constructor too: \"public net.minecraft.world.level.storage.loot.functions.ApplyBonusCount$FormulaType \u003cinit\u003e(Lnet/minecraft/resources/ResourceLocation;Lcom/mojang/serialization/Codec;)V\""
+  },
+  {
+    "problemId": {
+      "id": "invalid-at",
+      "displayName": "Invalid",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "WARNING",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 175
+    },
+    "contextualLabel": "Access transformer targeting record class net.minecraft.world.level.storage.loot.functions.CopyCustomDataFunction$CopyOperation attempts to widen its access without widening the constructor\u0027s access. You must AT the constructor too: \"public net.minecraft.world.level.storage.loot.functions.CopyCustomDataFunction$CopyOperation \u003cinit\u003e(Lnet/minecraft/commands/arguments/NbtPathArgument$NbtPath;Lnet/minecraft/commands/arguments/NbtPathArgument$NbtPath;Lnet/minecraft/world/level/storage/loot/functions/CopyCustomDataFunction$MergeStrategy;)V\""
+  },
+  {
+    "problemId": {
+      "id": "invalid-at",
+      "displayName": "Invalid",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "WARNING",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 177
+    },
+    "contextualLabel": "Access transformer targeting record class net.minecraft.world.level.storage.loot.functions.SetAttributesFunction$Modifier attempts to widen its access without widening the constructor\u0027s access. You must AT the constructor too: \"public net.minecraft.world.level.storage.loot.functions.SetAttributesFunction$Modifier \u003cinit\u003e(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/core/Holder;Lnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;Lnet/minecraft/world/level/storage/loot/providers/number/NumberProvider;Ljava/util/List;)V\""
+  },
+  {
+    "problemId": {
+      "id": "invalid-at",
+      "displayName": "Invalid",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "WARNING",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 12
+    },
+    "contextualLabel": "Access transformer targeting record class net.minecraft.world.item.alchemy.PotionBrewing$Mix attempts to widen its access without widening the constructor\u0027s access. You must AT the constructor too: \"public net.minecraft.world.item.alchemy.PotionBrewing$Mix \u003cinit\u003e(Lnet/minecraft/core/Holder;Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/core/Holder;)V\""
+  },
+  {
+    "problemId": {
+      "id": "missing-target",
+      "displayName": "Missing Target",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "ERROR",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 255
+    },
+    "contextualLabel": "The target net.minecraft.world.item.crafting.Ingredient$TagValue FIELD tag does not exist."
+  },
+  {
+    "problemId": {
+      "id": "missing-target",
+      "displayName": "Missing Target",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "ERROR",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 254
+    },
+    "contextualLabel": "The target net.minecraft.world.item.crafting.Ingredient$ItemValue FIELD item does not exist."
+  },
+  {
+    "problemId": {
+      "id": "missing-target",
+      "displayName": "Missing Target",
+      "group": {
+        "id": "access-transformer",
+        "displayName": "Access Transformers"
+      }
+    },
+    "severity": "ERROR",
+    "location": {
+      "file": "/home/lorp/Документи/claude/Truly-Enough-Items/src/main/resources/META-INF/accesstransformer.cfg",
+      "line": 159
+    },
+    "contextualLabel": "The target net.neoforged.neoforge.common.loot.CanToolPerformAction FIELD action does not exist."
+  }
+]

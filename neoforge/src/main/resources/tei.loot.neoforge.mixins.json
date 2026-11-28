@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.yanny.ali.neoforge.mixin",
+  "mixins": [
+    "MixinAddTableLootModifier",
+    "MixinCanItemPerformAbility",
+    "MixinLootModifier",
+    "MixinLootTableIdCondition",
+    "MixinMinecraftServer",
+    "MixinNeoForgeEventHandler"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,640 @@
+package dev.lorp.tei.core;
+
+import dev.lorp.tei.TrulyEnoughItems;
+import dev.lorp.tei.api.ITeiPlugin;
+import dev.lorp.tei.api.TeiCategory;
+import dev.lorp.tei.api.TeiDisplay;
+import dev.lorp.tei.api.TeiRegistry;
+import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.client.ModIngredientStacks;
+import dev.lorp.tei.platform.Services;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeManager;
+import org.jetbrains.annotations.Nullable;
+
+public final class RecipeIndex {
+   public static final RecipeIndex EMPTY = new RecipeIndex(List.of(), List.of(), List.of());
+   private final List<TeiCategory> categories;
+   private final Map<ResourceLocation, TeiCategory> categoryById;
+   private final List<TeiDisplay> displays;
+   private final Map<Item, int[]> byOutput;
+   private final Map<Item, int[]> byInput;
+   private final Map<ResourceLocation, int[]> byCategory;
+   private final Map<ResourceLocation, TeiDisplay> byRecipeId;
+   private final Map<Item, List<TeiCategory>> workstationOf;
+   private final List<ItemStack> itemList;
+   private final SearchIndex search;
+   private final RecipeTree tree;
+   @Nullable
+   public static volatile Predicate<TeiDisplay> removalFilter;
+   private volatile Set<TeiDisplay> hidden = Set.of();
+   private volatile List<TeiDisplay> added = List.of();
+   private volatile List<TeiCategory> addedCategories = List.of();
+   private volatile Map<Item, Integer> variants;
+   private static final int[] NO_INDICES = new int[0];
+   private static final RecipeIndex.Workstation NO_WORKSTATION = new RecipeIndex.Workstation(List.of(), Set.of());
+   private final Map<Item, RecipeIndex.Workstation> workstationCache = new ConcurrentHashMap<>();
+   private volatile int workstationCacheVersion = Integer.MIN_VALUE;
+
+   private RecipeIndex(List<TeiCategory> categories, List<TeiDisplay> displays, List<ItemStack> itemList) {
+      this.categories = categories;
+      this.displays = displays;
+      this.itemList = itemList;
+      this.categoryById = new HashMap<>();
+
+      for (TeiCategory c : categories) {
+         this.categoryById.put(c.id(), c);
+      }
+
+      Reference2ObjectOpenHashMap<Item, int[]> outs = new Reference2ObjectOpenHashMap();
+      Reference2ObjectOpenHashMap<Item, int[]> ins = new Reference2ObjectOpenHashMap();
+      group(displays, outs, ins);
+      this.byOutput = outs;
+      this.byInput = ins;
+      Map<ResourceLocation, IntArrayList> cat = new HashMap<>();
+      Map<ResourceLocation, TeiDisplay> ids = new HashMap<>();
+
+      for (int i = 0; i < displays.size(); i++) {
+         TeiDisplay d = displays.get(i);
+         cat.computeIfAbsent(d.category().id(), k -> new IntArrayList()).add(i);
+         if (d.id() != null) {
+            ids.putIfAbsent(d.id(), d);
+         }
+      }
+
+      this.byCategory = new HashMap<>();
+      cat.forEach((k, v) -> this.byCategory.put(k, v.toIntArray()));
+      this.byRecipeId = ids;
+      Reference2ObjectOpenHashMap<Item, List<TeiCategory>> ws = new Reference2ObjectOpenHashMap();
+
+      for (TeiCategory c : categories) {
+         for (ItemStack s : c.workstations()) {
+            ((List)ws.computeIfAbsent(s.getItem(), k -> new ArrayList())).add(c);
+         }
+      }
+
+      this.workstationOf = ws;
+      this.search = new SearchIndex(itemList);
+      this.tree = new RecipeTree(this);
+   }
+
+   private static String recipeNamespace(ResourceLocation id) {
+      if (!id.getNamespace().equals("tei")) {
+         return id.getNamespace();
+      } else {
+         String[] parts = id.getPath().split("/");
+         return parts.length < 3 || !ResourceLocation.isValidNamespace(parts[1]) || !parts[1].equals("minecraft") && !Services.PLATFORM.isModLoaded(parts[1])
+            ? "tei"
+            : parts[1];
+      }
+   }
+
+   private static int namespaceRank(TeiDisplay d) {
+      if (d.id() == null) {
+         return 3;
+      } else {
+         String ns = d.id().getNamespace();
+         return ns.equals("minecraft") ? 0 : (ns.equals("tei") ? 1 : 2);
+      }
+   }
+
+   private static String sortKey(TeiDisplay d) {
+      if (d.id() == null) {
+         return "~";
+      } else {
+         String ns = recipeNamespace(d.id());
+         return (ns.equals("minecraft") ? "" : ns) + ":" + d.id().getPath();
+      }
+   }
+
+   private static String categoryMod(TeiCategory c) {
+      String ns = c.id().getNamespace();
+      if (ns.equals("tei") && c.id().getPath().equals("multiblocks")) {
+         return "modern_industrialization";
+      } else if (ns.equals("tei") && c.id().getPath().startsWith("ftb_")) {
+         return "ftbquests";
+      } else {
+         return !ns.equals("ali") && !ns.equals("aci") && !ns.equals("jeed") && !ns.equals("meed") ? ns : "tei";
+      }
+   }
+
+   private static int categoryRank(TeiCategory c) {
+      String mod = categoryMod(c);
+      return mod.equals("minecraft") ? 0 : (mod.equals("tei") ? 1 : 2);
+   }
+
+   private static String categoryModKey(TeiCategory c) {
+      String mod = categoryMod(c);
+
+      try {
+         return Services.PLATFORM.modName(mod).map(n -> n.toLowerCase(Locale.ROOT)).orElse(mod);
+      } catch (Throwable var3) {
+         return mod;
+      }
+   }
+
+   public static RecipeIndex build(List<ITeiPlugin> plugins, final RecipeManager recipes, final RegistryAccess access, List<ItemStack> itemList) {
+      long start = System.nanoTime();
+      final Map<ResourceLocation, TeiCategory> cats = new ConcurrentHashMap<>();
+      final ConcurrentLinkedQueue<TeiDisplay> out = new ConcurrentLinkedQueue<>();
+      TeiRegistry registry = new TeiRegistry() {
+         @Override
+         public RecipeManager recipeManager() {
+            return recipes;
+         }
+
+         @Override
+         public RegistryAccess registryAccess() {
+            return access;
+         }
+
+         @Override
+         public void addCategory(TeiCategory category) {
+            cats.putIfAbsent(category.id(), category);
+         }
+
+         @Override
+         public void addDisplay(TeiDisplay display) {
+            out.add(display);
+         }
+      };
+      plugins.parallelStream().forEach(p -> {
+         long ps = System.nanoTime();
+
+         try {
+            p.register(registry);
+         } catch (Throwable var5) {
+            TrulyEnoughItems.LOGGER.error("[TEI] Plugin {} failed", p.id(), var5);
+         }
+
+         IndexTimings.REGISTER_NS.put(p.id().toString(), System.nanoTime() - ps);
+      });
+      List<TeiCategory> categories = new ArrayList<>(cats.values());
+      categories.sort(
+         Comparator.comparingInt(RecipeIndex::categoryRank)
+            .thenComparing(RecipeIndex::categoryModKey)
+            .thenComparingInt(TeiCategory::order)
+            .thenComparing(c -> c.id().toString())
+      );
+      Map<ResourceLocation, Integer> order = new HashMap<>();
+
+      for (int i = 0; i < categories.size(); i++) {
+         order.put(categories.get(i).id(), i);
+      }
+
+      Predicate<TeiDisplay> removed = removalFilter;
+      // Same order as before, but each display's sort key is built once instead of on every comparison (stable sort).
+      List<TeiDisplay> displays = out.parallelStream()
+         .filter(d -> order.containsKey(d.category().id()))
+         .filter(d -> removed == null || !isRemoved(removed, d))
+         .map(d -> new RecipeIndex.SortKeyed(d, order.get(d.category().id()), namespaceRank(d), sortKey(d)))
+         .sorted(
+            Comparator.comparingInt(RecipeIndex.SortKeyed::category)
+               .thenComparingInt(RecipeIndex.SortKeyed::rank)
+               .thenComparing(RecipeIndex.SortKeyed::key)
+         )
+         .map(RecipeIndex.SortKeyed::display)
+         .toList();
+      RecipeIndex index = new RecipeIndex(List.copyOf(categories), displays, List.copyOf(itemList));
+      TrulyEnoughItems.LOGGER
+         .info(
+            "[TEI] Indexed {} displays in {} categories, {} items in {} ms",
+            new Object[]{displays.size(), categories.size(), itemList.size(), (System.nanoTime() - start) / 1000000L}
+         );
+      return index;
+   }
+
+   private static record SortKeyed(TeiDisplay display, int category, int rank, String key) {
+   }
+
+   private static boolean isRemoved(Predicate<TeiDisplay> filter, TeiDisplay d) {
+      try {
+         return filter.test(d);
+      } catch (Throwable var3) {
+         return false;
+      }
+   }
+
+   /**
+    * One sequential pass for both lookup maps (outputs, and everything that is not an output). Display indices arrive in
+    * ascending order, so each list comes out sorted and a repeat of the same display is just a check of the last entry.
+    */
+   private static void group(List<TeiDisplay> displays, Reference2ObjectOpenHashMap<Item, int[]> outs, Reference2ObjectOpenHashMap<Item, int[]> ins) {
+      Reference2ObjectOpenHashMap<Item, IntArrayList> o = new Reference2ObjectOpenHashMap();
+      Reference2ObjectOpenHashMap<Item, IntArrayList> in = new Reference2ObjectOpenHashMap();
+
+      for (int i = 0; i < displays.size(); i++) {
+         for (TeiSlot s : displays.get(i).slots()) {
+            Reference2ObjectOpenHashMap<Item, IntArrayList> target = s.role() == TeiSlot.Role.OUTPUT ? o : in;
+
+            for (ItemStack st : s.stacks()) {
+               if (!st.isEmpty()) {
+                  IntArrayList l = target.get(st.getItem());
+                  if (l == null) {
+                     l = new IntArrayList(4);
+                     target.put(st.getItem(), l);
+                  }
+
+                  if (l.isEmpty() || l.getInt(l.size() - 1) != i) {
+                     l.add(i);
+                  }
+               }
+            }
+         }
+      }
+
+      outs.ensureCapacity(o.size());
+      o.forEach((item, l) -> outs.put(item, l.toIntArray()));
+      ins.ensureCapacity(in.size());
+      in.forEach((item, l) -> ins.put(item, l.toIntArray()));
+   }
+
+   public List<TeiCategory> categories() {
+      List<TeiCategory> extra = this.addedCategories;
+      if (extra.isEmpty() && !RecipeVisibility.anyCategoryHidden()) {
+         return this.categories;
+      } else {
+         List<TeiCategory> out = new ArrayList<>(this.categories.size() + extra.size());
+
+         for (TeiCategory c : this.categories) {
+            if (!RecipeVisibility.isCategoryHidden(c.id())) {
+               out.add(c);
+            }
+         }
+
+         for (TeiCategory cx : extra) {
+            if (!RecipeVisibility.isCategoryHidden(cx.id())) {
+               out.add(cx);
+            }
+         }
+
+         if (!extra.isEmpty()) {
+            out.sort(Comparator.comparingInt(TeiCategory::order).thenComparing(cxx -> cxx.id().toString()));
+         }
+
+         return out;
+      }
+   }
+
+   public TeiCategory category(ResourceLocation id) {
+      TeiCategory c = this.categoryById.get(id);
+      if (c != null) {
+         return c;
+      } else {
+         for (TeiCategory a : this.addedCategories) {
+            if (a.id().equals(id)) {
+               return a;
+            }
+         }
+
+         return null;
+      }
+   }
+
+   public List<TeiDisplay> displays() {
+      return this.displays;
+   }
+
+   public List<TeiDisplay> visibleDisplays() {
+      if (this.plain()) {
+         return this.displays;
+      } else {
+         List<TeiDisplay> out = new ArrayList<>(this.displays.size());
+
+         for (TeiDisplay d : this.displays) {
+            if (this.isVisible(d)) {
+               out.add(d);
+            }
+         }
+
+         for (TeiDisplay dx : this.added) {
+            if (this.isVisible(dx)) {
+               out.add(dx);
+            }
+         }
+
+         return out;
+      }
+   }
+
+   private boolean plain() {
+      return this.hidden.isEmpty() && this.added.isEmpty() && !RecipeVisibility.anyCategoryHidden();
+   }
+
+   public boolean isVisible(TeiDisplay d) {
+      Set<TeiDisplay> h = this.hidden;
+      return (h.isEmpty() || !h.contains(d)) && !RecipeVisibility.isCategoryHidden(d.category().id());
+   }
+
+   public synchronized void hideDisplays(Collection<? extends TeiDisplay> list) {
+      if (!list.isEmpty()) {
+         Set<TeiDisplay> next = RecipeIndex.Collections2.identitySet(new ArrayList<>(this.hidden));
+         if (next.addAll(list)) {
+            this.hidden = Collections.unmodifiableSet(next);
+            RecipeVisibility.bump();
+         }
+      }
+   }
+
+   public synchronized void unhideDisplays(Collection<? extends TeiDisplay> list) {
+      if (!list.isEmpty() && !this.hidden.isEmpty()) {
+         Set<TeiDisplay> next = RecipeIndex.Collections2.identitySet(new ArrayList<>(this.hidden));
+         if (next.removeAll(list)) {
+            this.hidden = next.isEmpty() ? Set.of() : Collections.unmodifiableSet(next);
+            RecipeVisibility.bump();
+         }
+      }
+   }
+
+   public synchronized void addDisplays(List<? extends TeiDisplay> list) {
+      if (!list.isEmpty()) {
+         List<TeiDisplay> next = new ArrayList<>(this.added);
+         next.addAll(list);
+         List<TeiCategory> cats = new ArrayList<>(this.addedCategories);
+
+         for (TeiDisplay d : list) {
+            TeiCategory c = d.category();
+            if (!this.categoryById.containsKey(c.id()) && cats.stream().noneMatch(o -> o.id().equals(c.id()))) {
+               cats.add(c);
+            }
+         }
+
+         this.added = List.copyOf(next);
+         this.addedCategories = List.copyOf(cats);
+         RecipeVisibility.bump();
+      }
+   }
+
+   private List<TeiDisplay> visible(List<TeiDisplay> list) {
+      if (this.plain()) {
+         return list;
+      } else {
+         List<TeiDisplay> out = new ArrayList<>(list.size());
+
+         for (TeiDisplay d : list) {
+            if (this.isVisible(d)) {
+               out.add(d);
+            }
+         }
+
+         return out;
+      }
+   }
+
+   private void addedWith(List<TeiDisplay> out, ItemStack stack, Predicate<TeiSlot.Role> roles) {
+      boolean carrier = ModIngredientStacks.isCarrier(stack);
+
+      label48:
+      for (TeiDisplay d : this.added) {
+         if (this.isVisible(d)) {
+            for (TeiSlot s : d.slots()) {
+               if (roles.test(s.role())) {
+                  for (ItemStack st : s.stacks()) {
+                     if (carrier ? ItemStack.isSameItemSameComponents(st, stack) : st.is(stack.getItem())) {
+                        out.add(d);
+                        continue label48;
+                     }
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   public List<ItemStack> itemList() {
+      return this.itemList;
+   }
+
+   private int variantCount(Item item) {
+      Map<Item, Integer> v = this.variants;
+      if (v == null) {
+         v = new HashMap<>();
+
+         for (ItemStack st : this.itemList) {
+            v.merge(st.getItem(), 1, Integer::sum);
+         }
+
+         this.variants = v;
+      }
+
+      return v.getOrDefault(item, 0);
+   }
+
+   public SearchIndex search() {
+      return this.search;
+   }
+
+   public RecipeTree tree() {
+      return this.tree;
+   }
+
+   public TeiDisplay byRecipeId(ResourceLocation id) {
+      TeiDisplay d = this.byRecipeId.get(id);
+      if (this.plain()) {
+         return d;
+      } else {
+         if (d == null) {
+            for (TeiDisplay a : this.added) {
+               if (id.equals(a.id())) {
+                  d = a;
+                  break;
+               }
+            }
+         }
+
+         return d != null && this.isVisible(d) ? d : null;
+      }
+   }
+
+   int[] outputIndices(Item item) {
+      return this.byOutput.getOrDefault(item, NO_INDICES);
+   }
+
+   public List<TeiDisplay> recipesFor(ItemStack stack) {
+      List<TeiDisplay> base = this.exact(this.byOutput.get(stack.getItem()), stack, r -> r == TeiSlot.Role.OUTPUT);
+      if (this.plain()) {
+         return base;
+      } else {
+         List<TeiDisplay> out = this.visible(base);
+         this.addedWith(out, stack, r -> r == TeiSlot.Role.OUTPUT);
+         return out;
+      }
+   }
+
+   public List<TeiDisplay> usesOf(ItemStack stack) {
+      RecipeIndex.Workstation ws = this.workstationRecipes(stack.getItem());
+      List<TeiDisplay> result = new ArrayList<>(ws.list());
+      Set<TeiDisplay> seen = RecipeIndex.Collections2.identitySet(List.of());
+
+      for (TeiDisplay d : this.exact(this.byInput.get(stack.getItem()), stack, r -> r != TeiSlot.Role.OUTPUT)) {
+         if (!ws.set().contains(d) && seen.add(d) && this.isVisible(d)) {
+            result.add(d);
+         }
+      }
+
+      if (!this.added.isEmpty()) {
+         List<TeiDisplay> extra = new ArrayList<>();
+         this.addedWith(extra, stack, r -> r != TeiSlot.Role.OUTPUT);
+
+         for (TeiDisplay dx : extra) {
+            if (!ws.set().contains(dx) && seen.add(dx)) {
+               result.add(dx);
+            }
+         }
+      }
+
+      return result;
+   }
+
+   private RecipeIndex.Workstation workstationRecipes(Item item) {
+      List<TeiCategory> cats = this.workstationOf.get(item);
+      if (cats != null && !cats.isEmpty()) {
+         int v = RecipeVisibility.version();
+         if (v != this.workstationCacheVersion) {
+            this.workstationCache.clear();
+            this.workstationCacheVersion = v;
+         }
+
+         RecipeIndex.Workstation w = this.workstationCache.get(item);
+         if (w != null) {
+            return w;
+         } else {
+            List<TeiDisplay> list = new ArrayList<>();
+
+            for (TeiCategory c : cats) {
+               list.addAll(this.inCategory(c));
+            }
+
+            w = new RecipeIndex.Workstation(Collections.unmodifiableList(list), Collections.unmodifiableSet(RecipeIndex.Collections2.identitySet(list)));
+            if (RecipeVisibility.version() == v) {
+               this.workstationCache.put(item, w);
+            }
+
+            return w;
+         }
+      } else {
+         return NO_WORKSTATION;
+      }
+   }
+
+   public List<TeiDisplay> consumers(ItemStack stack) {
+      List<TeiDisplay> base = this.exact(this.byInput.get(stack.getItem()), stack, r -> r == TeiSlot.Role.INPUT);
+      if (this.plain()) {
+         return base;
+      } else {
+         List<TeiDisplay> out = this.visible(base);
+         this.addedWith(out, stack, r -> r == TeiSlot.Role.INPUT);
+         return out;
+      }
+   }
+
+   public List<TeiDisplay> inCategory(TeiCategory category) {
+      if (RecipeVisibility.isCategoryHidden(category.id())) {
+         return List.of();
+      } else {
+         int[] idx = this.byCategory.get(category.id());
+         List<TeiDisplay> list = new ArrayList<>(idx == null ? 0 : idx.length);
+         if (idx != null) {
+            for (int i : idx) {
+               list.add(this.displays.get(i));
+            }
+         }
+
+         if (this.plain()) {
+            return list;
+         } else {
+            List<TeiDisplay> out = this.visible(list);
+
+            for (TeiDisplay d : this.added) {
+               if (d.category().id().equals(category.id()) && this.isVisible(d)) {
+                  out.add(d);
+               }
+            }
+
+            return out;
+         }
+      }
+   }
+
+   private List<TeiDisplay> exact(int[] idx, ItemStack stack, Predicate<TeiSlot.Role> roles) {
+      if (idx == null) {
+         return List.of();
+      } else {
+         List<TeiDisplay> all = new ArrayList<>(idx.length);
+         List<TeiDisplay> exact = new ArrayList<>();
+         boolean carrier = ModIngredientStacks.isCarrier(stack);
+         if (carrier) {
+            List<TeiDisplay> own = new ArrayList<>();
+
+            for (int i : idx) {
+               TeiDisplay d = this.displays.get(i);
+               if (matchesExactly(d, stack, roles)) {
+                  own.add(d);
+               }
+            }
+
+            return own;
+         } else {
+            boolean hasComponents = !stack.getComponentsPatch().isEmpty() && this.variantCount(stack.getItem()) > 1;
+
+            for (int ix : idx) {
+               TeiDisplay d = this.displays.get(ix);
+               all.add(d);
+               if (hasComponents && matchesExactly(d, stack, roles)) {
+                  exact.add(d);
+               }
+            }
+
+            return hasComponents && !exact.isEmpty() ? exact : all;
+         }
+      }
+   }
+
+   private static boolean matchesExactly(TeiDisplay d, ItemStack stack, Predicate<TeiSlot.Role> roles) {
+      for (TeiSlot s : d.slots()) {
+         if (roles.test(s.role())) {
+            for (ItemStack st : s.stacks()) {
+               if (ItemStack.isSameItemSameComponents(st, stack)) {
+                  return true;
+               }
+            }
+         }
+      }
+
+      return false;
+   }
+
+   static final class Collections2 {
+      static <T> Set<T> identitySet(List<T> initial) {
+         Set<T> set = Collections.newSetFromMap(new IdentityHashMap<>());
+         set.addAll(initial);
+         return set;
+      }
+   }
+
+
+   private static record Workstation(List<TeiDisplay> list, Set<TeiDisplay> set) {
+   }
+}

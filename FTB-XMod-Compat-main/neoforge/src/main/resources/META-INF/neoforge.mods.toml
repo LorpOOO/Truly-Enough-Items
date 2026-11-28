@@ -1,0 +1,90 @@
+modLoader = "javafml"
+loaderVersion = "[${neoforgeloaderversion},)"
+#issueTrackerURL = ""
+license = "All Rights Reserved"
+
+[[mixins]]
+config = "ftbxmodcompat-common.mixins.json"
+
+[[mods]]
+modId = "ftbxmodcompat"
+version = "${version}"
+displayName = "FTB XMod Compat"
+authors = "FTB Team"
+description = '''
+Provides cross-mod compatibilty/integration for all main FTB mods
+'''
+#logoFile = ""
+
+[[dependencies.ftbxmodcompat]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neoforgeversionrange}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range_maven}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "ftblibrary"
+type = "required"
+versionRange = "[${ftblibraryversion},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "ftbquests"
+type = "optional"
+versionRange = "[${ftbquestsversion},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "ftbchunks"
+type = "optional"
+versionRange = "[${ftbchunksversion},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "ftbranks"
+type = "optional"
+versionRange = "[${ftbranksversion},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "jei"
+type = "optional"
+versionRange = "[${jeiversion},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "kubejs"
+type = "optional"
+versionRange = "[26.1.2,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.ftbxmodcompat]]
+modId = "luckperms"
+type = "optional"
+versionRange = "[5.4.112,)"
+ordering = "AFTER"
+side = "SERVER"
+
+[[dependencies.ftbxmodcompat]]
+modId = "waystones"
+type = "optional"
+versionRange = "[${required_waystones_version},)"
+
+[[dependencies.ftbxmodcompat]]
+modId = "sg_economy"
+type = "optional"
+versionRange = "[${required_sg_economy_version},)"

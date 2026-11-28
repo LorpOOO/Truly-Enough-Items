@@ -1,0 +1,93 @@
+package com.yanny.ali.neoforge.plugin.mods.farmers_delight;
+
+import com.yanny.aci.api.RangeValue;
+import com.yanny.aci.tooltip.TooltipBuilder;
+import com.yanny.ali.api.IDataNode;
+import com.yanny.ali.api.IItemNode;
+import com.yanny.ali.api.ILootModifier;
+import com.yanny.ali.api.IOperation;
+import com.yanny.ali.api.IServerUtils;
+import com.yanny.ali.neoforge.plugin.GlobalLootModifier;
+import com.yanny.ali.plugin.common.NodeUtils;
+import com.yanny.ali.plugin.common.nodes.ItemNode;
+import com.yanny.ali.plugin.common.nodes.ModifiedNode;
+import com.yanny.ali.plugin.glm.GlobalLootModifierUtils;
+import com.yanny.ali.plugin.glm.IGlobalLootModifierAccessor;
+import com.yanny.ali.plugin.glm.ILootTableIdConditionPredicate;
+import com.yanny.ali.plugin.mods.ClassAccessor;
+import com.yanny.ali.plugin.mods.FieldAccessor;
+import com.yanny.ali.plugin.server.EnchantedRanges;
+import com.yanny.ali.plugin.server.EntryTooltipUtils;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+import net.neoforged.neoforge.common.loot.LootModifier;
+
+@ClassAccessor("vectorwing.farmersdelight.common.loot.modifier.ReplaceItemModifier")
+public class ReplaceItemModifier extends GlobalLootModifier implements IGlobalLootModifierAccessor {
+   @FieldAccessor
+   private Item removedItem;
+   @FieldAccessor
+   private Item addedItem;
+   @FieldAccessor
+   private int addedCount;
+
+   public ReplaceItemModifier(LootModifier parent) {
+      super(parent);
+   }
+
+   @Override
+   public Optional<ILootModifier<?>> getLootModifier(IServerUtils utils, ILootTableIdConditionPredicate predicate) {
+      List<LootItemCondition> conditionList = Arrays.asList(this.conditions);
+      return GlobalLootModifierUtils.getLootModifier(
+         conditionList,
+         c -> {
+            Function<IDataNode, List<IDataNode>> factory = src -> {
+               List<IDataNode> nodes = new ArrayList<>();
+               IItemNode node = (IItemNode)src;
+               List<LootItemCondition> allConditions = Stream.concat(c.stream(), node.getConditions().stream()).toList();
+               EnchantedRanges chance = NodeUtils.getEnchantedChance(utils, allConditions, 1.0F);
+               EnchantedRanges count = NodeUtils.getEnchantedCount(utils, Collections.emptyList());
+               TooltipBuilder tooltip = EntryTooltipUtils.getTooltip(utils, 0, chance, count, Collections.emptyList(), allConditions);
+               if (!c.isEmpty()) {
+                  nodes.add(
+                     new ModifiedNode(
+                        utils,
+                        src,
+                        new ItemNode(
+                           1.0F,
+                           new RangeValue((float)this.addedCount),
+                           this.addedItem.getDefaultInstance(),
+                           tooltip.build(),
+                           Collections.emptyList(),
+                           allConditions
+                        )
+                     )
+                  );
+               } else {
+                  nodes.add(
+                     new ItemNode(
+                        1.0F,
+                        new RangeValue((float)this.addedCount),
+                        this.addedItem.getDefaultInstance(),
+                        tooltip.build(),
+                        Collections.emptyList(),
+                        allConditions
+                     )
+                  );
+               }
+
+               return nodes;
+            };
+            return Collections.singletonList(new IOperation.ReplaceOperation(itemStack -> itemStack.getItem().equals(this.removedItem), factory));
+         },
+         predicate
+      );
+   }
+}

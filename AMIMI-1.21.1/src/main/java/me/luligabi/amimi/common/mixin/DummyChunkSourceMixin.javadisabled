@@ -1,0 +1,26 @@
+package me.luligabi.amimi.common.mixin;
+
+import brachy.modularui.drawable.schema.DummyChunkSource;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import org.spongepowered.asm.mixin.Mixin;
+
+@Mixin(DummyChunkSource.class)
+public abstract class DummyChunkSourceMixin {
+
+    // old dumb workaround for a crash with async chunk loading
+    // seems to have been fixed in https://github.com/GregTechCEu/ModularUI-Modern/pull/155
+    // will keep for now if it's needed (please don't, it's cursed)
+    @WrapMethod(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;")
+    private ChunkAccess amimi$synchronizedGetChunk(final int chunkX,
+                                                   final int chunkZ,
+                                                   final ChunkStatus requiredStatus,
+                                                   final boolean load,
+                                                   final Operation<ChunkAccess> original) {
+        synchronized (this) {
+            return original.call(chunkX, chunkZ, requiredStatus, load);
+        }
+    }
+}

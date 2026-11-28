@@ -1,0 +1,1550 @@
+package dev.lorp.tei.client.gui;
+
+import dev.lorp.tei.TrulyEnoughItems;
+import dev.lorp.tei.api.CategoryIcons;
+import dev.lorp.tei.api.TeiCategory;
+import dev.lorp.tei.api.TeiDisplay;
+import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.client.DefaultRecipes;
+import dev.lorp.tei.client.Favorites;
+import dev.lorp.tei.client.History;
+import dev.lorp.tei.client.PinnedRecipes;
+import dev.lorp.tei.client.TagTooltip;
+import dev.lorp.tei.client.TeiBind;
+import dev.lorp.tei.client.TeiConfig;
+import dev.lorp.tei.client.TeiKeys;
+import dev.lorp.tei.client.TeiTags;
+import dev.lorp.tei.client.TooltipHandler;
+import dev.lorp.tei.client.transfer.FillButton;
+import dev.lorp.tei.core.IndexManager;
+import dev.lorp.tei.core.RecipeIndex;
+import dev.lorp.tei.fluid.TeiFluidStack;
+import dev.lorp.tei.platform.ClientServices;
+import dev.lorp.tei.plugin.vanilla.VanillaPlugin;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.material.Fluid;
+import org.jetbrains.annotations.Nullable;
+
+public final class RecipeScreen extends Screen {
+   private static final int RECIPE_PADDING = 10;
+   private static final int DISPLAY_PADDING = 8;
+   @Nullable
+   private final Screen parent;
+   private final Deque<RecipeScreen.Snapshot> history = new ArrayDeque<>();
+   private final Deque<RecipeScreen.Snapshot> forwardHistory = new ArrayDeque<>();
+   private int lastMx;
+   private int lastMy;
+   private List<RecipeScreen.Group> groups;
+   private final List<RecipeScreen.Tab> tabs = new ArrayList<>();
+   private int tabPageSize = 6;
+   private int tabPage;
+   private int tab;
+   private int page;
+   private int minimumWidth = 176;
+   private int backgroundWidth = 176;
+   private int backgroundHeight = 200;
+   private int x;
+   private int y;
+   private int buttonOff;
+   private int tabOff;
+   private List<RecipeScreen.Laid> currentPage = List.of();
+   private double scrollAcc;
+   @Nullable
+   private RecipeScreen.Laid pressed;
+   @Nullable
+   private Favorites.Entry slotPress;
+   @Nullable
+   private TeiDisplay slotPressRecipe;
+   @Nullable
+   private TagKey<Item> slotPressTag;
+   @Nullable
+   static ItemStack resolve;
+   private static boolean openingResolve;
+   private boolean resolveHovered;
+   @Nullable
+   private DisplayRenderer.Hover tooltipHover;
+   @Nullable
+   private RecipeScreen.Laid dragTarget;
+   private boolean draggingOut;
+   private double pressX;
+   private double pressY;
+   @Nullable
+   private ItemStack hoveredStack;
+   @Nullable
+   private TeiDisplay hoveredOutputOf;
+   @Nullable
+   private ItemStack hoveredFluid;
+   private static final int SIDEBAR_GAP = 6;
+
+   static List<RecipeScreen.ButtonType> pinnedButtons(TeiDisplay d) {
+      List<RecipeScreen.ButtonType> out = new ArrayList<>();
+      if (d.id() != null) {
+         out.add(RecipeScreen.ButtonType.BOOKMARK);
+      }
+
+      if (DefaultRecipes.supports(d)) {
+         if (TeiConfig.RECIPE_TREE_BUTTON.get()) {
+            out.add(RecipeScreen.ButtonType.TREE);
+         }
+
+         if (TeiConfig.RECIPE_DEFAULT_BUTTON.get()) {
+            out.add(RecipeScreen.ButtonType.DEFAULT);
+         }
+      }
+
+      if (TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
+         out.add(RecipeScreen.ButtonType.FILL);
+      }
+
+      return out;
+   }
+
+   @Nullable
+   static List<Component> drawPinnedButton(GuiGraphics g, RecipeScreen.ButtonType t, TeiDisplay d, int dx, int dy, int bx, int by, int mx, int my) {
+      boolean over = mx >= bx && mx < bx + 12 && my >= by && my < by + 12;
+      int v = over ? 12 : 0;
+      switch (t) {
+         case BOOKMARK:
+            boolean marked = Favorites.contains(new Favorites.Entry(bookmarkStack(d), d.id(), true));
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 84, ((marked ? 2 : 0) + (over ? 1 : 0)) * 12, 256, 256);
+            return over ? List.of(Component.translatable(marked ? "tei.button.unbookmark" : "tei.button.bookmark")) : null;
+         case TREE:
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 36, v + (RecipeTreeScreen.isGoal(d) ? 36 : 0), 256, 256);
+            return over ? List.of(Component.translatable("tei.button.tree")) : null;
+         case DEFAULT:
+            DefaultRecipes.Status st = DefaultRecipes.status(d);
+
+            v += switch (st) {
+               case EMPTY -> 0;
+               case PARTIAL -> 60;
+               case FULL -> 36;
+            };
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 48, v, 256, 256);
+            return over ? heartTooltip(st, d) : null;
+         case SCREENSHOT:
+         default:
+            return null;
+         case FILL:
+            return FillButton.render(g, d, dx, dy, bx, by, over, mx, my);
+      }
+   }
+
+   static void clickPinnedButton(RecipeScreen.ButtonType t, TeiDisplay d, @Nullable Screen from) {
+      Minecraft mc = Minecraft.getInstance();
+      if (t == RecipeScreen.ButtonType.FILL) {
+         FillButton.click(d);
+      } else {
+         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+         switch (t) {
+            case BOOKMARK:
+               Favorites.toggle(new Favorites.Entry(bookmarkStack(d), d.id(), true));
+               break;
+            case TREE:
+               RecipeTreeScreen.setGoal(d, firstOutput(d));
+               mc.setScreen(new RecipeTreeScreen(from));
+               break;
+            case DEFAULT:
+               DefaultRecipes.toggle(d);
+         }
+      }
+   }
+
+   public static void toggleRecipeBookmark(TeiDisplay d) {
+      if (d.id() != null) {
+         Favorites.toggle(new Favorites.Entry(bookmarkStack(d), d.id(), true));
+      }
+   }
+
+   private RecipeScreen(@Nullable Screen parent, List<RecipeScreen.Group> groups) {
+      super(Component.translatable("tei.recipes.title"));
+      this.parent = parent;
+      this.groups = groups;
+   }
+
+   public static boolean open(ItemStack shown, boolean uses) {
+      if (shown.isEmpty()) {
+         return false;
+      } else {
+         History.addLookup(shown);
+         RecipeIndex index = IndexManager.get();
+         List<TeiDisplay> list = new ArrayList<>(uses ? index.usesOf(shown) : index.recipesFor(shown));
+         if (!uses) {
+            list.sort((a, b) -> Boolean.compare(DefaultRecipes.isDefaultFor(b, shown.getItem()), DefaultRecipes.isDefaultFor(a, shown.getItem())));
+         }
+
+         return show(group(list, index), null);
+      }
+   }
+
+   public static boolean openResolve(ItemStack stack, @Nullable TeiDisplay current) {
+      openingResolve = true;
+      resolve = stack.copyWithCount(1);
+
+      boolean var8;
+      try {
+         boolean ok = open(stack, false);
+         if (!ok) {
+            resolve = null;
+         } else if (current != null && Minecraft.getInstance().screen instanceof RecipeScreen rs) {
+            rs.focus(current);
+         }
+
+         var8 = ok;
+      } finally {
+         openingResolve = false;
+      }
+
+      return var8;
+   }
+
+   private void finishResolve(@Nullable TeiDisplay recipe) {
+      if (resolve != null) {
+         RecipeTreeScreen.setResolution(resolve.getItem(), recipe);
+      }
+
+      resolve = null;
+      this.minecraft.setScreen(this.parent);
+   }
+
+   @Nullable
+   private TagKey<Item> hoveredTag() {
+      return this.tooltipHover != null && this.tooltipHover.slot() != null ? TagTooltip.find(this.tooltipHover.slot().stacks()) : null;
+   }
+
+   public static boolean openTag(TagKey<Item> tag) {
+      ResourceLocation id = TrulyEnoughItems.id("tag/" + tag.location().getNamespace() + "/" + tag.location().getPath());
+      TeiDisplay d = IndexManager.get().byRecipeId(id);
+      return d != null && show(group(tagPages(d, id), IndexManager.get()), d);
+   }
+
+   private static List<TeiDisplay> tagPages(TeiDisplay first, ResourceLocation id) {
+      String prefix = id.getPath() + "/";
+      List<TeiDisplay> out = new ArrayList<>();
+
+      for (TeiDisplay o : IndexManager.get().inCategory(first.category())) {
+         ResourceLocation oid = o.id();
+         if (oid != null && oid.getNamespace().equals(id.getNamespace())) {
+            String p = oid.getPath();
+            if (p.equals(id.getPath()) || p.startsWith(prefix) && p.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
+               out.add(o);
+            }
+         }
+      }
+
+      return out.isEmpty() ? List.of(first) : out;
+   }
+
+   public static boolean openTagUses(TagKey<Item> tag) {
+      Set<Item> items = new HashSet<>();
+      BuiltInRegistries.ITEM.getTagOrEmpty(tag).forEach(h -> items.add((Item)h.value()));
+      if (items.isEmpty()) {
+         return false;
+      } else {
+         RecipeIndex index = IndexManager.get();
+         List<TeiDisplay> uses = new ArrayList<>();
+
+         for (TeiDisplay d : index.usesOf(new ItemStack((ItemLike)items.iterator().next()))) {
+            for (TeiSlot s : d.slots()) {
+               if (s.role() != TeiSlot.Role.OUTPUT && s.stacks().size() == items.size() && s.stacks().stream().allMatch(st -> items.contains(st.getItem()))) {
+                  uses.add(d);
+                  break;
+               }
+            }
+         }
+
+         return !uses.isEmpty() && show(group(uses, index), null);
+      }
+   }
+
+   public static boolean openFluidTag(TagKey<Fluid> tag) {
+      ResourceLocation id = TrulyEnoughItems.id(VanillaPlugin.fluidTagPath(tag.location()));
+      TeiDisplay d = IndexManager.get().byRecipeId(id);
+      return d != null && show(group(tagPages(d, id), IndexManager.get()), d);
+   }
+
+   public static boolean openFluidTagUses(TagKey<Fluid> tag) {
+      Set<Fluid> fluids = new HashSet<>(TeiTags.fluidValues(tag));
+      if (fluids.isEmpty()) {
+         return false;
+      } else {
+         RecipeIndex index = IndexManager.get();
+         List<TeiDisplay> uses = new ArrayList<>();
+
+         for (TeiDisplay d : index.visibleDisplays()) {
+            for (List<TeiFluidStack> in : d.fluidInputs()) {
+               if (tag.equals(TagTooltip.findFluid(in))) {
+                  uses.add(d);
+                  break;
+               }
+            }
+         }
+
+         return !uses.isEmpty() && show(group(uses, index), null);
+      }
+   }
+
+   public static boolean openAll(TeiCategory focus) {
+      RecipeIndex index = IndexManager.get();
+      if (!show(group(index.visibleDisplays(), index), null)) {
+         return false;
+      } else {
+         if (Minecraft.getInstance().screen instanceof RecipeScreen rs) {
+            for (int i = 0; i < rs.tabs.size(); i++) {
+               if (rs.tabs.get(i).category == focus) {
+                  rs.setPage(rs.tabPage, i, 0);
+               }
+            }
+         }
+
+         return true;
+      }
+   }
+
+   public static boolean openCategory(TeiCategory category) {
+      return show(group(IndexManager.get().inCategory(category), IndexManager.get()), null);
+   }
+
+   public static boolean openDisplays(List<TeiDisplay> displays) {
+      return show(group(displays, IndexManager.get()), null);
+   }
+
+   public static boolean openPinned(ResourceLocation recipe, ItemStack fallback) {
+      TeiDisplay d = IndexManager.get().byRecipeId(recipe);
+      return d == null ? open(fallback, false) : show(group(IndexManager.get().inCategory(d.category()), IndexManager.get()), d);
+   }
+
+   private static List<RecipeScreen.Group> group(List<TeiDisplay> displays, RecipeIndex index) {
+      Map<TeiCategory, List<TeiDisplay>> map = new LinkedHashMap<>();
+
+      for (TeiCategory c : index.categories()) {
+         if (!TeiConfig.isHidden(c.id())) {
+            map.put(c, new ArrayList<>());
+         }
+      }
+
+      for (TeiDisplay d : displays) {
+         List<TeiDisplay> l = map.get(d.category());
+         if (l != null && index.isVisible(d)) {
+            l.add(d);
+         }
+      }
+
+      List<RecipeScreen.Group> out = new ArrayList<>();
+      map.forEach((cx, lx) -> {
+         if (!lx.isEmpty()) {
+            out.add(new RecipeScreen.Group(cx, List.copyOf(lx)));
+         }
+      });
+      return out;
+   }
+
+   private static boolean show(List<RecipeScreen.Group> groups, @Nullable TeiDisplay focus) {
+      if (groups.isEmpty()) {
+         return false;
+      } else {
+         Minecraft mc = Minecraft.getInstance();
+         RecipeScreen rs;
+         if (mc.screen instanceof RecipeScreen cur) {
+            cur.history.push(new RecipeScreen.Snapshot(cur.groups, cur.tab, cur.page));
+            cur.forwardHistory.clear();
+            cur.groups = groups;
+            cur.tab = 0;
+            cur.page = 0;
+            cur.rebuild();
+            rs = cur;
+         } else {
+            if (!openingResolve) {
+               resolve = null;
+            }
+
+            rs = new RecipeScreen(mc.screen, groups);
+            mc.setScreen(rs);
+         }
+
+         if (focus != null) {
+            rs.focus(focus);
+         }
+
+         return true;
+      }
+   }
+
+   private void rebuild() {
+      this.init(Minecraft.getInstance(), this.width, this.height);
+      ItemListOverlay.INSTANCE.init(this);
+   }
+
+   protected void init() {
+      this.minimumWidth = Math.max(TeiConfig.MINIMUM_RECIPE_SCREEN_WIDTH.get(), 56);
+      this.backgroundWidth = this.minimumWidth;
+      this.backgroundHeight = Math.min(TeiConfig.MAXIMUM_RECIPE_SCREEN_HEIGHT.get(), this.height - 52 - TeiConfig.VERTICAL_MARGIN.get());
+      this.x = (this.width - this.backgroundWidth) / 2;
+      this.y = (this.height - this.backgroundHeight) / 2 + 1;
+      this.tabPageSize = (this.minimumWidth - 32) / 24;
+      this.tabs.clear();
+
+      for (RecipeScreen.Group g : this.groups) {
+         this.tabs.add(new RecipeScreen.Tab(g));
+      }
+
+      // Big recipes (e.g. 9x9 crafting tables) get a taller window, up to what the screen allows; whatever still
+      // doesn't fit is drawn scaled down instead of spilling out of the window.
+      int needed = 0;
+
+      for (RecipeScreen.Tab t : this.tabs) {
+         needed = Math.max(needed, t.neededHeight());
+      }
+
+      if (needed > this.backgroundHeight) {
+         this.backgroundHeight = Math.max(this.backgroundHeight, Math.min(needed, this.height - 52));
+         this.y = (this.height - this.backgroundHeight) / 2 + 1;
+      }
+
+      int maxContentWidth = Math.max(this.minimumWidth - 16, this.width - 2 * (23 + SIDEBAR_GAP) - 16 - 8);
+
+      for (RecipeScreen.Tab t : this.tabs) {
+         t.bake(this.backgroundHeight, maxContentWidth);
+      }
+
+      this.setPage(this.tabPage, this.tab, this.page);
+      this.prewarm();
+   }
+
+   private static final java.util.concurrent.atomic.AtomicInteger PREWARM_TOKEN = new java.util.concurrent.atomic.AtomicInteger();
+   private static final java.util.concurrent.ExecutorService PREWARM_POOL = java.util.concurrent.Executors.newFixedThreadPool(
+      Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1)), r -> {
+         Thread t = new Thread(r, "TEI Recipe Page Loader");
+         t.setDaemon(true);
+         t.setPriority(Thread.MIN_PRIORITY);
+         return t;
+      }
+   );
+
+   /**
+    * Loads the pages ahead of time on several cores: the tag lookups behind "any of #tag" slots are the slow part of
+    * drawing a fresh page, so every page is prepared in the background, the current tab's next pages first. A newer
+    * screen or rebuild cancels the old batch.
+    */
+   private void prewarm() {
+      int token = PREWARM_TOKEN.incrementAndGet();
+      List<List<RecipeScreen.Laid>> order = new ArrayList<>();
+      if (!this.tabs.isEmpty()) {
+         RecipeScreen.Tab cur = this.tabs.get(this.tab);
+         int n = cur.pages.size();
+
+         for (int i = 0; i < n; i++) {
+            // current, next, previous, next+1, previous-1, ...
+            int k = i == 0 ? 0 : ((i & 1) == 1 ? (i + 1) / 2 : -(i / 2));
+            order.add(cur.pages.get(Math.floorMod(this.page + k, n)));
+         }
+
+         for (RecipeScreen.Tab t : this.tabs) {
+            if (t != cur) {
+               order.addAll(t.pages);
+            }
+         }
+      }
+
+      for (List<RecipeScreen.Laid> page : order) {
+         List<TeiDisplay> ds = page.stream().map(l -> l.d).toList();
+         PREWARM_POOL.execute(() -> {
+            for (TeiDisplay d : ds) {
+               if (PREWARM_TOKEN.get() != token) {
+                  return;
+               }
+
+               try {
+                  for (dev.lorp.tei.api.TeiSlot sl : List.copyOf(d.slots())) {
+                     if (sl.stacks().size() > 1 && TagTooltip.find(sl.stacks()) == null) {
+                        TagTooltip.list(sl.stacks());
+                     }
+                  }
+               } catch (Throwable ignored) {
+               }
+            }
+         });
+      }
+   }
+
+   private void setRecipePageWidth(int w) {
+      if ((w & 1) == 1) {
+         w++;
+      }
+
+      this.backgroundWidth = w;
+      this.x = (this.width - this.backgroundWidth) / 2;
+      this.buttonOff = (this.backgroundWidth - this.minimumWidth) / 2;
+      this.tabOff = this.buttonOff + (this.minimumWidth - 32) % 24 / 2;
+   }
+
+   private void setPage(int tp, int t, int p) {
+      if (!this.tabs.isEmpty()) {
+         boolean snap = tp == this.tabPage && t != this.tab;
+         this.tab = wrap(t, this.tabs.size());
+         if (snap) {
+            tp = this.tab / this.tabPageSize;
+         }
+
+         this.tabPage = wrap(tp, (this.tabs.size() - 1) / this.tabPageSize + 1);
+         RecipeScreen.Tab cur = this.tabs.get(this.tab);
+         this.page = wrap(p, Math.max(1, cur.pages.size()));
+         int oldWidth = this.backgroundWidth;
+         this.setRecipePageWidth(Math.max(this.minimumWidth - 16, cur.width) + 16);
+         if (this.backgroundWidth != oldWidth && this.minecraft != null && this.minecraft.screen == this) {
+            ItemListOverlay.INSTANCE.init(this);
+         }
+
+         this.currentPage = this.page < cur.pages.size() ? cur.pages.get(this.page) : List.of();
+         int off = 0;
+         int reserve = 0;
+
+         for (RecipeScreen.Laid l : this.currentPage) {
+            reserve = Math.max(reserve, l.scaled(l.rightWidth));
+         }
+
+         for (RecipeScreen.Laid l : this.currentPage) {
+            l.place(this.x + 8, this.y + 37 + off, this.backgroundWidth - 16, reserve);
+            off += l.sh() + 10;
+         }
+      }
+   }
+
+   private void focus(TeiDisplay d) {
+      for (int i = 0; i < this.tabs.size(); i++) {
+         List<List<RecipeScreen.Laid>> pages = this.tabs.get(i).pages;
+
+         for (int j = 0; j < pages.size(); j++) {
+            for (RecipeScreen.Laid l : pages.get(j)) {
+               if (l.d == d) {
+                  this.setPage(this.tabPage, i, j);
+                  return;
+               }
+            }
+         }
+      }
+   }
+
+   private static int wrap(int v, int size) {
+      if (v >= size) {
+         return 0;
+      } else {
+         return v < 0 ? size - 1 : v;
+      }
+   }
+
+   public static int verticalRecipeSpace(TeiCategory category) {
+      try {
+         int screenHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
+         int bg = Math.min(TeiConfig.MAXIMUM_RECIPE_SCREEN_HEIGHT.get(), screenHeight - 52 - TeiConfig.VERTICAL_MARGIN.get());
+         int space = bg - 46;
+         if (location() == TeiConfig.SidebarSide.BOTTOM && !category.workstations().isEmpty()) {
+            space -= 23;
+         }
+
+         return space;
+      } catch (Throwable var4) {
+         return Integer.MAX_VALUE;
+      }
+   }
+
+   private static TeiConfig.SidebarSide location() {
+      TeiConfig.SidebarSide s = TeiConfig.WORKSTATION_LOCATION.get();
+      return s == TeiConfig.SidebarSide.TOP ? TeiConfig.SidebarSide.NONE : s;
+   }
+
+   private static TeiConfig.SidebarSide resolveLocation() {
+      TeiConfig.SidebarSide s = location();
+      return s == TeiConfig.SidebarSide.NONE ? TeiConfig.SidebarSide.LEFT : s;
+   }
+
+   private int resolveOffset() {
+      return resolve == null ? 0 : 23;
+   }
+
+   private int maxWorkstations() {
+      return switch (location()) {
+         case LEFT, RIGHT -> (this.backgroundHeight - this.resolveOffset() - 18) / 18;
+         case BOTTOM -> (this.backgroundWidth - this.resolveOffset() - 18) / 18;
+         default -> 0;
+      };
+   }
+
+   private int[] workstationPos(int i) {
+      int offset = 0;
+      if (i == -1) {
+         i = 0;
+         offset = -this.resolveOffset();
+      }
+      return switch (i == 0 && offset != 0 ? resolveLocation() : location()) {
+         case LEFT -> new int[]{this.x - 18, this.y + 9 + this.resolveOffset() + i * 18 + offset};
+         case RIGHT -> new int[]{this.x + this.backgroundWidth, this.y + 9 + this.resolveOffset() + i * 18 + offset};
+         case BOTTOM -> new int[]{this.x + 5 + this.resolveOffset() + i * 18 + offset, this.y + this.backgroundHeight - 23};
+         default -> new int[]{-1000, -1000};
+      };
+   }
+
+   public int panelLeft() {
+      boolean left = location() == TeiConfig.SidebarSide.LEFT || resolve != null && resolveLocation() == TeiConfig.SidebarSide.LEFT;
+      return this.x - (left ? 23 : 0) - 6;
+   }
+
+   public int panelRight() {
+      return this.x + this.backgroundWidth + (location() == TeiConfig.SidebarSide.RIGHT ? 23 : 0) + 6;
+   }
+
+   public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
+   }
+
+   public void render(GuiGraphics g, int mx, int my, float pt) {
+      this.renderTransparentBackground(g);
+      this.lastMx = mx;
+      this.lastMy = my;
+      this.hoveredStack = null;
+      this.hoveredOutputOf = null;
+      this.hoveredFluid = null;
+      this.tooltipHover = null;
+      List<Component> tooltip = null;
+      long tick = System.currentTimeMillis() / 50L;
+      if (!this.tabs.isEmpty()) {
+         int tp = this.tabPage * this.tabPageSize;
+
+         for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
+               TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, this.x, this.y, this.backgroundWidth, this.backgroundHeight, 0, 0, 4, 1);
+            }
+
+            int off = 0;
+
+            for (int i = tp; i < this.tabs.size() && i < tp + this.tabPageSize; off++) {
+               if (i == this.tab == (pass == 1)) {
+                  int s = i == this.tab ? 2 : 0;
+                  TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, this.x + this.tabOff + off * 24 + 16, this.y - 24 - s, 24, 27 + s, i == this.tab ? 9 : 18, 0, 4, 1);
+                  int var10002 = this.x + this.tabOff + off * 24 + 20;
+                  int var10003 = this.y - 20;
+                  CategoryIcons.draw(g, this.tabs.get(i).category, var10002, var10003 - s);
+               }
+
+               i++;
+            }
+         }
+
+         TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, this.x + 19 + this.buttonOff, this.y + 5, this.minimumWidth - 38, 12, 0, 16, 3, 6);
+         TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, this.x + 19 + this.buttonOff, this.y + 19, this.minimumWidth - 38, 12, 0, 16, 3, 6);
+         boolean multiTabPages = this.tabs.size() > this.tabPageSize;
+         int tabExtra = (this.minimumWidth - 32) % 24 / 2;
+         this.arrow(g, this.x + 2 + this.buttonOff + tabExtra, this.y - 18, 0, mx, my, multiTabPages);
+         this.arrow(g, this.x + this.minimumWidth - 14 + this.buttonOff - tabExtra, this.y - 18, 12, mx, my, multiTabPages);
+         this.arrow(g, this.x + 5 + this.buttonOff, this.y + 5, 0, mx, my, this.tabs.size() > 1);
+         this.arrow(g, this.x + this.minimumWidth - 17 + this.buttonOff, this.y + 5, 12, mx, my, this.tabs.size() > 1);
+         RecipeScreen.Tab cur = this.tabs.get(this.tab);
+         this.arrow(g, this.x + 5 + this.buttonOff, this.y + 19, 0, mx, my, cur.pages.size() > 1);
+         this.arrow(g, this.x + this.minimumWidth - 17 + this.buttonOff, this.y + 19, 12, mx, my, cur.pages.size() > 1);
+         boolean categoryHovered = mx >= this.x + 19 + this.buttonOff
+            && my >= this.y + 5
+            && mx < this.x + this.minimumWidth + this.buttonOff - 19
+            && my < this.y + 17;
+         Component name = cur.category.title();
+         if (this.font.width(name) > this.minimumWidth - 40) {
+            name = Component.literal(this.font.plainSubstrByWidth(name.getString(), this.minimumWidth - 40 - this.font.width("...")) + "...");
+         }
+
+         TeiDraw.centered(g, this.font, name, this.x + this.backgroundWidth / 2, this.y + 7, categoryHovered ? -14483457 : -1);
+         TeiDraw.centered(
+            g,
+            this.font,
+            TeiDraw.pageText(this.page + 1, Math.max(1, cur.pages.size()), this.minimumWidth - 40),
+            this.x + this.backgroundWidth / 2,
+            this.y + 21,
+            -1
+         );
+         if (categoryHovered) {
+            tooltip = List.of(cur.category.title(), Component.translatable("tei.recipes.view_all").withStyle(ChatFormatting.GRAY));
+         }
+
+         List<ItemStack> ws = cur.category.workstations();
+         int wsCount = Math.min(ws.size(), this.maxWorkstations());
+         this.resolveHovered = false;
+         if (wsCount > 0 || resolve != null) {
+            int[] b0 = this.workstationPos(-1);
+            int offset = wsCount <= 0 ? 18 : this.resolveOffset();
+            TeiConfig.SidebarSide loc = wsCount > 0 ? location() : resolveLocation();
+            switch (loc) {
+               case LEFT:
+                  TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, b0[0] - 5, b0[1] - 5, 28, 10 + 18 * wsCount + offset, 36, 64, 5, 1);
+                  break;
+               case RIGHT:
+                  TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, b0[0] - 5, b0[1] - 5, 28, 10 + 18 * wsCount + offset, 47, 64, 5, 1);
+                  break;
+               case BOTTOM:
+                  TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, b0[0] - 5, b0[1] - 5, 10 + 18 * wsCount + offset, 28, 58, 64, 5, 1);
+            }
+
+            if (resolve != null) {
+               int sx = b0[0];
+               int sy = b0[1];
+               this.resolveHovered = in((double)mx, (double)my, sx, sy, 18, 18);
+               int u = this.resolveHovered ? 18 : (this.hoveredOutputOf != null ? 36 : 0);
+               TeiDraw.slot(g, sx, sy, 18);
+               TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy, u, 128, 18, 18);
+               g.renderItem(resolve, sx + 1, sy + 1);
+               if (this.resolveHovered) {
+                  tooltip = List.of(
+                     Component.translatable("tei.resolve.title"),
+                     Component.translatable("tei.resolve.select").withStyle(ChatFormatting.GRAY),
+                     Component.translatable("tei.resolve.default").withStyle(ChatFormatting.GRAY),
+                     Component.translatable("tei.resolve.clear").withStyle(ChatFormatting.GRAY)
+                  );
+               }
+            }
+
+            int maxWs = this.maxWorkstations();
+
+            for (int i = 0; i < wsCount; i++) {
+               int[] p = this.workstationPos(i);
+               int sx = p[0];
+               int sy = p[1];
+               ItemStack st = ws.get(i);
+               if (i == maxWs - 1 && ws.size() > maxWs) {
+                  st = ws.get(i + (int)(tick / 20L % (long)(ws.size() - i)));
+               }
+
+               TeiDraw.slot(g, sx, sy, 18);
+               g.renderItem(st, sx + 1, sy + 1);
+               if (in((double)mx, (double)my, sx, sy, 18, 18)) {
+                  TeiDraw.slotHighlight(g, sx + 1, sy + 1, 16, 16);
+                  this.hoveredStack = st;
+                  tooltip = this.withHint(getTooltipFromItem(this.minecraft, st));
+               }
+            }
+         }
+
+         int screenMx = mx;
+         int screenMy = my;
+
+         for (RecipeScreen.Laid l : this.currentPage) {
+            TeiDisplay d = l.d;
+            mx = (int)Math.floor(l.lx(screenMx));
+            my = (int)Math.floor(l.ly(screenMy));
+            boolean scaled = l.s < 1.0F;
+            if (scaled) {
+               g.pose().pushPose();
+               g.pose().translate((float)l.x, (float)l.y, 0.0F);
+               g.pose().scale(l.s, l.s, 1.0F);
+               g.pose().translate((float)(-l.x), (float)(-l.y), 0.0F);
+            }
+
+            DisplayRenderer.Hover dh = DisplayRenderer.render(g, d, l.dx(), l.dy(), mx, my, tick);
+            if (dh != null) {
+               if (dh.stack() != null) {
+                  this.hoveredStack = dh.stack();
+                  if (dh.slot() != null && dh.slot().role() == TeiSlot.Role.OUTPUT) {
+                     this.hoveredOutputOf = d;
+                  }
+               }
+
+               tooltip = dh.tooltip();
+               this.tooltipHover = dh;
+            }
+
+            if ((dh == null || dh.stack() == null) && in((double)mx, (double)my, l.x, l.y, l.w, l.h)) {
+               TeiSlot fs = d.fluidSlotAt(mx - l.dx(), my - l.dy());
+               if (fs != null && !fs.stacks().isEmpty()) {
+                  this.hoveredFluid = fs.displayed(tick);
+               }
+            }
+
+            for (RecipeScreen.Button b : l.buttons) {
+               int bx = l.x + b.x();
+               int by = l.y + b.y();
+               boolean over = in((double)mx, (double)my, bx, by, 12, 12);
+               int v = over ? 12 : 0;
+               if (b.type() == RecipeScreen.ButtonType.FILL) {
+                  List<Component> fillTip = FillButton.render(g, d, l.dx(), l.dy(), bx, by, over, mx, my);
+                  if (fillTip != null) {
+                     tooltip = fillTip;
+                  }
+               } else if (b.type() == RecipeScreen.ButtonType.BOOKMARK) {
+                  boolean marked = Favorites.contains(new Favorites.Entry(bookmarkStack(d), d.id(), true));
+                  int state = (marked ? 2 : 0) + (over ? 1 : 0);
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 84, state * 12, 256, 256);
+                  if (over) {
+                     tooltip = List.of(Component.translatable(marked ? "tei.button.unbookmark" : "tei.button.bookmark"));
+                  }
+               } else if (b.type() == RecipeScreen.ButtonType.TREE) {
+                  if (RecipeTreeScreen.isGoal(d)) {
+                     v += 36;
+                  }
+
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 36, v, 256, 256);
+                  if (over) {
+                     tooltip = List.of(Component.translatable("tei.button.tree"));
+                  }
+               } else if (b.type() == RecipeScreen.ButtonType.SCREENSHOT) {
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 60, v, 256, 256);
+                  if (over) {
+                     tooltip = List.of(Component.translatable("tei.button.screenshot"));
+                  }
+               } else if (b.type() == RecipeScreen.ButtonType.DEFAULT) {
+                  DefaultRecipes.Status st = DefaultRecipes.status(d);
+
+                  v += switch (st) {
+                     case EMPTY -> 0;
+                     case PARTIAL -> 60;
+                     case FULL -> 36;
+                  };
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 48, v, 256, 256);
+                  if (over) {
+                     tooltip = heartTooltip(st, d);
+                  }
+               }
+            }
+
+            if (scaled) {
+               g.pose().popPose();
+            }
+         }
+
+         mx = screenMx;
+         my = screenMy;
+
+         super.render(g, mx, my, pt);
+         if (this.draggingOut && this.pressed != null) {
+            g.pose().pushPose();
+            g.pose().translate(0.0F, 0.0F, 400.0F);
+            DisplayRenderer.render(
+               g,
+               this.pressed.d,
+               (int)((double)mx - (this.pressX - (double)this.pressed.dx())),
+               (int)((double)my - (this.pressY - (double)this.pressed.dy())),
+               -1000,
+               -1000,
+               tick
+            );
+            g.pose().popPose();
+            tooltip = null;
+         }
+
+         RecipeScreen.Tab hoveredTab = this.tabAt((double)mx, (double)my);
+         if (hoveredTab != null) {
+            tooltip = List.of(
+               hoveredTab.category.title(),
+               Component.literal(TooltipHandler.categoryMod(hoveredTab.category)).withStyle(ChatFormatting.BLUE),
+               Component.translatable("tei.recipes.hide_hint").withStyle(ChatFormatting.DARK_GRAY)
+            );
+         }
+
+         if (tooltip != null && resolve != null && this.hoveredOutputOf != null && hoveredTab == null) {
+            tooltip = new ArrayList<>(tooltip);
+            tooltip.add(Component.translatable("tei.resolve.resolve").withStyle(ChatFormatting.GREEN));
+            tooltip.add(Component.translatable("tei.resolve.default_all").withStyle(ChatFormatting.GREEN));
+         }
+
+         if (tooltip != null) {
+            Optional<TooltipComponent> raw = hoveredTab == null && this.hoveredOutputOf != null && this.hoveredStack != null
+               ? TooltipHandler.rawImage(this.hoveredOutputOf, this.hoveredStack)
+               : Optional.empty();
+            if (raw.isEmpty() && hoveredTab == null) {
+               raw = DisplayRenderer.image(this.tooltipHover);
+            }
+
+            ItemStack tipStack = hoveredTab == null && this.hoveredStack != null ? this.hoveredStack : ItemStack.EMPTY;
+            ClientServices.CLIENT.renderTooltip(g, this.font, tooltip, raw, tipStack, mx, my);
+         }
+      }
+   }
+
+   private List<Component> withHint(List<Component> lines) {
+      return lines;
+   }
+
+   private void arrow(GuiGraphics g, int bx, int by, int u, int mx, int my, boolean active) {
+      TeiDraw.button(g, bx, by, 12, 12, u, 0, in((double)mx, (double)my, bx, by, 12, 12), active);
+   }
+
+   private static List<Component> heartTooltip(DefaultRecipes.Status st, TeiDisplay d) {
+      List<Component> lines = new ArrayList<>(
+         switch (st) {
+            case EMPTY -> List.of(Component.translatable("tei.button.set_default"));
+            case PARTIAL -> List.of(
+            Component.translatable("tei.button.set_default"), Component.translatable("tei.button.partial_default").withStyle(ChatFormatting.GOLD)
+         );
+            case FULL -> List.of(Component.translatable("tei.button.unset_default"));
+         }
+      );
+      if (outputCount(d) > 1 && TeiConfig.HELP_LEVEL.get() != TeiConfig.HelpLevel.NONE && TeiKeys.DEFAULT_STACK.isBound()) {
+         lines.add(Component.translatable("tei.button.set_default_stack", new Object[]{TeiKeys.DEFAULT_STACK.getBindText()}));
+      }
+
+      return lines;
+   }
+
+   private static int outputCount(TeiDisplay d) {
+      int n = 0;
+
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.OUTPUT && !s.stacks().isEmpty()) {
+            n++;
+         }
+      }
+
+      return n;
+   }
+
+   private static ItemStack bookmarkStack(TeiDisplay d) {
+      ItemStack out = firstOutput(d);
+      return out.isEmpty() ? d.category().icon() : out;
+   }
+
+   static ItemStack firstOutput(TeiDisplay d) {
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.OUTPUT && !s.stacks().isEmpty()) {
+            return s.stacks().getFirst();
+         }
+      }
+
+      return ItemStack.EMPTY;
+   }
+
+   @Nullable
+   private RecipeScreen.Tab tabAt(double mx, double my) {
+      if (mx >= (double)(this.x + 16 + this.tabOff) && mx < (double)(this.x + this.backgroundWidth) && my >= (double)(this.y - 24) && my < (double)this.y) {
+         int n = (int)((mx - (double)this.x - 16.0 - (double)this.tabOff) / 24.0) + this.tabPage * this.tabPageSize;
+         if (n < this.tabs.size() && n >= this.tabPage * this.tabPageSize && n < (this.tabPage + 1) * this.tabPageSize) {
+            return this.tabs.get(n);
+         }
+      }
+
+      return null;
+   }
+
+   private static boolean in(double mx, double my, int x, int y, int w, int h) {
+      return mx >= (double)x && mx < (double)(x + w) && my >= (double)y && my < (double)(y + h);
+   }
+
+   @Nullable
+   public ItemStack hoveredStack() {
+      return this.hoveredStack != null ? this.hoveredStack : this.hoveredFluid;
+   }
+   public boolean viewHoveredTag(boolean uses) {
+      TagKey<Item> tag = this.hoveredTag();
+      if (tag != null) {
+         return uses ? openTagUses(tag) : openTag(tag);
+      } else {
+         for (RecipeScreen.Laid l : this.currentPage) {
+            double lmx = l.lx((double)this.lastMx);
+            double lmy = l.ly((double)this.lastMy);
+            if (in(lmx, lmy, l.x, l.y, l.w, l.h)) {
+               List<TeiFluidStack> fl = l.d.fluidsAt((int)Math.floor(lmx - (double)l.dx()), (int)Math.floor(lmy - (double)l.dy()));
+               TagKey<Fluid> ft = fl == null ? null : TagTooltip.findFluid(fl);
+               if (ft != null) {
+                  return uses ? openFluidTagUses(ft) : openFluidTag(ft);
+               }
+            }
+         }
+
+         return false;
+      }
+   }
+
+   @Nullable
+   public TeiDisplay hoveredOutputRecipe() {
+      return this.hoveredOutputOf;
+   }
+
+   public boolean mouseClicked(double mx, double my, int button) {
+      if (this.tabs.isEmpty()) {
+         return super.mouseClicked(mx, my, button);
+      } else if (mx >= (double)(this.x + 19 + this.buttonOff)
+         && my >= (double)(this.y + 5)
+         && mx < (double)(this.x + this.minimumWidth + this.buttonOff - 19)
+         && my <= (double)(this.y + 17)) {
+         this.click();
+         openAll(this.tabs.get(this.tab).category);
+         return true;
+      } else {
+         int tabExtra = (this.minimumWidth - 32) % 24 / 2;
+         if (in(mx, my, this.x + 2 + this.buttonOff + tabExtra, this.y - 18, 12, 12) && this.tabs.size() > this.tabPageSize) {
+            this.click();
+            this.setPage(this.tabPage - 1, this.tab, this.page);
+            return true;
+         } else if (in(mx, my, this.x + this.minimumWidth - 14 + this.buttonOff - tabExtra, this.y - 18, 12, 12) && this.tabs.size() > this.tabPageSize) {
+            this.click();
+            this.setPage(this.tabPage + 1, this.tab, this.page);
+            return true;
+         } else if (in(mx, my, this.x + 5 + this.buttonOff, this.y + 5, 12, 12) && this.tabs.size() > 1) {
+            this.click();
+            this.setPage(this.tabPage, this.tab - 1, 0);
+            return true;
+         } else if (in(mx, my, this.x + this.minimumWidth - 17 + this.buttonOff, this.y + 5, 12, 12) && this.tabs.size() > 1) {
+            this.click();
+            this.setPage(this.tabPage, this.tab + 1, 0);
+            return true;
+         } else if (in(mx, my, this.x + 5 + this.buttonOff, this.y + 19, 12, 12)) {
+            this.click();
+            this.setPage(this.tabPage, this.tab, this.page - 1);
+            return true;
+         } else if (in(mx, my, this.x + this.minimumWidth - 17 + this.buttonOff, this.y + 19, 12, 12)) {
+            this.click();
+            this.setPage(this.tabPage, this.tab, this.page + 1);
+            return true;
+         } else {
+            if (resolve != null) {
+               int[] rp = this.workstationPos(-1);
+               if (in(mx, my, rp[0], rp[1], 18, 18)) {
+                  this.click();
+                  this.finishResolve(null);
+                  return true;
+               }
+            }
+
+            for (RecipeScreen.Laid l : this.currentPage) {
+               for (RecipeScreen.Button b : l.buttons) {
+                  if (in(l.lx(mx), l.ly(my), l.x + b.x(), l.y + b.y(), 12, 12)) {
+                     if (b.type() == RecipeScreen.ButtonType.FILL) {
+                        FillButton.click(l.d);
+                        return true;
+                     }
+
+                     this.click();
+                     if (b.type() == RecipeScreen.ButtonType.BOOKMARK) {
+                        Favorites.toggle(new Favorites.Entry(bookmarkStack(l.d), l.d.id(), true));
+                     } else if (b.type() == RecipeScreen.ButtonType.TREE) {
+                        RecipeTreeScreen.setGoal(l.d, firstOutput(l.d));
+                        this.minecraft.setScreen(new RecipeTreeScreen(this));
+                     } else if (b.type() == RecipeScreen.ButtonType.SCREENSHOT) {
+                        RecipeScreenshot.take(l.d);
+                     } else if (b.type() == RecipeScreen.ButtonType.DEFAULT) {
+                        DefaultRecipes.toggle(l.d);
+                        if (resolve != null) {
+                           resolve = null;
+                           this.minecraft.setScreen(this.parent);
+                        }
+                     }
+
+                     return true;
+                  }
+               }
+            }
+
+            if (this.bindInteraction(bind -> bind.matchesMouse(button))) {
+               return true;
+            } else {
+               if (resolve == null && (button == 0 || button == 1)) {
+                  for (RecipeScreen.Laid l : this.currentPage) {
+                     double lmx = l.lx(mx);
+                     double lmy = l.ly(my);
+                     if (in(lmx, lmy, l.x, l.y, l.w, l.h)) {
+                        List<TeiFluidStack> fl = l.d.fluidsAt((int)Math.floor(lmx - (double)l.dx()), (int)Math.floor(lmy - (double)l.dy()));
+                        TagKey<Fluid> ft = fl == null ? null : TagTooltip.findFluid(fl);
+                        if (ft != null && (button == 0 ? openFluidTag(ft) : openFluidTagUses(ft))) {
+                           return true;
+                        }
+                     }
+                  }
+               }
+
+               for (RecipeScreen.Laid lx : this.currentPage) {
+                  if (in(lx.lx(mx), lx.ly(my), lx.x, lx.y, lx.w, lx.h) && lx.d.mouseClicked(lx.lx(mx) - (double)lx.dx(), lx.ly(my) - (double)lx.dy(), button)) {
+                     this.dragTarget = lx;
+                     return true;
+                  }
+               }
+
+               RecipeScreen.Tab t = this.tabAt(mx, my);
+               if (t != null) {
+                  this.click();
+                  int i = this.tabs.indexOf(t);
+                  if (button == 1 && hasShiftDown()) {
+                     TeiConfig.setHidden(t.category.id(), true);
+                     List<RecipeScreen.Group> rest = new ArrayList<>(this.groups);
+                     rest.remove(i);
+                     if (rest.isEmpty()) {
+                        this.onClose();
+                        return true;
+                     }
+
+                     this.groups = rest;
+                     this.tab = Math.min(this.tab, this.groups.size() - 1);
+                     this.init();
+                  } else {
+                     this.setPage(this.tabPage, i, 0);
+                  }
+
+                  return true;
+               } else {
+                  ItemStack hs = this.hoveredStack();
+                  if (hs != null && !hs.isEmpty()) {
+                     if (button == 0) {
+                        this.slotPress = new Favorites.Entry(hs.copy(), this.hoveredOutputOf != null ? this.hoveredOutputOf.id() : null);
+                        this.slotPressRecipe = this.hoveredOutputOf;
+                        this.slotPressTag = this.hoveredTag();
+                        this.pressX = mx;
+                        this.pressY = my;
+                        return true;
+                     }
+
+                     if (button == 1) {
+                        TagKey<Item> tag = this.hoveredTag();
+                        if (tag != null && openTagUses(tag)) {
+                           return true;
+                        }
+
+                        open(hs, true);
+                        return true;
+                     }
+                  }
+
+                  if (button == 0) {
+                     for (RecipeScreen.Laid lxx : this.currentPage) {
+                        if (lxx.d.id() != null && in(lxx.lx(mx), lxx.ly(my), lxx.x - 4, lxx.y - 4, lxx.w + 8, lxx.h + 8)) {
+                           this.pressed = lxx;
+                           this.pressX = mx;
+                           this.pressY = my;
+                           this.draggingOut = false;
+                           return true;
+                        }
+                     }
+                  }
+
+                  return super.mouseClicked(mx, my, button);
+               }
+            }
+         }
+      }
+   }
+
+   public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+      if (this.dragTarget != null) {
+         RecipeScreen.Laid t = this.dragTarget;
+         t.d.mouseDragged(t.lx(mx) - (double)t.dx(), t.ly(my) - (double)t.dy(), button, dx / (double)t.s, dy / (double)t.s);
+         return true;
+      } else if (this.slotPress != null && Math.abs(mx - this.pressX) + Math.abs(my - this.pressY) > 3.0) {
+         ItemListOverlay.INSTANCE.beginDrag(this.slotPress);
+         this.slotPress = null;
+         return true;
+      } else if (this.pressed != null && button == 0) {
+         if (!this.draggingOut && Math.abs(mx - this.pressX) + Math.abs(my - this.pressY) > 4.0) {
+            this.draggingOut = true;
+         }
+
+         return true;
+      } else {
+         return super.mouseDragged(mx, my, button, dx, dy);
+      }
+   }
+
+   public boolean mouseReleased(double mx, double my, int button) {
+      if (this.dragTarget != null) {
+         this.dragTarget = null;
+         return true;
+      } else if (this.slotPress != null) {
+         ItemStack st = this.slotPress.stack();
+         this.slotPress = null;
+         TeiDisplay rec = this.slotPressRecipe;
+         this.slotPressRecipe = null;
+         TagKey<Item> tag = this.slotPressTag;
+         this.slotPressTag = null;
+         if (tag != null && resolve == null && openTag(tag)) {
+            return true;
+         } else if (resolve != null && rec != null) {
+            this.click();
+            this.finishResolve(rec);
+            return true;
+         } else {
+            open(st, false);
+            return true;
+         }
+      } else if (this.pressed == null) {
+         return super.mouseReleased(mx, my, button);
+      } else {
+         RecipeScreen.Laid l = this.pressed;
+         boolean wasDragging = this.draggingOut;
+         this.pressed = null;
+         this.draggingOut = false;
+         if (wasDragging && l.d.id() != null) {
+            if (ItemListOverlay.INSTANCE.isOverFavorites(mx, my)) {
+               Favorites.insert(new Favorites.Entry(bookmarkStack(l.d), l.d.id(), true), Favorites.entries().size());
+            } else if (mx < (double)(this.x - 22) || mx > (double)(this.x + this.backgroundWidth)) {
+               PinnedRecipes.add(l.d.id(), (int)(mx - (this.pressX - (double)l.dx())), (int)(my - (this.pressY - (double)l.dy())));
+            }
+
+            this.click();
+         }
+
+         return true;
+      }
+   }
+
+   private void click() {
+      this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+   }
+
+   public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+      for (RecipeScreen.Laid l : this.currentPage) {
+         if (in(l.lx(mx), l.ly(my), l.x, l.y, l.w, l.h) && l.d.mouseScrolled(l.lx(mx) - (double)l.dx(), l.ly(my) - (double)l.dy(), dy)) {
+            return true;
+         }
+      }
+
+      if (mx > (double)this.x && mx < (double)(this.x + this.backgroundWidth) && my < (double)(this.y + this.backgroundHeight)) {
+         this.scrollAcc += dy;
+         int sa = (int)this.scrollAcc;
+         this.scrollAcc %= 1.0;
+         if (!hasShiftDown() && !(my < (double)this.y)) {
+            this.setPage(this.tabPage, this.tab, this.page - sa);
+         } else {
+            this.setPage(this.tabPage, this.tab - sa, 0);
+         }
+
+         return true;
+      } else {
+         return super.mouseScrolled(mx, my, dx, dy);
+      }
+   }
+
+   public boolean keyPressed(int key, int scan, int mods) {
+      if (key == 256) {
+         this.onClose();
+         return true;
+      } else if (TeiKeys.matches(TeiKeys.BACK, key, scan)) {
+         this.back();
+         return true;
+      } else if (TeiKeys.matches(TeiKeys.DISPLAY_ALL_RECIPES, key, scan) && !this.tabs.isEmpty()) {
+         openAll(this.tabs.get(this.tab).category);
+         return true;
+      } else if (this.bindInteraction(bind -> bind.matchesKey(key, scan))) {
+         return true;
+      } else if (this.minecraft.options.keyInventory.matches(key, scan)) {
+         this.onClose();
+         return true;
+      } else if (key == 263) {
+         this.setPage(this.tabPage, this.tab - 1, 0);
+         return true;
+      } else if (key == 262) {
+         this.setPage(this.tabPage, this.tab + 1, 0);
+         return true;
+      } else {
+         return super.keyPressed(key, scan, mods);
+      }
+   }
+
+   public void back() {
+      if (this.history.isEmpty()) {
+         this.onClose();
+      } else {
+         RecipeScreen.Snapshot s = this.history.pop();
+         this.forwardHistory.push(new RecipeScreen.Snapshot(this.groups, this.tab, this.page));
+         this.restore(s);
+      }
+   }
+
+   public void forward() {
+      if (!this.forwardHistory.isEmpty()) {
+         this.history.push(new RecipeScreen.Snapshot(this.groups, this.tab, this.page));
+         this.restore(this.forwardHistory.pop());
+      }
+   }
+
+   private void restore(RecipeScreen.Snapshot s) {
+      this.groups = s.groups();
+      this.tab = s.tab();
+      this.page = s.page();
+      this.rebuild();
+   }
+
+   @Nullable
+   public TeiDisplay recipeAt(double mx, double my) {
+      for (RecipeScreen.Laid l : this.currentPage) {
+         if (in(l.lx(mx), l.ly(my), l.x - 4 - l.leftWidth, l.y - 4, l.w + 8 + l.leftWidth + l.rightWidth, l.h + 8)) {
+            return l.d;
+         }
+      }
+
+      return null;
+   }
+
+   private boolean bindInteraction(Predicate<TeiBind> matches) {
+      TeiDisplay out = this.hoveredOutputOf;
+      ItemStack stack = this.hoveredStack;
+      if (out != null && stack != null && !stack.isEmpty() && DefaultRecipes.supports(out)) {
+         if (matches.test(TeiKeys.DEFAULT_STACK)) {
+            this.click();
+            if (resolve != null) {
+               DefaultRecipes.toggleStack(out, resolve.getItem());
+               resolve = null;
+               this.minecraft.setScreen(this.parent);
+            } else {
+               DefaultRecipes.toggleStack(out, stack.getItem());
+            }
+
+            return true;
+         }
+
+         if (matches.test(TeiKeys.VIEW_STACK_TREE)) {
+            RecipeTreeScreen.setGoal(out, stack.copyWithCount(1));
+            this.minecraft.setScreen(new RecipeTreeScreen(this));
+            return true;
+         }
+      }
+
+      TeiDisplay recipe = this.recipeAt((double)this.lastMx, (double)this.lastMy);
+      if (recipe != null && matches.test(TeiKeys.COPY_RECIPE_ID)) {
+         this.click();
+         String id = String.valueOf(recipe.id());
+         this.minecraft.keyboardHandler.setClipboard(id);
+         this.minecraft.gui.setOverlayMessage(Component.translatable("tei.recipes.copied_id", new Object[]{id}), false);
+         return true;
+      } else if (matches.test(TeiKeys.VIEW_TREE)) {
+         this.minecraft.setScreen(new RecipeTreeScreen(this));
+         return true;
+      } else if (matches.test(TeiKeys.BACK) && !this.history.isEmpty()) {
+         this.back();
+         return true;
+      } else if (matches.test(TeiKeys.FORWARD) && !this.forwardHistory.isEmpty()) {
+         this.forward();
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public void refresh() {
+      int t = Mth.clamp(this.tab, 0, Math.max(0, this.tabs.size() - 1));
+      this.tab = t;
+      this.init();
+   }
+
+   /** On logout: the resolve target is a stack of the world being left. */
+   public static void clearStatics() {
+      resolve = null;
+      openingResolve = false;
+   }
+
+   public void onClose() {
+      resolve = null;
+      this.minecraft.setScreen(this.parent);
+   }
+
+   public boolean isPauseScreen() {
+      return false;
+   }
+
+   private static record Button(RecipeScreen.ButtonType type, int x, int y) {
+   }
+
+   static enum ButtonType {
+      BOOKMARK,
+      TREE,
+      DEFAULT,
+      SCREENSHOT,
+      FILL;
+   }
+
+   public static record Group(TeiCategory category, List<TeiDisplay> displays) {
+   }
+
+   private static final class Laid {
+      final TeiDisplay d;
+      final int w;
+      final int h;
+      /** Offset of the visible box from the display's own origin (see TeiDisplay.bounds). */
+      final int bx;
+      final int by;
+      final int rightWidth;
+      final int leftWidth;
+      final List<RecipeScreen.ButtonType> right = new ArrayList<>();
+      final List<RecipeScreen.ButtonType> left = new ArrayList<>();
+      int x;
+      int y;
+      /** Draw scale: below 1 when the recipe is too big for the window. Hit tests run in unscaled space via lx/ly. */
+      float s = 1.0F;
+      final List<RecipeScreen.Button> buttons = new ArrayList<>();
+
+      Laid(TeiDisplay d) {
+         this.d = d;
+         int[] b = d.bounds();
+         this.bx = b[0];
+         this.by = b[1];
+         this.w = b[2];
+         this.h = b[3];
+         if (TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
+            this.right.add(RecipeScreen.ButtonType.FILL);
+         }
+
+         if (d.id() != null) {
+            this.right.add(RecipeScreen.ButtonType.BOOKMARK);
+         }
+
+         if (DefaultRecipes.supports(d)) {
+            if (TeiConfig.RECIPE_TREE_BUTTON.get()) {
+               this.right.add(RecipeScreen.ButtonType.TREE);
+            }
+
+            if (TeiConfig.RECIPE_DEFAULT_BUTTON.get()) {
+               this.right.add(RecipeScreen.ButtonType.DEFAULT);
+            }
+         }
+
+         if (TeiConfig.RECIPE_SCREENSHOT_BUTTON.get()) {
+            this.left.add(RecipeScreen.ButtonType.SCREENSHOT);
+         }
+
+         int rows = this.rows();
+         this.rightWidth = this.right.isEmpty() ? 0 : 5 + (this.right.size() + rows - 1) / rows * 14 - 1;
+         this.leftWidth = this.left.isEmpty() ? 0 : 5 + (this.left.size() + rows - 1) / rows * 14 - 1;
+      }
+
+      int rows() {
+         return Math.max(1, (this.h + 8 + 2) / 14);
+      }
+
+      int fullWidth() {
+         return this.leftWidth + this.w + this.rightWidth;
+      }
+
+      int scaled(int v) {
+         return this.s >= 1.0F ? v : (int)Math.ceil((double)((float)v * this.s));
+      }
+
+      int sh() {
+         return this.scaled(this.h);
+      }
+
+      int scaledFullWidth() {
+         return this.scaled(this.fullWidth());
+      }
+
+      int dx() {
+         return this.x - this.bx;
+      }
+
+      int dy() {
+         return this.y - this.by;
+      }
+
+      double lx(double mx) {
+         return this.s >= 1.0F ? mx : (double)this.x + (mx - (double)this.x) / (double)this.s;
+      }
+
+      double ly(double my) {
+         return this.s >= 1.0F ? my : (double)this.y + (my - (double)this.y) / (double)this.s;
+      }
+
+      void place(int ax, int ay, int availableWidth, int reserve) {
+         int sw = this.scaled(this.w);
+         int wx = ax + (availableWidth - sw) / 2;
+         this.x = Math.max(ax + this.scaled(this.leftWidth), Math.min(ax + availableWidth - sw - Math.max(this.scaled(this.rightWidth), reserve), wx));
+         this.y = ay;
+         this.buttons.clear();
+         this.addButtons(this.left, -18, -14);
+         this.addButtons(this.right, this.w + 5, 14);
+      }
+
+      private void addButtons(List<RecipeScreen.ButtonType> types, int bx, int xOff) {
+         int rows = this.rows();
+         int space = Math.min(8, this.h + 8 - (Math.min(rows, types.size()) * 14 - 2));
+         int bottom = this.h + 4 - 12 - space / 2;
+         int size = types.size();
+
+         while (size > 0) {
+            int used = Math.min(rows, size);
+            int yOff = 0;
+
+            for (RecipeScreen.ButtonType t : types.subList(size - used, size)) {
+               this.buttons.add(new RecipeScreen.Button(t, bx, bottom - yOff));
+               yOff += 14;
+            }
+
+            size -= used;
+            bx += xOff;
+         }
+      }
+   }
+
+   private static record Snapshot(List<RecipeScreen.Group> groups, int tab, int page) {
+   }
+
+   private static final class Tab {
+      final TeiCategory category;
+      final List<RecipeScreen.Laid> displays;
+      int width;
+      final List<List<RecipeScreen.Laid>> pages = new ArrayList<>();
+
+      Tab(RecipeScreen.Group g) {
+         this.category = g.category();
+         this.displays = g.displays().stream().map(RecipeScreen.Laid::new).toList();
+         this.width = this.displays.stream().mapToInt(RecipeScreen.Laid::fullWidth).max().orElse(0);
+      }
+
+      private int chrome() {
+         return 46 + (RecipeScreen.location() == TeiConfig.SidebarSide.BOTTOM && (!this.category.workstations().isEmpty() || RecipeScreen.resolve != null) ? 23 : 0);
+      }
+
+      int neededHeight() {
+         return this.displays.stream().mapToInt(l -> l.h).max().orElse(0) + this.chrome();
+      }
+
+      void bake(int backgroundHeight, int maxContentWidth) {
+         int height = backgroundHeight - this.chrome();
+         int widest = 0;
+
+         for (RecipeScreen.Laid l : this.displays) {
+            float s = 1.0F;
+            if (l.h > height && height > 0) {
+               s = Math.min(s, (float)height / (float)l.h);
+            }
+
+            if (l.fullWidth() > maxContentWidth && maxContentWidth > 0) {
+               s = Math.min(s, (float)maxContentWidth / (float)l.fullWidth());
+            }
+
+            l.s = Math.max(0.25F, s);
+            widest = Math.max(widest, l.scaledFullWidth());
+         }
+
+         this.width = widest;
+         this.pages.clear();
+         List<RecipeScreen.Laid> current = new ArrayList<>();
+         int h = 0;
+
+         for (RecipeScreen.Laid l : this.displays) {
+            if (!current.isEmpty() && h + l.sh() > height) {
+               this.pages.add(current);
+               current = new ArrayList<>();
+               h = 0;
+            }
+
+            h += l.sh() + 10;
+            current.add(l);
+         }
+
+         if (!current.isEmpty()) {
+            this.pages.add(current);
+         }
+      }
+   }
+}

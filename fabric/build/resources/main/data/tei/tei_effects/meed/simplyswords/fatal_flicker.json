@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "simplyswords"
+    },
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "emiffect"
+      }
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "simplyswords:fatal_flicker",
+  "providers": [
+    {
+      "item": "simplyswords:whisperwind"
+    }
+  ]
+}

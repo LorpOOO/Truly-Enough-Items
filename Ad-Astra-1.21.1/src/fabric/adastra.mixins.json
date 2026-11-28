@@ -1,0 +1,17 @@
+{
+    "required": true,
+    "minVersion": "0.8",
+    "package": "earth.terrarium.adastra.mixins.fabric",
+    "compatibilityLevel": "JAVA_21",
+    "mixins": [
+        "common.JetSuitItemMixin",
+        "common.DimensionTransitionMixin",
+        "common.multipart.LevelMixin"
+    ],
+    "client": [
+        "client.CameraMixin"
+    ],
+    "injectors": {
+        "defaultRequire": 1
+    }
+}

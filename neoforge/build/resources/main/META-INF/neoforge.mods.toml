@@ -1,0 +1,58 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "tei"
+version = "0.1.0"
+displayName = "Truly Enough Items"
+authors = "Lorp_OOO"
+logoFile = "tei_logo.png"
+logoBlur = false
+description = '''A standalone, fast recipe viewer for NeoForge and Fabric. Works without JEI, REI or EMI.'''
+
+[[mixins]]
+config = "tei.mixins.json"
+
+[[mixins]]
+config = "tei.neoforge.mixins.json"
+
+[[dependencies.tei]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.tei]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+# TEI bundles the JEI API and runs JEI plugins itself; JEI must not be installed alongside it.
+[[dependencies.tei]]
+modId = "jei"
+type = "incompatible"
+reason = "Truly Enough Items already runs JEI plugins; remove JEI."
+versionRange = "[0,)"
+ordering = "NONE"
+side = "BOTH"
+
+# Same for EMI: TEI bundles the EMI API and runs EMI plugins itself.
+[[dependencies.tei]]
+modId = "emi"
+type = "incompatible"
+reason = "Truly Enough Items already runs EMI plugins; remove EMI."
+versionRange = "[0,)"
+ordering = "NONE"
+side = "BOTH"
+
+# Advanced Loot Info 1.12.0 by Yanny (MIT), Moderately Enough Effect Descriptions by Neon_Cranberries (MIT) and
+# TEI's own Just Enough Effect Descriptions implementation are built in and run as part of TEI, under the "tei" id.
+[[mixins]]
+config = "tei.loot.mixins.json"
+
+[[mixins]]
+config = "tei.loot.neoforge.mixins.json"

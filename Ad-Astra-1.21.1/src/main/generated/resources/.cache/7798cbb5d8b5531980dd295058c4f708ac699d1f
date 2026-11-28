@@ -1,0 +1,18 @@
+// 1.21.1	2026-05-23T23:28:32.7604952	Tags for minecraft:fluid mod id ad_astra
+177c9e2ff17d4101adeb82bf787abd6ab892330a data/ad_astra/tags/fluid/efficient_fuel.json
+cf3608bd187922aeb48c566c19e8482b0dca34c7 data/ad_astra/tags/fluid/evaporates_in_space.json
+cf3608bd187922aeb48c566c19e8482b0dca34c7 data/ad_astra/tags/fluid/freezes_in_space.json
+1ac2d7029600850dc2b1fabb971d2c5dcce70444 data/ad_astra/tags/fluid/fuel.json
+347cc93c02cd720172975c1b6a0cfb373ae61df5 data/ad_astra/tags/fluid/hydrogen.json
+d5d76bcf6102a5e08e8d19eaa379fb522d7ad5a3 data/ad_astra/tags/fluid/oil.json
+2ab832fd8b47becdc544cca4f8ba05260180392d data/ad_astra/tags/fluid/oxygen.json
+169053d1b00c68b76bb66a96b544352e1953b4e5 data/ad_astra/tags/fluid/tier_1_rocket_fuel.json
+169053d1b00c68b76bb66a96b544352e1953b4e5 data/ad_astra/tags/fluid/tier_1_rover_fuel.json
+169053d1b00c68b76bb66a96b544352e1953b4e5 data/ad_astra/tags/fluid/tier_2_rocket_fuel.json
+169053d1b00c68b76bb66a96b544352e1953b4e5 data/ad_astra/tags/fluid/tier_3_rocket_fuel.json
+169053d1b00c68b76bb66a96b544352e1953b4e5 data/ad_astra/tags/fluid/tier_4_rocket_fuel.json
+62b86c19d3471b75a8288dba78c665f4503b508e data/ad_astra/tags/fluid/zip_gun_propellants.json
+87e130c8b2442855ed780529fd0875d3f55d421c data/c/tags/fluid/fuel.json
+df46d35b0d02d95b18853e362cb8e5474c3db8e9 data/c/tags/fluid/hydrogen.json
+f4f33d274a7f054e18b707dd7731c9172b04d876 data/c/tags/fluid/oil.json
+2724168a46f990627b9ccc009c46a4da699788f2 data/c/tags/fluid/oxygen.json

@@ -1,0 +1,96 @@
+---- Minecraft Crash Report ----
+// You're mean.
+
+Time: 2026-11-22 09:50:32
+Description: Mod loading failures have occurred; consult the issue messages for more details
+
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Mod loading issue for: ftbquests --
+Details:
+	Mod file: /home/lorp/Документи/claude/Truly-Enough-Items/run/mods/ftb-quests-neoforge-2101.1.39.jar
+	Failure message: Mod ftbquests requires architectury 13.0.11 or above
+		Currently, architectury is not installed
+		
+	Mod version: 2101.1.39
+	Mod issues URL: https://github.com/FTBTeam/FTB-Mods-Issues/issues
+	Exception message: <No associated exception found>
+
+-- Mod loading issue for: ftblibrary --
+Details:
+	Mod file: /home/lorp/Документи/claude/Truly-Enough-Items/run/mods/ftb-library-neoforge-2101.1.40.jar
+	Failure message: Mod ftblibrary requires architectury 13.0.11 or above
+		Currently, architectury is not installed
+		
+	Mod version: 2101.1.40
+	Mod issues URL: https://go.ftb.team/support-mod-issues
+	Exception message: <No associated exception found>
+
+-- Mod loading issue for: ftbquests --
+Details:
+	Mod file: /home/lorp/Документи/claude/Truly-Enough-Items/run/mods/ftb-quests-neoforge-2101.1.39.jar
+	Failure message: Mod ftbquests requires ftbteams 2101.1.9 or above
+		Currently, ftbteams is not installed
+		
+	Mod version: 2101.1.39
+	Mod issues URL: https://github.com/FTBTeam/FTB-Mods-Issues/issues
+	Exception message: <No associated exception found>
+
+-- System Details --
+Details:
+	Minecraft Version: 1.21.1
+	Minecraft Version ID: 1.21.1
+	Operating System: Linux (amd64) version 7.3.4-arch1-2
+	Java Version: 21.0.13, Eclipse Adoptium
+	Java VM Version: OpenJDK 64-Bit Server VM (mixed mode, sharing), Eclipse Adoptium
+	Memory: 580581760 bytes (553 MiB) / 975175680 bytes (930 MiB) up to 4294967296 bytes (4096 MiB)
+	CPUs: 12
+	Processor Vendor: AuthenticAMD
+	Processor Name: AMD Ryzen 5 240 w/ Radeon 760M Graphics
+	Identifier: AuthenticAMD Family 25 Model 117 Stepping 2
+	Microarchitecture: Zen 3
+	Frequency (GHz): -0.00
+	Number of physical packages: 1
+	Number of physical CPUs: 6
+	Number of logical CPUs: 12
+	Graphics card #0 name: GA107BM / GN20-P0-R-K2 [GeForce RTX 3050 6GB Laptop GPU]
+	Graphics card #0 vendor: NVIDIA Corporation (0x10de)
+	Graphics card #0 VRAM (MiB): 8224.00
+	Graphics card #0 deviceId: 0x25ac
+	Graphics card #0 versionInfo: unknown
+	Graphics card #1 name: HawkPoint1
+	Graphics card #1 vendor: Advanced Micro Devices, Inc. [AMD/ATI] (0x1002)
+	Graphics card #1 VRAM (MiB): 258.00
+	Graphics card #1 deviceId: 0x1900
+	Graphics card #1 versionInfo: unknown
+	Virtual memory max (MiB): 7640.93
+	Virtual memory used (MiB): 11722.46
+	Swap memory total (MiB): 0.00
+	Swap memory used (MiB): 0.00
+	Space in storage for jna.tmpdir (MiB): <path not set>
+	Space in storage for org.lwjgl.system.SharedLibraryExtractPath (MiB): <path not set>
+	Space in storage for io.netty.native.workdir (MiB): <path not set>
+	Space in storage for java.io.tmpdir (MiB): available: 7512.98, total: 7640.93
+	Space in storage for workdir (MiB): available: 355446.28, total: 477606.31
+	JVM Flags: 1 total; -Xmx4G
+	ModLauncher: 11.0.5+main.901c6ea8
+	ModLauncher launch target: forgeclientdev
+	ModLauncher services: 
+		sponge-mixin-0.16.4+mixin.0.8.7.jar mixin PLUGINSERVICE 
+		loader-4.0.45.jar slf4jfixer PLUGINSERVICE 
+		loader-4.0.45.jar runtime_enum_extender PLUGINSERVICE 
+		at-modlauncher-10.0.1.jar accesstransformer PLUGINSERVICE 
+		loader-4.0.45.jar runtimedistcleaner PLUGINSERVICE 
+		modlauncher-11.0.5.jar mixin TRANSFORMATIONSERVICE 
+		modlauncher-11.0.5.jar fml TRANSFORMATIONSERVICE 
+	FML Language Providers: 
+		javafml@4.0
+		lowcodefml@4.0
+		minecraft@4.0
+	Mod List: 
+		neoforge-21.1.262.jar                             |Minecraft                     |minecraft                     |1.21.1              |Manifest: NOSIGNATURE
+		neoforge-21.1.262.jar                             |NeoForge                      |neoforge                      |21.1.262            |Manifest: NOSIGNATURE

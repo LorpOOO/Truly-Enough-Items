@@ -1,0 +1,212 @@
+package dev.ftb.mods.ftbquests.client;
+
+import dev.ftb.mods.ftblibrary.client.config.EditableConfigGroup;
+import dev.ftb.mods.ftblibrary.client.config.editable.*;
+import dev.ftb.mods.ftblibrary.client.config.gui.EditConfigScreen;
+import dev.ftb.mods.ftblibrary.client.config.gui.EditStringConfigOverlay;
+import dev.ftb.mods.ftblibrary.client.config.gui.resource.SelectFluidScreen;
+import dev.ftb.mods.ftblibrary.client.config.gui.resource.SelectItemStackScreen;
+import dev.ftb.mods.ftblibrary.client.util.ClientUtils;
+import dev.ftb.mods.ftblibrary.integration.currency.CurrencyHelper;
+import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
+import dev.ftb.mods.ftbquests.client.config.EditableQuestObject;
+import dev.ftb.mods.ftbquests.client.gui.SelectQuestObjectScreen;
+import dev.ftb.mods.ftbquests.quest.Quest;
+import dev.ftb.mods.ftbquests.quest.QuestObjectType;
+import dev.ftb.mods.ftbquests.quest.loot.RewardTable;
+import dev.ftb.mods.ftbquests.quest.reward.*;
+import dev.ftb.mods.ftbquests.quest.task.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.StructureBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+
+import java.util.function.Consumer;
+
+public class GuiProviders {
+    public static RewardType.GuiProvider defaultRewardGuiProvider(RewardType.Provider provider) {
+        return (gui, quest, callback) -> {
+            Reward reward = provider.create(0L, quest);
+
+            if (reward instanceof RandomReward randomReward) {
+                EditableQuestObject<RewardTable> config = new EditableQuestObject<>(QuestObjectType.REWARD_TABLE);
+                SelectQuestObjectScreen<?> s = new SelectQuestObjectScreen<>(config, accepted -> {
+                    if (accepted) {
+                        randomReward.setTable(config.getValue());
+                        callback.accept(reward);
+                    }
+                    gui.run();
+                });
+                s.setTitle(Component.translatable("ftbquests.gui.select_reward_table"));
+                s.setHasSearchBox(true);
+                s.openGui();
+            } else {
+                EditableConfigGroup group = new EditableConfigGroup(FTBQuestsAPI.MOD_ID, accepted -> {
+                    if (accepted) {
+                        callback.accept(reward);
+                    }
+                    gui.run();
+                });
+                group.setNameKey(reward.getType().getTypeId().toLanguageKey("ftbquests.reward"));
+                reward.fillConfigGroup(reward.createSubGroup(group));
+                new EditConfigScreen(group).openGui();
+            }
+        };
+    }
+
+    public static TaskType.GuiProvider defaultTaskGuiProvider(TaskType.Provider provider) {
+        return (panel, quest, callback) -> {
+            Task task = provider.create(0L, quest);
+
+            if (task instanceof ISingleLongValueTask slvTask) {
+                EditableLong editable = new EditableLong(slvTask.getMinConfigValue(), slvTask.getMaxConfigValue());
+                editable.setValue(slvTask.getMinConfigValue());
+
+                EditStringConfigOverlay<Long> overlay = new EditStringConfigOverlay<>(panel.getGui(), editable, accepted -> {
+                    if (accepted) {
+                        slvTask.setValue(editable.getValue());
+                        callback.accept(task);
+                    }
+                    panel.run();
+                }, task.getType().getDisplayName()).atMousePosition();
+                panel.getGui().pushModalPanel(overlay);
+            } else {
+                openSetupGui(panel.getGui(), callback, task);
+            }
+        };
+    }
+
+    public static void setTaskGuiProviders() {
+        TaskTypes.ITEM.setGuiProvider((gui, quest, callback) -> {
+            EditableItemStack editable = new EditableItemStack(false, false);
+            new SelectItemStackScreen(editable, accepted -> {
+                gui.run();
+                if (accepted) {
+                    callback.accept(new ItemTask(0L, quest).setStackAndCount(editable.getValue(), editable.getValue().getCount()));
+                }
+            }).openGui();
+        });
+
+        TaskTypes.CHECKMARK.setGuiProvider((panel, quest, callback) -> {
+            EditableString editable = new EditableString();
+            editable.setValue("");
+
+            EditStringConfigOverlay<String> overlay = new EditStringConfigOverlay<>(panel.getGui(), editable, accepted -> {
+                if (accepted) {
+                    CheckmarkTask checkmarkTask = new CheckmarkTask(0L, quest);
+                    checkmarkTask.setRawTitle(editable.getValue());
+                    callback.accept(checkmarkTask);
+                }
+                panel.run();
+            }, TaskTypes.CHECKMARK.getDisplayName()).atMousePosition();
+            panel.getGui().pushModalPanel(overlay);
+        });
+
+        TaskTypes.FLUID.setGuiProvider((gui, quest, callback) -> {
+            EditableFluid editable = new EditableFluid(false);
+            new SelectFluidScreen(editable, accepted -> {
+                gui.run();
+                if (accepted) {
+                    callback.accept(new FluidTask(0L, quest).setFluid(editable.getValue()));
+                }
+            }).openGui();
+        });
+
+        TaskTypes.DIMENSION.setGuiProvider((gui, quest, callback) -> {
+            DimensionTask task = new DimensionTask(0L, quest)
+                    .withDimension(ClientUtils.getClientLevel().dimension());
+            openSetupGui(gui, callback, task);
+        });
+
+        TaskTypes.OBSERVATION.setGuiProvider((gui, quest, callback) -> {
+            ObservationTask task = new ObservationTask(0L, quest);
+            if (Minecraft.getInstance().hitResult instanceof BlockHitResult bhr) {
+                Block block = ClientUtils.getClientLevel().getBlockState(bhr.getBlockPos()).getBlock();
+                task.setToObserve(BuiltInRegistries.BLOCK.getKey(block).toString());
+            }
+            openSetupGui(gui, callback, task);
+        });
+
+        TaskTypes.INTERACTION.setGuiProvider((gui, quest, callback) -> {
+            InteractionTask task = new InteractionTask(0L, quest);
+            if (Minecraft.getInstance().hitResult instanceof BlockHitResult bhr) {
+                Block block = Minecraft.getInstance().level.getBlockState(bhr.getBlockPos()).getBlock();
+                task.setToInteract(InteractionTask.InteractionType.BLOCK, BuiltInRegistries.BLOCK.getKey(block).toString());
+            } else if (Minecraft.getInstance().hitResult instanceof EntityHitResult ehr) {
+                Entity entity = ehr.getEntity();
+                task.setToInteract(InteractionTask.InteractionType.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            }
+            openSetupGui(gui, callback, task);
+        });
+
+        TaskTypes.LOCATION.setGuiProvider((gui, quest, callback) -> {
+            LocationTask task = new LocationTask(0L, quest);
+
+            if (Minecraft.getInstance().hitResult instanceof BlockHitResult bhr) {
+                var blockEntity = ClientUtils.getClientLevel().getBlockEntity(bhr.getBlockPos());
+
+                if (blockEntity instanceof StructureBlockEntity structure) {
+                    task.initFromStructure(structure);
+                    callback.accept(task);
+                    return;
+                }
+            }
+
+            openSetupGui(gui, callback, task);
+        });
+    }
+
+    private static void openSetupGui(Runnable gui, Consumer<Task> callback, Task task) {
+        EditableConfigGroup group = new EditableConfigGroup(FTBQuestsAPI.MOD_ID, accepted -> {
+            gui.run();
+            if (accepted) {
+                callback.accept(task);
+            }
+        });
+        group.setNameKey(task.getType().getTypeId().toLanguageKey("ftbquests.task"));
+        task.fillConfigGroup(task.createSubGroup(group));
+
+        new EditConfigScreen(group).openGui();
+    }
+
+    public static void setRewardGuiProviders() {
+        RewardTypes.ITEM.setGuiProvider((gui, quest, callback) -> {
+            EditableItemStack editable = new EditableItemStack(false, false);
+            new SelectItemStackScreen(editable, accepted -> {
+                if (accepted) {
+                    ItemReward reward = new ItemReward(0L, quest, editable.getValue().copyWithCount(1), editable.getValue().getCount());
+                    callback.accept(reward);
+                }
+                gui.run();
+            }).openGui();
+        });
+
+        simpleRewardProvider(RewardTypes.XP, XPReward::new, Util.make(new EditableInt(1, Integer.MAX_VALUE), c -> c.setValue(100)));
+        simpleRewardProvider(RewardTypes.XP_LEVELS, XPLevelsReward::new, Util.make(new EditableInt(1, Integer.MAX_VALUE), c -> c.setValue(5)));
+        simpleRewardProvider(RewardTypes.STAGE, StageReward::new, new EditableString());
+        if (CurrencyHelper.getInstance().getProvider().isValidProvider()) {
+            simpleRewardProvider(RewardTypes.CURRENCY, CurrencyReward::new, Util.make(new EditableInt(1, Integer.MAX_VALUE), c -> c.setValue(1)));
+        }
+    }
+
+    private static <T> void simpleRewardProvider(RewardType type, RewardFactory<T> factory, EditableStringifiedConfig<T> cfg) {
+        type.setGuiProvider((panel, quest, callback) -> {
+            EditStringConfigOverlay<T> overlay = new EditStringConfigOverlay<>(panel.getGui(), cfg, accepted -> {
+                if (accepted) {
+                    callback.accept(factory.create(0L, quest, cfg.getValue()));
+                }
+                panel.run();
+            }, type.getDisplayName()).atMousePosition();
+            panel.getGui().pushModalPanel(overlay);
+        });
+    }
+
+    private interface RewardFactory<T> {
+        Reward create(long id, Quest quest, T val);
+    }
+}

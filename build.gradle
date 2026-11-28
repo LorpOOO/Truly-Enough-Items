@@ -1,0 +1,37 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.107' apply false
+    id 'fabric-loom' version '1.13.6' apply false
+}
+
+subprojects {
+    apply plugin: 'java-library'
+
+    version = mod_version
+    group = mod_group_id
+
+    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        maven {
+            name = 'FTB'
+            url = 'https://maven.ftb.dev/releases/'
+            content { includeGroup 'dev.ftb.mods' }
+        }
+        maven {
+            url = 'https://cursemaven.com'
+            content { includeGroup 'curse.maven' }
+        }
+        maven {
+            url = 'https://maven.architectury.dev/'
+            content { includeGroup 'dev.architectury' }
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 21
+        options.compilerArgs.addAll(['-Xmaxerrs', '5000'])
+    }
+}

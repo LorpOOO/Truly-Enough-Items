@@ -1,0 +1,59 @@
+plugins {
+    id 'idea'
+    id 'net.neoforged.moddev'
+}
+
+// Same file name as before the split, so the modpack keeps pointing at the same jar.
+base.archivesName = "truly-enough-items-${minecraft_version}"
+
+def common = project(':common')
+sourceSets.main.java.srcDir common.file('src/main/java')
+sourceSets.main.resources.srcDir common.file('src/main/resources')
+
+neoForge {
+    version = neo_version
+    accessTransformers.from(common.file('src/main/resources/META-INF/accesstransformer.cfg'))
+
+    runs {
+        client {
+            client()
+            gameDirectory = rootProject.file('run')
+            programArguments.addAll '--username', 'Dev'
+            jvmArguments.add '-Xmx4G'
+            // Enable the built-in benchmark with: ./gradlew :neoforge:runClient -Ptei.benchmark
+            if (project.hasProperty('tei.benchmark')) {
+                systemProperty 'tei.benchmark', 'true'
+                programArguments.addAll '--quickPlaySingleplayer', (project.findProperty('tei.world') ?: 'New World').toString()
+            }
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // Optional compat targets: compiled against, never shipped or forced at runtime.
+    compileOnly rootProject.files('libs/appliedenergistics2-19.2.17.jar')
+    compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }
+    compileOnly("dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}") { transitive = false }
+    compileOnly('curse.maven:kubejs-238086:7143884') { transitive = false }
+    compileOnly('curse.maven:rhino-416294:7104526') { transitive = false }
+    compileOnly('curse.maven:architectury-api-419699:5786327') { transitive = false }
+}
+
+tasks.named('jar') {
+    manifest.attributes(
+        'Implementation-Title': 'Truly Enough Items',
+        'Implementation-Version': project.version
+    )
+}
+
+idea {
+    module {
+        downloadSources = true
+    }
+}
