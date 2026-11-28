@@ -37,6 +37,15 @@ public interface TeiDisplay {
    default void mouseDragged(double relX, double relY, int button, double dx, double dy) {
    }
 
+   /** The button pressed over this display (after mouseClicked returned true) was released. */
+   default void mouseReleased(double relX, double relY, int button) {
+   }
+
+   /** A key pressed while this display is on the shown page; true when the display used it. */
+   default boolean keyPressed(int key, int scan, int mods) {
+      return false;
+   }
+
    default boolean mouseScrolled(double relX, double relY, double delta) {
       return false;
    }

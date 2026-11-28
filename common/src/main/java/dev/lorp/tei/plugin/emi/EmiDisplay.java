@@ -66,6 +66,8 @@ final class EmiDisplay implements TeiDisplay {
    private boolean uiGetterResolved;
    @Nullable
    private Object builtUi;
+   /** The LDLib2 UI was rebuilt from scratch on the render thread (the first one may come from the indexer). */
+   private boolean freshUi;
    private final List<EmiRecipeDecorator> decorators;
    private final List<Widget> widgets = new ArrayList<>();
    private final List<TeiSlot> all = new ArrayList<>();
@@ -120,6 +122,25 @@ final class EmiDisplay implements TeiDisplay {
          // Widgets that ignore the holder's height (LDLib2 lays its UI out at getDisplayHeight) would be cut by the frame.
          this.fullHeight = true;
          this.build(this.naturalHeight);
+      }
+   }
+
+   /** Evicts this recipe's UI from LDLib2's cache, so the next lookup creates a new one. */
+   private void dropCachedUi() {
+      for (Class<?> c = this.recipe.getClass(); c != null; c = c.getSuperclass()) {
+         if (c.getName().equals("com.lowdragmc.lowdraglib2.integration.xei.emi.ModularUIEMIRecipe")) {
+            try {
+               java.lang.reflect.Field f = c.getDeclaredField("uiCache");
+               f.setAccessible(true);
+               if (f.get(this.recipe) instanceof com.google.common.cache.Cache<?, ?> cache) {
+                  cache.invalidate(this.recipe);
+               }
+            } catch (Throwable e) {
+               TrulyEnoughItems.LOGGER.debug("[TEI] Could not reset the LDLib2 UI of {}", this.id, e);
+            }
+
+            return;
+         }
       }
    }
 
@@ -635,7 +656,14 @@ final class EmiDisplay implements TeiDisplay {
          this.cachedX = Integer.MIN_VALUE;
       } else {
          Object ui = this.currentUi();
-         if (ui != null && ui != this.builtUi) {
+         if (ui != null && !this.freshUi) {
+            // MBD2's pattern preview builds its multiblock scene when the UI is created; created during indexing it
+            // came out empty. Start over here, on the render thread, the way EMI creates it when a page is shown.
+            this.freshUi = true;
+            this.dropCachedUi();
+            this.build(want);
+            this.cachedX = Integer.MIN_VALUE;
+         } else if (ui != null && ui != this.builtUi) {
             this.build(want);
             this.cachedX = Integer.MIN_VALUE;
          }
@@ -747,10 +775,104 @@ final class EmiDisplay implements TeiDisplay {
       return this.tooltipAt(relX, relY).image();
    }
 
+   private static final String LDLIB2_WIDGET = "com.lowdragmc.lowdraglib2.integration.xei.emi.ModularUIEMIWidget";
+   @Nullable
+   private static java.lang.reflect.Field ldlibUiField;
+   @Nullable
+   private static java.lang.reflect.Method ldlibGetWidget;
+
+   /**
+    * The GUI listener of an LDLib2 UI embedded in an EMI recipe. EMI never routes input to widgets itself here: LDLib2
+    * mixes into EMI's RecipeScreen to pass clicks, releases, drags, scrolls and keys to the UI with screen coordinates.
+    * That class does not exist under TEI, so TEI does the same, otherwise buttons, drop-downs and scenes stay dead.
+    */
+   @Nullable
+   private static GuiEventListener ldlibListener(Widget w) {
+      if (!w.getClass().getName().equals(LDLIB2_WIDGET)) {
+         return null;
+      }
+
+      try {
+         if (ldlibUiField == null) {
+            ldlibUiField = w.getClass().getField("modularUI");
+         }
+
+         Object ui = ldlibUiField.get(w);
+         if (ui == null) {
+            return null;
+         }
+
+         if (ldlibGetWidget == null) {
+            ldlibGetWidget = ui.getClass().getMethod("getWidget");
+         }
+
+         return ldlibGetWidget.invoke(ui) instanceof GuiEventListener l ? l : null;
+      } catch (Throwable e) {
+         return null;
+      }
+   }
+
+   /** The mouse in GUI (screen) coordinates, which LDLib2 maps into its UI through the pose it was last drawn with. */
+   private static double[] screenMouse() {
+      net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+      double x = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
+      double y = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
+      return new double[]{x, y};
+   }
+
+   @Override
+   public void mouseReleased(double relX, double relY, int button) {
+      double[] m = screenMouse();
+
+      for (Widget w : this.widgets) {
+         GuiEventListener l = ldlibListener(w);
+         if (l != null) {
+            try {
+               l.mouseReleased(m[0], m[1], button);
+            } catch (Throwable ignored) {
+            }
+         }
+      }
+   }
+
+   @Override
+   public boolean keyPressed(int key, int scan, int mods) {
+      for (Widget w : this.widgets) {
+         GuiEventListener l = ldlibListener(w);
+         if (l != null) {
+            try {
+               if (l.keyPressed(key, scan, mods)) {
+                  return true;
+               }
+            } catch (Throwable ignored) {
+            }
+         }
+      }
+
+      return false;
+   }
+
    @Override
    public boolean mouseClicked(double relX, double relY, int button) {
       int rx = (int)Math.floor(relX);
       int ry = (int)Math.floor(relY);
+
+      for (int i = this.widgets.size() - 1; i >= 0; i--) {
+         Widget w = this.widgets.get(i);
+         GuiEventListener ldlib = ldlibListener(w);
+         if (ldlib != null) {
+            try {
+               if (w.getBounds().contains(rx, ry)) {
+                  double[] m = screenMouse();
+                  // Claimed even when the UI ignores it, so the release and drags come back to this display.
+                  ldlib.mouseClicked(m[0], m[1], button);
+                  this.cachedX = Integer.MIN_VALUE;
+                  return true;
+               }
+            } catch (Throwable ignored) {
+            }
+         }
+      }
 
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Widget w = this.widgets.get(i);
@@ -789,6 +911,24 @@ final class EmiDisplay implements TeiDisplay {
    public boolean mouseScrolled(double relX, double relY, double delta) {
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Widget w = this.widgets.get(i);
+         GuiEventListener ldlib = ldlibListener(w);
+         if (ldlib != null) {
+            try {
+               if (w.getBounds().contains((int)Math.floor(relX), (int)Math.floor(relY))) {
+                  double[] m = screenMouse();
+                  if (ldlib.mouseScrolled(m[0], m[1], 0.0, delta)) {
+                     this.cachedX = Integer.MIN_VALUE;
+                  }
+
+                  // The UI owns the wheel over it (zooming a scene must not also flip recipe pages).
+                  return true;
+               }
+            } catch (Throwable ignored) {
+            }
+
+            continue;
+         }
+
          if (!this.broken.containsKey(w)) {
             try {
                if (w instanceof IMouseEvents m) {
@@ -814,6 +954,18 @@ final class EmiDisplay implements TeiDisplay {
    public void mouseDragged(double relX, double relY, int button, double dx, double dy) {
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Widget w = this.widgets.get(i);
+         GuiEventListener ldlib = ldlibListener(w);
+         if (ldlib != null) {
+            try {
+               double[] m = screenMouse();
+               ldlib.mouseDragged(m[0], m[1], button, dx, dy);
+               this.cachedX = Integer.MIN_VALUE;
+            } catch (Throwable ignored) {
+            }
+
+            continue;
+         }
+
          if (!this.broken.containsKey(w)) {
             try {
                if (w instanceof IMouseEvents m) {

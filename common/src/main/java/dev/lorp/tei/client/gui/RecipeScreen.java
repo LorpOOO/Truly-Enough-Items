@@ -1144,6 +1144,20 @@ public final class RecipeScreen extends Screen {
       }
    }
 
+   /** Keys go to the shown recipes first (LDLib2 UIs with text fields and shortcuts, as EMI forwards them). */
+   private boolean displayKey(int key, int scan, int mods) {
+      for (RecipeScreen.Laid l : this.currentPage) {
+         try {
+            if (l.d.keyPressed(key, scan, mods)) {
+               return true;
+            }
+         } catch (Throwable ignored) {
+         }
+      }
+
+      return false;
+   }
+
    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
       if (this.dragTarget != null) {
          RecipeScreen.Laid t = this.dragTarget;
@@ -1166,7 +1180,14 @@ public final class RecipeScreen extends Screen {
 
    public boolean mouseReleased(double mx, double my, int button) {
       if (this.dragTarget != null) {
+         RecipeScreen.Laid t = this.dragTarget;
          this.dragTarget = null;
+
+         try {
+            t.d.mouseReleased(t.lx(mx) - (double)t.dx(), t.ly(my) - (double)t.dy(), button);
+         } catch (Throwable ignored) {
+         }
+
          return true;
       } else if (this.slotPress != null) {
          ItemStack st = this.slotPress.stack();
@@ -1236,6 +1257,8 @@ public final class RecipeScreen extends Screen {
    public boolean keyPressed(int key, int scan, int mods) {
       if (key == 256) {
          this.onClose();
+         return true;
+      } else if (this.displayKey(key, scan, mods)) {
          return true;
       } else if (TeiKeys.matches(TeiKeys.BACK, key, scan)) {
          this.back();
