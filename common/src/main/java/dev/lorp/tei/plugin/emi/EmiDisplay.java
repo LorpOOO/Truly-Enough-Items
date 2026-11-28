@@ -55,6 +55,17 @@ final class EmiDisplay implements TeiDisplay {
    private int height;
    /** The recipe draws past a shortened height (e.g. an LDLib2 UI sized to the full display): keep it whole, scaled. */
    private boolean fullHeight;
+   /**
+    * LDLib2's ModularUIEMIRecipe keeps its UI in a cache that drops (and tears down, onRemoved) an entry 10 s after the
+    * last lookup. EMI asks for widgets every time it shows a page; TEI builds them once, so it kept drawing a UI LDLib2
+    * had already closed: multiblock scenes, names and slot lists came out empty. The getter is looked up again before
+    * each draw, which keeps the entry alive while shown and rebuilds the widgets when LDLib2 hands out a new UI.
+    */
+   @Nullable
+   private java.lang.reflect.Method uiGetter;
+   private boolean uiGetterResolved;
+   @Nullable
+   private Object builtUi;
    private final List<EmiRecipeDecorator> decorators;
    private final List<Widget> widgets = new ArrayList<>();
    private final List<TeiSlot> all = new ArrayList<>();
@@ -112,6 +123,36 @@ final class EmiDisplay implements TeiDisplay {
       }
    }
 
+   /** The LDLib2 UI this recipe would show now (touching LDLib2's cache), or null for other recipes. */
+   @Nullable
+   private Object currentUi() {
+      if (!this.uiGetterResolved) {
+         this.uiGetterResolved = true;
+
+         for (Class<?> c = this.recipe.getClass(); c != null; c = c.getSuperclass()) {
+            if (c.getName().equals("com.lowdragmc.lowdraglib2.integration.xei.emi.ModularUIEMIRecipe")) {
+               try {
+                  this.uiGetter = c.getMethod("getModularUI");
+               } catch (ReflectiveOperationException ignored) {
+               }
+
+               break;
+            }
+         }
+      }
+
+      if (this.uiGetter == null) {
+         return null;
+      }
+
+      try {
+         return this.uiGetter.invoke(this.recipe);
+      } catch (Throwable e) {
+         this.uiGetter = null;
+         return null;
+      }
+   }
+
    private int widgetsBottom() {
       int bottom = 0;
 
@@ -161,6 +202,7 @@ final class EmiDisplay implements TeiDisplay {
 
       try {
          this.recipe.addWidgets(holder);
+         this.builtUi = this.currentUi();
       } catch (Throwable var10) {
          ok = false;
          this.widgets.clear();
@@ -591,6 +633,12 @@ final class EmiDisplay implements TeiDisplay {
       if (want != this.height) {
          this.build(want);
          this.cachedX = Integer.MIN_VALUE;
+      } else {
+         Object ui = this.currentUi();
+         if (ui != null && ui != this.builtUi) {
+            this.build(want);
+            this.cachedX = Integer.MIN_VALUE;
+         }
       }
 
       int rmx = mx - x;
