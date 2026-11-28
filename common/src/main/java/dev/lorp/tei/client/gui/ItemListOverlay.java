@@ -259,7 +259,10 @@ public final class ItemListOverlay {
       if (provided != null) {
          return provided;
       } else {
-         ExclusionAreas.Rect ldlib = LdLib2Screens.bounds(screen);
+         // Like EMI: a container screen's own leftPos/imageWidth come first (LDLib2 sets them to its UI size), with the
+         // pieces sticking out reported as exclusion areas by the mod's EMI/JEI plugin. The LDLib2 layout walk is only
+         // a fallback for UIs that claim the whole screen; preferring it put TEI's panels over machine UIs.
+         ExclusionAreas.Rect ldlib = sensibleContainer(screen) ? null : LdLib2Screens.bounds(screen);
          if (ldlib != null) {
             return ldlib;
          } else if (screen instanceof AbstractContainerScreen<?> s) {
@@ -282,6 +285,16 @@ public final class ItemListOverlay {
             return null;
          }
       }
+   }
+
+   /** A container screen whose declared box leaves room beside it (not a full-screen UI). */
+   private static boolean sensibleContainer(Screen screen) {
+      return screen instanceof AbstractContainerScreen<?> s
+         && s.imageWidth > 0
+         && s.imageHeight > 0
+         && s.imageWidth < screen.width - 40
+         && s.leftPos >= 0
+         && s.leftPos + s.imageWidth <= screen.width;
    }
 
    /**
@@ -473,7 +486,10 @@ public final class ItemListOverlay {
 
    private void builtinExclusions(List<ExclusionAreas.Rect> list) {
       this.jeiExclusions(list);
-      list.addAll(LdLib2Screens.extraAreas(this.screen));
+      if (!sensibleContainer(this.screen)) {
+         // With a sane container box the LDLib2 EMI plugin already reports the parts outside it.
+         list.addAll(LdLib2Screens.extraAreas(this.screen));
+      }
       if (this.screen instanceof CreativeModeInventoryScreen cs) {
          list.add(new ExclusionAreas.Rect(cs.leftPos, cs.topPos - 28, cs.imageWidth, 28));
          list.add(new ExclusionAreas.Rect(cs.leftPos, cs.topPos + cs.imageHeight, cs.imageWidth, 28));

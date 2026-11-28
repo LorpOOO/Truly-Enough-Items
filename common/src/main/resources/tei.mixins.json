@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "SimpleJsonRecipeDataMixin",
-    "compat.BrewinAndChewinRecipeViewerMixin"
+    "compat.BrewinAndChewinRecipeViewerMixin",
+    "compat.LdLib2EmiSupportMixin"
   ],
   "client": [
     "GuiGraphicsMixin",
