@@ -35,3 +35,59 @@ subprojects {
         options.compilerArgs.addAll(['-Xmaxerrs', '5000'])
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shortcuts: ./gradlew buildNeoForge | buildFabric | buildAll | runNeoForge | runFabric | runFabricServer
+// ("Forge" names are aliases for NeoForge.) buildAll also gathers both jars into build/libs at the root.
+// ---------------------------------------------------------------------------------------------------------------
+def teiGroup = 'tei'
+
+tasks.register('buildNeoForge') {
+    group = teiGroup
+    description = 'Builds the NeoForge jar (neoforge/build/libs).'
+    dependsOn ':neoforge:jar'
+}
+
+tasks.register('buildFabric') {
+    group = teiGroup
+    description = 'Builds the remapped Fabric jar (fabric/build/libs).'
+    dependsOn ':fabric:remapJar'
+}
+
+tasks.register('buildAll', Copy) {
+    group = teiGroup
+    description = 'Builds the NeoForge and Fabric jars and copies both into build/libs.'
+    from(project(':neoforge').tasks.named('jar').flatMap { it.archiveFile })
+    from(project(':fabric').tasks.named('remapJar').flatMap { it.archiveFile })
+    into(layout.buildDirectory.dir('libs'))
+}
+
+tasks.register('runNeoForge') {
+    group = teiGroup
+    description = 'Starts the NeoForge dev client (game dir: run/).'
+    dependsOn ':neoforge:runClient'
+}
+
+tasks.register('runFabric') {
+    group = teiGroup
+    description = 'Starts the Fabric dev client (game dir: run-fabric/).'
+    dependsOn ':fabric:runClient'
+}
+
+tasks.register('runFabricServer') {
+    group = teiGroup
+    description = 'Starts the Fabric dev server (game dir: run-fabric-server/).'
+    dependsOn ':fabric:runServer'
+}
+
+tasks.register('buildForge') {
+    group = teiGroup
+    description = 'Alias for buildNeoForge.'
+    dependsOn 'buildNeoForge'
+}
+
+tasks.register('runForge') {
+    group = teiGroup
+    description = 'Alias for runNeoForge.'
+    dependsOn 'runNeoForge'
+}
