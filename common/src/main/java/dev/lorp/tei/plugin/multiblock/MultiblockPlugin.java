@@ -110,6 +110,9 @@ public final class MultiblockPlugin implements ITeiPlugin {
 
          net.minecraft.world.item.Item item = (net.minecraft.world.item.Item)call(def, "item");
          Component title = new ItemStack(item).getHoverName().copy();
+         TrulyEnoughItems.LOGGER.info(
+            "[TEI] Multiblocked2 multiblock {} (item {}): {} shape(s)", machine, BuiltInRegistries.ITEM.getKey(item), shapes == null ? 0 : shapes.length
+         );
          ResourceLocation id = TrulyEnoughItems.id("multiblock/" + machine.getNamespace() + "/" + machine.getPath());
          int n = 0;
 
