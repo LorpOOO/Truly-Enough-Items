@@ -255,9 +255,19 @@ public final class ItemListOverlay {
 
    @Nullable
    private static ExclusionAreas.Rect baseBounds(Screen screen) {
-      ExclusionAreas.Rect provided = ExclusionAreas.screenBounds(screen);
+      // LDLib2 screens are worked out here, not taken from other mods' bounds providers: positions in current LDLib2
+      // are already in screen space, and a provider that maps them through localToWorld again (roll_mod's) puts the
+      // window beside the real one, so TEI drew its sidebars over the machine.
+      boolean ldlibScreen = LdLib2Screens.handles(screen);
+      ExclusionAreas.Rect provided = ldlibScreen ? null : ExclusionAreas.screenBounds(screen);
       if (provided != null) {
          return provided;
+      } else if (ldlibScreen) {
+         ExclusionAreas.Rect container = screen instanceof AbstractContainerScreen<?> s ? new ExclusionAreas.Rect(s.leftPos, s.topPos, s.imageWidth, s.imageHeight) : null;
+         ExclusionAreas.Rect ldlib = LdLib2Screens.bounds(screen);
+         ExclusionAreas.Rect chosen = sensibleContainer(screen) ? container : (ldlib != null ? ldlib : container);
+         LdLib2Screens.logOnce(screen, container, chosen);
+         return chosen;
       } else {
          // Like EMI: a container screen's own leftPos/imageWidth come first (LDLib2 sets them to its UI size), with the
          // pieces sticking out reported as exclusion areas by the mod's EMI/JEI plugin. The LDLib2 layout walk is only
