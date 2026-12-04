@@ -102,7 +102,7 @@ public final class TeiGroups {
    }
 
    /** Resolved matchers of every group by id, filled while {@link #resolve()} runs; group references read it lazily. */
-   private static Map<ResourceLocation, Predicate<ItemStack>> refTargets = Map.of();
+   private static volatile Map<ResourceLocation, Predicate<ItemStack>> refTargets = Map.of();
    /** Groups that take part in a reference cycle; references into them are skipped. */
    private static Set<ResourceLocation> refCyclic = Set.of();
    private static final Set<String> WARNED_REFS = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -350,9 +350,9 @@ public final class TeiGroups {
                return null;
             }
 
-            Map<ResourceLocation, Predicate<ItemStack>> targets = refTargets;
+            // Read at test time: hidden.json is parsed before resolve() builds the targets of this reload.
             return s -> {
-               Predicate<ItemStack> p = targets.get(ref);
+               Predicate<ItemStack> p = refTargets.get(ref);
                if (p == null) {
                   if (WARNED_REFS.add("missing:" + ref)) {
                      TrulyEnoughItems.LOGGER.warn("[TEI] Item list group reference to unknown group {}", ref);
@@ -522,6 +522,14 @@ public final class TeiGroups {
       Path file = hiddenFile();
       List<Predicate<ItemStack>> parts = new ArrayList<>();
       HiddenStacks.migrateLegacy();
+
+      try {
+         // hidden.json can hide whole groups ({"group": "<id>"}); build the group targets now, even with
+         // item list grouping turned off, which never calls resolve() otherwise.
+         resolve();
+      } catch (Throwable e) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not resolve item list groups for {}", file, e);
+      }
 
       try {
          if (!Files.exists(file)) {
