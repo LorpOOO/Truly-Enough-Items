@@ -833,8 +833,7 @@ public final class TeiGroups {
                "name": "Nature",
                "entries": [
                  {"group": "tei:flowers"},
-                 {"group": "tei:seeds"},
-                 {"group": "tei:effects"}
+                 {"group": "tei:seeds"}
                ]
              },
              {
@@ -846,7 +845,7 @@ public final class TeiGroups {
                ]
              }
            ],
-           "remove": ["tei:flowers", "tei:seeds", "tei:effects"]
+           "remove": ["tei:flowers", "tei:seeds"]
          }
          """;
 
