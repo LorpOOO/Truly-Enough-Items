@@ -1,10 +1,26 @@
 plugins {
     id 'net.neoforged.moddev' version '2.0.107' apply false
     id 'fabric-loom' version '1.13.6' apply false
+    id 'org.jetbrains.gradle.plugin.idea-ext' version '1.1.9' apply false
 }
 
 subprojects {
     apply plugin: 'java-library'
+    apply plugin: 'idea'
+    apply plugin: 'org.jetbrains.gradle.plugin.idea-ext'
+
+    // src/api/jei and src/api/emi hold the JEI and EMI APIs without their mezz/jei and dev/emi/emi folders: the
+    // packages stay mezz.jei and dev.emi.emi (other mods' plugins call them), IntelliJ gets the prefix from here.
+    afterEvaluate {
+        idea.module.settings {
+            packagePrefix['src/api/jei'] = 'mezz.jei'
+            packagePrefix['src/api/emi'] = 'dev.emi.emi'
+            if (project.name != 'common') {
+                packagePrefix['../common/src/api/jei'] = 'mezz.jei'
+                packagePrefix['../common/src/api/emi'] = 'dev.emi.emi'
+            }
+        }
+    }
 
     version = mod_version
     group = mod_group_id

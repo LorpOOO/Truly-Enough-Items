@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "com.yanny.ali.mixin",
+  "package": "dev.lorp.tei.lootview.mixin",
   "mixins": [
     "MixinBushBlock"
   ],

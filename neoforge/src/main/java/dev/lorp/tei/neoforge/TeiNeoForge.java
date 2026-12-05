@@ -21,8 +21,8 @@ public final class TeiNeoForge {
       EffectNetwork.init();
       CheatNetwork.init();
       TransferNetwork.init();
-      new com.yanny.ali.neoforge.AliMod(modBus);
-      new dev.lorp.tei.compat.meed.MeedCompatMod(modBus, dist);
+      new dev.lorp.tei.lootview.neoforge.TeiLootMod(modBus);
+      new dev.lorp.tei.compat.descriptions.TeiDescriptionsCompat(modBus, dist);
       if (dist.isClient()) {
          NeoForgeClient.init(modBus, container);
       }

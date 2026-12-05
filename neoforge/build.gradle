@@ -8,6 +8,9 @@ base.archivesName = "truly-enough-items-${minecraft_version}"
 
 def common = project(':common')
 sourceSets.main.java.srcDir common.file('src/main/java')
+sourceSets.main.java.srcDirs common.file('src/api/jei'), common.file('src/api/emi')
+// The JEI and EMI APIs keep their own package names (other mods' plugins call them), so they live in their own folder.
+sourceSets.main.java.srcDirs 'src/api/jei', 'src/api/emi'
 sourceSets.main.resources.srcDir common.file('src/main/resources')
 
 neoForge {

@@ -2030,9 +2030,25 @@ public final class ItemListOverlay {
       };
    }
 
+   /** The entry tooltip drawn this frame, so it can be drawn again above pinned recipe windows. */
+   @Nullable
+   private Runnable lastTooltip;
+
+   /**
+    * Pinned recipe windows are drawn after the item list (above the screen), which covered the item list's own tooltip:
+    * only the tooltip's frame edges showed around them, without the item name. Draw it again on top.
+    */
+   public void redrawTooltip() {
+      Runnable r = this.lastTooltip;
+      if (r != null) {
+         r.run();
+      }
+   }
+
    public void render(GuiGraphics g, int mx, int my, float pt) {
       this.frame++;
       this.rendering = true;
+      this.lastTooltip = null;
 
       try {
          this.renderFrame(g, mx, my, pt);
@@ -2172,22 +2188,31 @@ public final class ItemListOverlay {
                      );
                   }
                } else {
+                  // Bookmarked recipe windows: drawn now and again at the very end of the frame (see redrawTooltip), so
+                  // whatever other mods draw after the item list cannot cover the name.
+                  Runnable openTip = null;
                   if (hovered == null && this.openButtonTip != null) {
-                     g.renderComponentTooltip(font, this.openButtonTip, mx, my);
+                     List<Component> tip = this.openButtonTip;
+                     openTip = () -> g.renderComponentTooltip(font, tip, mx, my);
                   } else if (hovered == null && this.openHoverInfo != null && !this.openHoverInfo.tooltip().isEmpty()) {
-                     ClientServices.CLIENT
-                        .renderTooltip(
-                           g,
-                           font,
-                           this.openHoverInfo.tooltip(),
-                           DisplayRenderer.image(this.openHoverInfo),
-                           this.openHoverInfo.stack() != null ? this.openHoverInfo.stack() : ItemStack.EMPTY,
-                           mx,
-                           my
-                        );
+                     DisplayRenderer.Hover info = this.openHoverInfo;
+                     openTip = () -> ClientServices.CLIENT
+                        .renderTooltip(g, font, info.tooltip(), DisplayRenderer.image(info), info.stack() != null ? info.stack() : ItemStack.EMPTY, mx, my);
                   } else if (hovered == null && this.openHover != null) {
-                     ClientServices.CLIENT
-                        .renderTooltip(g, font, Screen.getTooltipFromItem(mc, this.openHover), this.openHover.getTooltipImage(), this.openHover, mx, my);
+                     ItemStack st = this.openHover;
+                     List<Component> lines = Screen.getTooltipFromItem(mc, st);
+                     openTip = () -> ClientServices.CLIENT.renderTooltip(g, font, lines, st.getTooltipImage(), st, mx, my);
+                  }
+
+                  if (openTip != null) {
+                     openTip.run();
+                     Runnable run = openTip;
+                     this.lastTooltip = () -> {
+                        g.pose().pushPose();
+                        g.pose().translate(0.0F, 0.0F, 500.0F);
+                        run.run();
+                        g.pose().popPose();
+                     };
                   }
 
                   if (hovered != null) {
@@ -2228,6 +2253,12 @@ public final class ItemListOverlay {
                      TeiDisplay recipe = e.recipe() != null ? IndexManager.get().byRecipeId(e.recipe()) : null;
                      Optional<TooltipComponent> image = recipe != null ? Optional.of(new RecipeTooltip(recipe)) : e.stack().getTooltipImage();
                      ClientServices.CLIENT.renderTooltip(g, font, lines, image, e.stack(), mx, my);
+                     this.lastTooltip = () -> {
+                        g.pose().pushPose();
+                        g.pose().translate(0.0F, 0.0F, 500.0F);
+                        ClientServices.CLIENT.renderTooltip(g, font, lines, image, e.stack(), mx, my);
+                        g.pose().popPose();
+                     };
                   } else if (clearHovered) {
                      g.renderComponentTooltip(
                         font,
@@ -2526,6 +2557,19 @@ public final class ItemListOverlay {
 
    private void flushEntries(GuiGraphics g) {
       this.batch.flush(g);
+      // The batched items leave depth testing off, and the marks below (bookmark corners, chance dots) are immediate
+      // blits: without the test they were painted over a tooltip drawn earlier in the frame (z 400), which hides the
+      // items under it but not these marks. Test depth like the search box does.
+      RenderSystem.enableDepthTest();
+      try {
+         this.flushOverlays(g);
+         g.flush();
+      } finally {
+         RenderSystem.disableDepthTest();
+      }
+   }
+
+   private void flushOverlays(GuiGraphics g) {
       int n = this.ovCount;
 
       for (int k = 0; k < n; k++) {

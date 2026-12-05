@@ -49,8 +49,6 @@ versionRange = "[0,)"
 ordering = "NONE"
 side = "BOTH"
 
-# Advanced Loot Info 1.12.0 by Yanny (MIT), Moderately Enough Effect Descriptions by Neon_Cranberries (MIT) and
-# TEI's own Just Enough Effect Descriptions implementation are built in and run as part of TEI, under the "tei" id.
 [[mixins]]
 config = "tei.loot.mixins.json"
 

@@ -1,7 +1,7 @@
 package dev.lorp.tei.fabric;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.yanny.ali.fabric.AliFabric;
+import dev.lorp.tei.lootview.fabric.TeiLootFabric;
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.client.TeiClient;
 import dev.lorp.tei.client.TeiTags;
@@ -9,7 +9,7 @@ import dev.lorp.tei.client.TooltipHandler;
 import dev.lorp.tei.client.ViewerWarningFilter;
 import dev.lorp.tei.client.effect.EffectScreens;
 import dev.lorp.tei.client.transfer.CraftBinds;
-import dev.lorp.tei.compat.meed.MissingDescriptions;
+import dev.lorp.tei.compat.descriptions.MissingDescriptions;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -36,7 +36,7 @@ public final class TeiFabricClient implements ClientModInitializer {
    public void onInitializeClient() {
       TeiClient.init();
       FabricClientNetwork.init();
-      com.yanny.ali.fabric.AliFabricClient.init();
+      dev.lorp.tei.lootview.fabric.TeiLootFabricClient.init();
       int n = 0;
 
       for (PreparableReloadListener l : TeiClient.reloadListeners()) {
@@ -74,7 +74,13 @@ public final class TeiFabricClient implements ClientModInitializer {
          ScreenKeyboardEvents.allowKeyPress(screen)
             .register((s, key, scan, mods) -> !CraftBinds.onKey(s, key, scan) && !TeiClient.onKey(s, key, scan, mods));
       });
-      // The bundled MEED's client command.
+      ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
+         (LiteralArgumentBuilder<FabricClientCommandSource>)ClientCommandManager.literal("tei")
+            .then(ClientCommandManager.literal("why")
+               .then(ClientCommandManager.argument("item", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                  .executes(ctx -> dev.lorp.tei.client.TeiWhy.run(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "item")))))
+      ));
+      // The TEI's client command.
       ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
          (LiteralArgumentBuilder<FabricClientCommandSource>)ClientCommandManager.literal("tei_effects")
             .then(ClientCommandManager.literal("missingdescriptions").executes(ctx -> MissingDescriptions.run()))

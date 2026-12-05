@@ -439,6 +439,7 @@ public final class EmiAdapterPlugin implements ITeiPlugin {
          idMap.put(e.getKey(), e.getValue().id());
       }
 
+      Map<ResourceLocation, Boolean> jeiPrefixed = new HashMap<>();
       Map<EmiRecipeCategory, List<EmiRecipe>> byCat = new LinkedHashMap<>();
       Map<String, EmiInfoRecipe> infoByText = new LinkedHashMap<>();
       Map<String, EmiAdapterPlugin.InfoMerge> infoMerges = new HashMap<>();
@@ -460,7 +461,12 @@ public final class EmiAdapterPlugin implements ITeiPlugin {
 
          if (cat != null && cat.getId() != null && !SKIPPED_CATEGORIES.contains(cat.getId().toString()) && !filtered(r, filters)) {
             ResourceLocation teiCat = idMap.getOrDefault(cat.getId(), cat.getId());
-            if (jeiCovered.contains(teiCat)) {
+            // Mods that ship both plugins often name the JEI type "ns:jei/path" and the EMI category "ns:path"
+            // (AgriCraft): the same category twice. The JEI one is kept.
+            if (jeiCovered.contains(teiCat) || jeiPrefixed.computeIfAbsent(teiCat, c -> {
+               ResourceLocation alt = ResourceLocation.tryBuild(c.getNamespace(), "jei/" + c.getPath());
+               return alt != null && jeiCovered.contains(alt);
+            })) {
                st[1]++;
                skippedDupes++;
             } else {

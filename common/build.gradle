@@ -4,6 +4,9 @@ plugins {
 
 base.archivesName = "truly-enough-items-common-${minecraft_version}"
 
+// The JEI and EMI APIs keep their own package names (other mods' plugins call them), so they live in their own folder.
+sourceSets.main.java.srcDirs 'src/api/jei', 'src/api/emi'
+
 neoForge {
     // Vanilla Minecraft with Mojang names, no NeoForge: the common code must build against this alone.
     neoFormVersion = neo_form_version

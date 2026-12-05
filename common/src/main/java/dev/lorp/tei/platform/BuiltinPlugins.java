@@ -21,7 +21,7 @@ public final class BuiltinPlugins {
       "dev.lorp.tei.compat.ftbquests.FtbQuestsPlugin"
    );
    private static final List<String> JEI = List.of("dev.lorp.tei.compat.ae2.integration.modules.jei.JEIPlugin");
-   private static final List<String> EMI = List.of("com.yanny.ali.emi.compatibility.EmiCompatibility");
+   private static final List<String> EMI = List.of("dev.lorp.tei.lootview.emi.compatibility.EmiCompatibility");
 
    private BuiltinPlugins() {
    }

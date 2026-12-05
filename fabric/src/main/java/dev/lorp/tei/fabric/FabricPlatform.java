@@ -8,7 +8,7 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import dev.lorp.tei.TrulyEnoughItems;
-import dev.lorp.tei.compat.meed.VersionRanges;
+import dev.lorp.tei.compat.descriptions.VersionRanges;
 import dev.lorp.tei.fluid.TeiFluidStack;
 import dev.lorp.tei.platform.Platform;
 import java.nio.file.Path;

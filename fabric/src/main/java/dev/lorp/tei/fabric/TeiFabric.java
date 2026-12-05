@@ -1,6 +1,6 @@
 package dev.lorp.tei.fabric;
 
-import com.yanny.ali.fabric.AliFabric;
+import dev.lorp.tei.lootview.fabric.TeiLootFabric;
 import dev.lorp.tei.cheat.CheatNetwork;
 import dev.lorp.tei.effect.EffectNetwork;
 import dev.lorp.tei.loot.LootNetwork;
@@ -21,6 +21,6 @@ public final class TeiFabric implements ModInitializer {
       TransferNetwork.init();
       // After every module has added its payloads and reload listeners.
       FabricNetwork.initCommon();
-      AliFabric.init();
+      TeiLootFabric.init();
    }
 }

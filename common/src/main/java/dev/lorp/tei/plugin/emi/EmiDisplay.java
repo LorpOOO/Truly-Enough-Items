@@ -1,7 +1,7 @@
 package dev.lorp.tei.plugin.emi;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.yanny.ali.emi.compatibility.IMouseEvents;
+import dev.lorp.tei.lootview.emi.compatibility.IMouseEvents;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.EmiRecipeDecorator;
 import dev.emi.emi.api.stack.EmiIngredient;

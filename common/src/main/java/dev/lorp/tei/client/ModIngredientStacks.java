@@ -62,7 +62,7 @@ public final class ModIngredientStacks {
          CustomData cd = (CustomData)stack.get(DataComponents.CUSTOM_DATA);
          if (cd != null && cd.contains("tei_ingredient")) {
             String k = cd.getUnsafe().getString("tei_ingredient");
-            return k.startsWith("jeed:effect|") ? "tei:effect" + k.substring(11) : k;
+            return k;
          } else {
             return null;
          }

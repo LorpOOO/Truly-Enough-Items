@@ -99,6 +99,8 @@ public final class MultiblockDisplay implements TeiDisplay {
       }
 
       this.allSlots.add(TeiSlot.output(0, 0, List.of(variants.getFirst().controller())));
+      // Also a hidden catalyst, so the controller's uses (U / right click) open its structure as well as its recipes.
+      this.allSlots.add(TeiSlot.catalyst(-1000, -1000, List.of(variants.getFirst().controller())));
 
       for (Item it : all) {
          if (it != Items.AIR && it != variants.getFirst().controller().getItem()) {

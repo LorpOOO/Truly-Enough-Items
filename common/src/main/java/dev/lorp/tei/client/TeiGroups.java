@@ -403,7 +403,7 @@ public final class TeiGroups {
             }
          } else if (o.has("type")) {
             String raw = GsonHelper.getAsString(o, "type");
-            String type = raw.equals("jeed:effect") ? "tei:effect" : raw;
+            String type = raw;
             String uid = GsonHelper.getAsString(o, "id", "*");
             return s -> {
                ModIngredientStacks.Entry e = ModIngredientStacks.entry(s);

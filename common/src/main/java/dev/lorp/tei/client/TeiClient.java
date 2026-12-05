@@ -120,6 +120,10 @@ public final class TeiClient {
    }
 
    public static void onRenderFrameStart() {
+      if (TeiBenchmark.ENABLED) {
+         TeiBenchmark.onFrameStart();
+      }
+
       IndexManager.frame();
    }
 
@@ -153,7 +157,12 @@ public final class TeiClient {
 
    public static void onScreenRenderLast(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
       if (ItemListOverlay.supports(screen)) {
-         inScreenSpace(graphics, () -> PinnedOverlay.INSTANCE.render(screen, graphics, mouseX, mouseY));
+         inScreenSpace(graphics, () -> {
+            PinnedOverlay.INSTANCE.render(screen, graphics, mouseX, mouseY);
+            if (PinnedOverlay.INSTANCE.hoveredStack() == null) {
+               ItemListOverlay.INSTANCE.redrawTooltip();
+            }
+         });
       }
    }
 

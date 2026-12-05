@@ -1,0 +1,33 @@
+package dev.lorp.tei.lootview.neoforge.network;
+
+import dev.lorp.tei.lootview.network.AbstractClient;
+import dev.lorp.tei.lootview.network.DoneMessage;
+import dev.lorp.tei.lootview.network.LootDataChunkMessage;
+import dev.lorp.tei.lootview.network.RequestLootDataMessage;
+import dev.lorp.tei.lootview.network.StartMessage;
+import dev.lorp.tei.platform.Net;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public class Client extends AbstractClient {
+   public void onLootDataChunk(LootDataChunkMessage msg, IPayloadContext contextSupplier) {
+      super.onLootDataChunk(msg);
+   }
+
+   public void onStart(StartMessage msg, IPayloadContext contextSupplier) {
+      super.onStart(msg);
+   }
+
+   public void onDone(DoneMessage msg, IPayloadContext contextSupplier) {
+      super.onDone(msg);
+   }
+
+   @Override
+   public void sendLootDataToPlayer(RequestLootDataMessage message) {
+      ClientPacketListener listener = Minecraft.getInstance().getConnection();
+      if (listener != null && listener.hasChannel(StartMessage.TYPE)) {
+         Net.sendToServer(message);
+      }
+   }
+}

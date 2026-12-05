@@ -2372,7 +2372,10 @@ public final class JeiAdapterPlugin implements ITeiPlugin {
             s = this.gridSlotByTei.get(slot);
          }
 
-         if (s != null && !s.tooltipCallbacks.isEmpty()) {
+         Component modLine = s == null ? null : modSlotLine(this.recipe, s.name);
+         if (modLine != null && s.tooltipCallbacks.isEmpty()) {
+            return List.of(modLine);
+         } else if (s != null && !s.tooltipCallbacks.isEmpty()) {
             List<Component> lines = new ArrayList<>();
             ITooltipBuilder tb = tooltipCollector(lines);
             IRecipeSlotView v = slotView(s);
@@ -2388,10 +2391,42 @@ public final class JeiAdapterPlugin implements ITeiPlugin {
                }
             }
 
+            if (modLine != null) {
+               lines.add(modLine);
+            }
+
             return lines;
          } else {
             return List.of();
          }
+      }
+
+      /**
+       * A line TEI adds itself to a slot some mods leave bare: AgriCraft's mutation result seed shows how likely the
+       * mutation is (the recipe's own chance, 0..1).
+       */
+      @Nullable
+      private static java.lang.reflect.Method agriChance;
+
+      @Nullable
+      private static Component modSlotLine(Object recipe, @Nullable String slotName) {
+         if ("output_seed".equals(slotName) && recipe != null && recipe.getClass().getName().equals("com.agricraft.agricraft.api.codecs.AgriMutation")) {
+            try {
+               java.lang.reflect.Method m = agriChance;
+               if (m == null || m.getDeclaringClass() != recipe.getClass()) {
+                  m = recipe.getClass().getMethod("chance");
+                  agriChance = m;
+               }
+
+               double chance = (Double)m.invoke(recipe);
+               double pct = chance <= 1.0 ? chance * 100.0 : chance;
+               String text = pct == Math.rint(pct) ? String.valueOf((long)pct) : String.format(java.util.Locale.ROOT, "%.1f", pct);
+               return Component.translatable("tei.agricraft.mutation_chance", text + "%").withStyle(ChatFormatting.GOLD);
+            } catch (Throwable ignored) {
+            }
+         }
+
+         return null;
       }
 
       static ITooltipBuilder tooltipCollector(List<Component> lines) {

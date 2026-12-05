@@ -171,7 +171,12 @@ public final class TeiBenchmark {
                return;
             }
 
-            phase = 2;
+            phase = 50;
+            break;
+         case 50:
+         case 51:
+         case 52:
+            reloadStep(mc);
             break;
          case 2:
             searches();
@@ -301,6 +306,114 @@ public final class TeiBenchmark {
          case 100:
             finish(mc);
             phase = 101;
+      }
+   }
+
+   // --- A real server /reload: the server sends new tags and recipes, the client handles them and TEI rebuilds. ---
+   private static final List<long[]> RELOAD_GAPS = new ArrayList<>();
+   private static boolean reloadWatch;
+   private static long reloadFrameAt;
+   private static long reloadStart;
+   private static int reloadRuns;
+   private static int reloadQuietTicks;
+   private static boolean reloadSawWork;
+   private static final List<String> reloadReport = new ArrayList<>();
+
+   /** Every client frame while a reload is being watched: the gap since the last one is how long the game froze. */
+   public static void onFrameStart() {
+      if (reloadWatch) {
+         long now = System.nanoTime();
+         if (reloadFrameAt != 0L) {
+            RELOAD_GAPS.add(new long[]{now - reloadFrameAt, now - reloadStart});
+         }
+
+         reloadFrameAt = now;
+      }
+   }
+
+   private static void reloadStep(Minecraft mc) {
+      IntegratedServer server = mc.getSingleplayerServer();
+      if (server == null) {
+         reloadReport.add("(no integrated server: reload skipped)");
+         phase = 2;
+         return;
+      }
+
+      if (phase == 50) {
+         mc.setScreen(new InventoryScreen(mc.player));
+         RELOAD_GAPS.clear();
+         reloadFrameAt = 0L;
+         reloadStart = System.nanoTime();
+         reloadWatch = true;
+         reloadQuietTicks = 0;
+         reloadSawWork = false;
+         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "reload"));
+         phase = 51;
+         return;
+      }
+
+      boolean busy = IndexManager.isBuilding() || IndexManager.isDirty();
+      reloadSawWork |= busy;
+      if (busy || !reloadSawWork) {
+         reloadQuietTicks = 0;
+         if (System.nanoTime() - reloadStart < 60_000_000_000L) {
+            return;
+         }
+      } else if (++reloadQuietTicks < 40) {
+         return;
+      }
+
+      reloadWatch = false;
+      long total = System.nanoTime() - reloadStart;
+      List<long[]> gaps = new ArrayList<>(RELOAD_GAPS);
+      gaps.sort((a, b) -> Long.compare(b[0], a[0]));
+      int over50 = 0;
+      int over100 = 0;
+      long sum = 0L;
+
+      for (long[] g : gaps) {
+         sum += g[0];
+         if (g[0] > 50_000_000L) {
+            over50++;
+         }
+
+         if (g[0] > 100_000_000L) {
+            over100++;
+         }
+      }
+
+      reloadRuns++;
+      reloadReport.add(
+         String.format(
+            Locale.ROOT,
+            "reload %d: %.0f ms watched, %d frames (avg %.1f ms), %d frames over 50 ms, %d over 100 ms; TEI main thread %.0f ms in %d slices, largest %.1f ms",
+            reloadRuns,
+            ms(total),
+            gaps.size(),
+            gaps.isEmpty() ? 0.0 : ms(sum / gaps.size()),
+            over50,
+            over100,
+            ms(IndexTimings.mainThreadNs),
+            IndexTimings.slices,
+            ms(IndexTimings.maxSliceNs)
+         )
+      );
+      StringBuilder worst = new StringBuilder("  longest frames (ms @ ms after /reload):");
+
+      for (int i = 0; i < Math.min(8, gaps.size()); i++) {
+         worst.append(String.format(Locale.ROOT, " %.0f@%.0f", ms(gaps.get(i)[0]), ms(gaps.get(i)[1])));
+      }
+
+      reloadReport.add(worst.toString());
+      reloadReport.add("  longest TEI step: " + stepText());
+      TrulyEnoughItems.LOGGER.info("[TEI-BENCH] {}", reloadReport.get(reloadReport.size() - 3));
+      if (reloadRuns < 3) {
+         wait = 40;
+         phase = 50;
+      } else {
+         mc.setScreen(null);
+         wait = 20;
+         phase = 2;
       }
    }
 
@@ -483,6 +596,10 @@ public final class TeiBenchmark {
          }
       }
 
+      head.add("");
+      head.add("== Server /reload (inventory open, item list shown) ==");
+      head.addAll(reloadReport);
+      head.add("");
       head.add("last warm prepare per plugin:");
       top(head, IndexTimings.PREPARE_NS);
       head.add("last warm register per plugin:");

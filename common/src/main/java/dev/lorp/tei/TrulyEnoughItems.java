@@ -16,6 +16,6 @@ public final class TrulyEnoughItems {
    }
 
    public static boolean isBuiltIn(String namespace) {
-      return namespace.equals("ali") || namespace.equals("aci") || namespace.equals("jeed") || namespace.equals("meed");
+      return namespace.equals("tei");
    }
 }

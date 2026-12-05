@@ -56,7 +56,13 @@ public final class NeoForgeClient {
       modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(TeiClient::onLoadComplete));
       IEventBus bus = NeoForge.EVENT_BUS;
       bus.addListener((RecipesUpdatedEvent e) -> TeiClient.onRecipesUpdated());
-      bus.addListener((TagsUpdatedEvent e) -> TeiClient.onTagsUpdated(e.getUpdateCause() == UpdateCause.CLIENT_PACKET_RECEIVED));
+      bus.addListener((TagsUpdatedEvent e) -> {
+         if (e.getUpdateCause() == UpdateCause.CLIENT_PACKET_RECEIVED) {
+            ClientVillagerTrades.onServerTags(e.getRegistryAccess());
+         }
+
+         TeiClient.onTagsUpdated(e.getUpdateCause() == UpdateCause.CLIENT_PACKET_RECEIVED);
+      });
       bus.addListener((ClientTickEvent.Post e) -> TeiClient.onClientTickEnd());
       bus.addListener((RenderFrameEvent.Pre e) -> TeiClient.onRenderFrameStart());
       if (TeiBenchmark.ENABLED) {

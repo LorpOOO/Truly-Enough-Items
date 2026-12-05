@@ -136,7 +136,7 @@ public final class RecipeIndex {
       } else if (ns.equals("tei") && c.id().getPath().startsWith("ftb_")) {
          return "ftbquests";
       } else {
-         return !ns.equals("ali") && !ns.equals("aci") && !ns.equals("jeed") && !ns.equals("meed") ? ns : "tei";
+         return ns;
       }
    }
 

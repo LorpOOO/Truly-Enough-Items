@@ -334,7 +334,8 @@ public final class RecipeScreen extends Screen {
 
    public static boolean openPinned(ResourceLocation recipe, ItemStack fallback) {
       TeiDisplay d = IndexManager.get().byRecipeId(recipe);
-      return d == null ? open(fallback, false) : show(group(IndexManager.get().inCategory(d.category()), IndexManager.get()), d);
+      // A bookmarked recipe opens on its own, as EMI's displayRecipe does, not as one page among its whole category.
+      return d == null ? open(fallback, false) : show(group(List.of(d), IndexManager.get()), d);
    }
 
    private static List<RecipeScreen.Group> group(List<TeiDisplay> displays, RecipeIndex index) {

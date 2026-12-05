@@ -24,6 +24,9 @@ public record RecipeTooltip(TeiDisplay display) implements TooltipComponent {
       }
 
       public void renderImage(Font font, int x, int y, GuiGraphics g) {
+         // The tooltip's text is still batched here; the recipe below clips itself with a scissor and flushes, which
+         // drew that text clipped away (a tooltip frame with no item name). Draw the text first.
+         g.flush();
          g.pose().pushPose();
          g.pose().translate(0.0F, 0.0F, 100.0F);
          DisplayRenderer.render(g, this.d, x + 4, y + 4, -1000, -1000, System.currentTimeMillis() / 50L);

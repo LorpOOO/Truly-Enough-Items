@@ -1,0 +1,416 @@
+package dev.lorp.tei.lootview.plugin.server;
+
+import dev.lorp.tei.lootview.core.tooltip.TooltipBuilder;
+import dev.lorp.tei.lootview.api.IServerUtils;
+import dev.lorp.tei.lootview.language.Lang;
+import net.minecraft.world.level.storage.loot.functions.ApplyBonusCount;
+import net.minecraft.world.level.storage.loot.functions.ApplyExplosionDecay;
+import net.minecraft.world.level.storage.loot.functions.CopyBlockState;
+import net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction;
+import net.minecraft.world.level.storage.loot.functions.CopyCustomDataFunction;
+import net.minecraft.world.level.storage.loot.functions.CopyNameFunction;
+import net.minecraft.world.level.storage.loot.functions.EnchantRandomlyFunction;
+import net.minecraft.world.level.storage.loot.functions.EnchantWithLevelsFunction;
+import net.minecraft.world.level.storage.loot.functions.EnchantedCountIncreaseFunction;
+import net.minecraft.world.level.storage.loot.functions.ExplorationMapFunction;
+import net.minecraft.world.level.storage.loot.functions.FillPlayerHead;
+import net.minecraft.world.level.storage.loot.functions.FilteredFunction;
+import net.minecraft.world.level.storage.loot.functions.FunctionReference;
+import net.minecraft.world.level.storage.loot.functions.LimitCount;
+import net.minecraft.world.level.storage.loot.functions.ModifyContainerContents;
+import net.minecraft.world.level.storage.loot.functions.SequenceFunction;
+import net.minecraft.world.level.storage.loot.functions.SetAttributesFunction;
+import net.minecraft.world.level.storage.loot.functions.SetBannerPatternFunction;
+import net.minecraft.world.level.storage.loot.functions.SetBookCoverFunction;
+import net.minecraft.world.level.storage.loot.functions.SetComponentsFunction;
+import net.minecraft.world.level.storage.loot.functions.SetContainerContents;
+import net.minecraft.world.level.storage.loot.functions.SetContainerLootTable;
+import net.minecraft.world.level.storage.loot.functions.SetCustomDataFunction;
+import net.minecraft.world.level.storage.loot.functions.SetCustomModelDataFunction;
+import net.minecraft.world.level.storage.loot.functions.SetEnchantmentsFunction;
+import net.minecraft.world.level.storage.loot.functions.SetFireworkExplosionFunction;
+import net.minecraft.world.level.storage.loot.functions.SetFireworksFunction;
+import net.minecraft.world.level.storage.loot.functions.SetInstrumentFunction;
+import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+import net.minecraft.world.level.storage.loot.functions.SetItemDamageFunction;
+import net.minecraft.world.level.storage.loot.functions.SetItemFunction;
+import net.minecraft.world.level.storage.loot.functions.SetLoreFunction;
+import net.minecraft.world.level.storage.loot.functions.SetNameFunction;
+import net.minecraft.world.level.storage.loot.functions.SetOminousBottleAmplifierFunction;
+import net.minecraft.world.level.storage.loot.functions.SetPotionFunction;
+import net.minecraft.world.level.storage.loot.functions.SetStewEffectFunction;
+import net.minecraft.world.level.storage.loot.functions.SetWritableBookPagesFunction;
+import net.minecraft.world.level.storage.loot.functions.SetWrittenBookPagesFunction;
+import net.minecraft.world.level.storage.loot.functions.SmeltItemFunction;
+import net.minecraft.world.level.storage.loot.functions.ToggleTooltips;
+import org.jetbrains.annotations.NotNull;
+
+public class FunctionTooltipUtils {
+   @NotNull
+   public static TooltipBuilder getApplyBonusTooltip(IServerUtils utils, ApplyBonusCount fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.enchantment).build(Lang.Value.ENCHANTMENT));
+         b.add(utils.getValueTooltip(utils, fun.formula).build(Lang.Value.FORMULA));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.APPLY_BONUS).isAdvancedTooltip();
+   }
+
+   @NotNull
+   public static TooltipBuilder getCopyNameTooltip(IServerUtils utils, CopyNameFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.source).build(Lang.Value.SOURCE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.COPY_NAME);
+   }
+
+   @NotNull
+   public static TooltipBuilder getCopyCustomDataTooltip(IServerUtils utils, CopyCustomDataFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.source.getType()).build(Lang.Value.SOURCE));
+         b.add(utils.getValueTooltip(utils, fun.operations).build(Lang.Branch.COPY_OPERATIONS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.COPY_CUSTOM_DATA);
+   }
+
+   @NotNull
+   public static TooltipBuilder getCopyStateTooltip(IServerUtils utils, CopyBlockState fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.block).build(Lang.Value.BLOCK));
+         b.add(utils.getValueTooltip(utils, fun.properties).build(Lang.Branch.PROPERTIES));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.COPY_STATE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getEnchantRandomlyTooltip(IServerUtils utils, EnchantRandomlyFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.options).build(Lang.Branch.ENCHANTMENTS));
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.onlyCompatible)).build(Lang.Value.ONLY_COMPATIBLE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.ENCHANT_RANDOMLY);
+   }
+
+   @NotNull
+   public static TooltipBuilder getEnchantWithLevelsTooltip(IServerUtils utils, EnchantWithLevelsFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.levels).build(Lang.Value.LEVELS));
+         b.add(utils.getValueTooltip(utils, fun.options).build(Lang.Branch.OPTIONS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.ENCHANT_WITH_LEVELS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getExplorationMapTooltip(IServerUtils utils, ExplorationMapFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.destination).build(Lang.Value.DESTINATION));
+         b.add(utils.getValueTooltip(utils, fun.mapDecoration).build(Lang.Value.MAP_DECORATION));
+         b.add(utils.getValueTooltip(utils, Byte.valueOf(fun.zoom)).build(Lang.Value.ZOOM));
+         b.add(utils.getValueTooltip(utils, Integer.valueOf(fun.searchRadius)).build(Lang.Value.SEARCH_RADIUS));
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.skipKnownStructures)).build(Lang.Value.SKIP_KNOWN_STRUCTURES));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.EXPLORATION_MAP);
+   }
+
+   @NotNull
+   public static TooltipBuilder getExplosionDecayTooltip(IServerUtils utils, ApplyExplosionDecay fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.EXPLOSION_DECAY);
+   }
+
+   @NotNull
+   public static TooltipBuilder getFillPlayerHeadTooltip(IServerUtils utils, FillPlayerHead fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.entityTarget).build(Lang.Value.TARGET));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.FILL_PLAYER_HEAD);
+   }
+
+   @NotNull
+   public static TooltipBuilder getFurnaceSmeltTooltip(IServerUtils utils, SmeltItemFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.FURNACE_SMELT);
+   }
+
+   @NotNull
+   public static TooltipBuilder getLimitCountTooltip(IServerUtils utils, LimitCount fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.limiter).build(Lang.Value.LIMIT));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.LIMIT_COUNT).isAdvancedTooltip();
+   }
+
+   @NotNull
+   public static TooltipBuilder getEnchantedCountIncreaseTooltip(IServerUtils utils, EnchantedCountIncreaseFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.enchantment).build(Lang.Value.ENCHANTMENT));
+         b.add(utils.getValueTooltip(utils, fun.value).build(Lang.Value.VALUE));
+         if (fun.limit > 0) {
+            b.add(utils.getValueTooltip(utils, Integer.valueOf(fun.limit)).build(Lang.Value.LIMIT));
+         }
+
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.ENCHANTED_COUNT_INCREASE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getReferenceTooltip(IServerUtils utils, FunctionReference fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.name).build(Lang.Value.NAME));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.REFERENCE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSequenceTooltip(IServerUtils utils, SequenceFunction fun) {
+      return TooltipBuilder.array(b -> b.add(utils.getValueTooltip(utils, fun.functions)), Lang.Functions.SEQUENCE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetAttributesTooltip(IServerUtils utils, SetAttributesFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.modifiers).build(Lang.Branch.MODIFIERS));
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.replace)).build(Lang.Value.REPLACE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_ATTRIBUTES);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetBannerPatternTooltip(IServerUtils utils, SetBannerPatternFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.append)).build(Lang.Value.APPEND));
+         b.add(utils.getValueTooltip(utils, fun.patterns).build(Lang.Branch.BANNER_PATTERNS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_BANNER_PATTERN);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetContentsTooltip(IServerUtils utils, SetContainerContents fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.component).build(Lang.Value.CONTAINER));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_CONTENTS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetCountTooltip(IServerUtils utils, SetItemCountFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.value).build(Lang.Value.COUNT));
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.add)).build(Lang.Value.ADD));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_COUNT).isAdvancedTooltip();
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetDamageTooltip(IServerUtils utils, SetItemDamageFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.damage).build(Lang.Value.DAMAGE));
+         b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.add)).build(Lang.Value.ADD));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_DAMAGE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetEnchantmentsTooltip(IServerUtils utils, SetEnchantmentsFunction fun) {
+      return TooltipBuilder.array(
+         b -> {
+            b.add(
+               GenericTooltipUtils.getMapTooltip(utils, fun.enchantments, GenericTooltipUtils::getEnchantmentLevelsEntryTooltip)
+                  .build(Lang.Branch.ENCHANTMENTS)
+            );
+            b.add(utils.getValueTooltip(utils, Boolean.valueOf(fun.add)).build(Lang.Value.ADD));
+            b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         },
+         Lang.Functions.SET_ENCHANTMENTS
+      );
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetInstrumentTooltip(IServerUtils utils, SetInstrumentFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.options).build(Lang.Value.OPTIONS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_INSTRUMENT);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetLootTableTooltip(IServerUtils utils, SetContainerLootTable fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.name).build(Lang.Value.NAME));
+         b.add(utils.getValueTooltip(utils, Long.valueOf(fun.seed)).build(Lang.Value.SEED));
+         b.add(utils.getValueTooltip(utils, fun.type).build(Lang.Value.BLOCK_ENTITY_TYPE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_LOOT_TABLE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetLoreTooltip(IServerUtils utils, SetLoreFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.mode).build(Lang.Value.LIST_OPERATION));
+         b.add(utils.getValueTooltip(utils, fun.lore).build(Lang.Branch.LORE));
+         b.add(utils.getValueTooltip(utils, fun.resolutionContext).build(Lang.Value.RESOLUTION_CONTEXT));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_LORE);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetNameTooltip(IServerUtils utils, SetNameFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.name).build(Lang.Value.NAME));
+         b.add(utils.getValueTooltip(utils, fun.resolutionContext).build(Lang.Value.RESOLUTION_CONTEXT));
+         b.add(utils.getValueTooltip(utils, fun.target).build(Lang.Value.TARGET));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_NAME);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetCustomDataTooltip(IServerUtils utils, SetCustomDataFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.tag.getAsString()).build(Lang.Value.TAG));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_CUSTOM_DATA);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetPotionTooltip(IServerUtils utils, SetPotionFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.potion).build(Lang.Value.POTION));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_POTION);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetStewEffectTooltip(IServerUtils utils, SetStewEffectFunction fun) {
+      return TooltipBuilder.array(b -> {
+         if (!fun.effects.isEmpty()) {
+            b.add(utils.getValueTooltip(utils, fun.effects));
+         }
+
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_STEW_EFFECT);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetItemTooltip(IServerUtils utils, SetItemFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.item).build(Lang.Value.ITEM));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.SET_ITEM);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetComponentsTooltip(IServerUtils utils, SetComponentsFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.components).build(Lang.Branch.COMPONENTS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+         b.showEmpty();
+      }, Lang.Functions.SET_COMPONENTS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getModifyContentsTooltip(IServerUtils utils, ModifyContainerContents fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.component).build(Lang.Value.CONTAINER));
+         b.add(TooltipBuilder.branch(c -> c.add(utils.getValueTooltip(utils, fun.modifier))).build(Lang.Branch.MODIFIER));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.MODIFY_CONTENTS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getFilteredTooltip(IServerUtils utils, FilteredFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.filter).build(Lang.Branch.FILTER));
+         b.add(TooltipBuilder.branch(c -> c.add(utils.getValueTooltip(utils, fun.modifier))).build(Lang.Branch.MODIFIER));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.FILTERED);
+   }
+
+   @NotNull
+   public static TooltipBuilder getCopyComponentsTooltip(IServerUtils utils, CopyComponentsFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.source).build(Lang.Value.SOURCE));
+         b.add(utils.getValueTooltip(utils, fun.include).build(Lang.Branch.INCLUDE));
+         b.add(utils.getValueTooltip(utils, fun.exclude).build(Lang.Branch.EXCLUDE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.COPY_COMPONENTS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetFireworksTooltip(IServerUtils utils, SetFireworksFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(GenericTooltipUtils.getStandaloneTooltip(utils, fun.explosions).build(Lang.Branch.EXPLOSIONS));
+         b.add(utils.getValueTooltip(utils, fun.flightDuration).build(Lang.Value.FLIGHT_DURATION));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_FIREWORKS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetFireworkExplosionTooltip(IServerUtils utils, SetFireworkExplosionFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.shape).build(Lang.Value.SHAPE));
+         b.add(utils.getValueTooltip(utils, fun.colors).build(Lang.Value.COLORS));
+         b.add(utils.getValueTooltip(utils, fun.fadeColors).build(Lang.Value.FADE_COLORS));
+         b.add(utils.getValueTooltip(utils, fun.trail).build(Lang.Value.TRAIL));
+         b.add(utils.getValueTooltip(utils, fun.twinkle).build(Lang.Value.TWINKLE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_FIREWORK_EXPLOSION);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetBookCoverTooltip(IServerUtils utils, SetBookCoverFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.author).build(Lang.Value.AUTHOR));
+         b.add(utils.getValueTooltip(utils, fun.title).build(Lang.Branch.TITLE));
+         b.add(utils.getValueTooltip(utils, fun.generation).build(Lang.Value.GENERATION));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_BOOK_COVER);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetWrittenBookPagesTooltip(IServerUtils utils, SetWrittenBookPagesFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(GenericTooltipUtils.getFilterableTooltip(utils, Lang.Branch.PAGE, fun.pages).build(Lang.Branch.PAGES));
+         b.add(utils.getValueTooltip(utils, fun.pageOperation).build(Lang.Value.LIST_OPERATION));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_WRITTEN_BOOK_PAGES);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetWritableBookPagesTooltip(IServerUtils utils, SetWritableBookPagesFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(GenericTooltipUtils.getFilterableTooltip(utils, Lang.Branch.PAGE, fun.pages).build(Lang.Branch.PAGES));
+         b.add(utils.getValueTooltip(utils, fun.pageOperation).build(Lang.Value.LIST_OPERATION));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_WRITABLE_BOOK_PAGES);
+   }
+
+   @NotNull
+   public static TooltipBuilder getToggleTooltipsTooltip(IServerUtils utils, ToggleTooltips fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(GenericTooltipUtils.getMapTooltip(utils, fun.values, GenericTooltipUtils::getToggleEntryTooltip).build(Lang.Branch.COMPONENTS));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.TOGGLE_TOOLTIPS);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetOminousBottleAmplifierTooltip(IServerUtils utils, SetOminousBottleAmplifierFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.amplifierGenerator).build(Lang.Value.AMPLIFIER));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_OMINOUS_BOTTLE_AMPLIFIER);
+   }
+
+   @NotNull
+   public static TooltipBuilder getSetCustomModelDataTooltip(IServerUtils utils, SetCustomModelDataFunction fun) {
+      return TooltipBuilder.array(b -> {
+         b.add(utils.getValueTooltip(utils, fun.valueProvider).build(Lang.Value.VALUE));
+         b.add(utils.getValueTooltip(utils, fun.predicates).build(Lang.Branch.CONDITIONS));
+      }, Lang.Functions.SET_CUSTOM_MODEL_DATA);
+   }
+}

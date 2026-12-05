@@ -284,6 +284,34 @@ public final class HiddenStacks {
       }
    }
 
+   /** Why a stack is left out of the item list, for /tei why: one line per reason, empty when shown. */
+   public static List<String> reasons(ItemStack stack) {
+      List<String> out = new java.util.ArrayList<>();
+      if (!RUNTIME.isEmpty() && RUNTIME.containsKey(new HiddenStacks.Key(stack))) {
+         out.add("removed at runtime by a JEI plugin");
+      }
+
+      if (CONFIG_HIDDEN != null && isConfigHidden(stack)) {
+         out.add(editMode() ? "hidden by config/tei/hidden.json (shown now: edit mode)" : "hidden by config/tei/hidden.json");
+      }
+
+      for (Predicate<ItemStack> p : PLUGIN_FILTERS) {
+         try {
+            if (p.test(stack)) {
+               out.add("hidden by an EMI plugin (e.g. KubeJS RecipeViewerEvents, c:hidden_from_recipe_viewers)");
+               break;
+            }
+         } catch (Throwable ignored) {
+         }
+      }
+
+      if (isPlayerHidden(stack)) {
+         out.add("hidden by the player (config/tei/hidden_items_player.json)");
+      }
+
+      return out;
+   }
+
    private static boolean editMode() {
       try {
          return TeiConfig.EDIT_MODE.get();

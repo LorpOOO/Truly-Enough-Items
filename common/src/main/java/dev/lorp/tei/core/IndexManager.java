@@ -74,17 +74,34 @@ public final class IndexManager {
       return building;
    }
 
+   /** Something asked for a rebuild that has not started yet (e.g. waiting for an update burst to settle). */
+   public static boolean isDirty() {
+      return dirty;
+   }
+
    public static void onSwap(Runnable listener) {
       LISTENERS.add(listener);
    }
 
+   /** When the index was last marked dirty: a burst of updates (a /reload sends tags, recipes, loot...) builds once. */
+   private static volatile long dirtyAt;
+   private static final long SETTLE_NS = 750000000L;
+
+   /**
+    * Data some source is still receiving right after an update (TEI's loot tables after a /reload): a rebuild in play
+    * waits for it instead of publishing an index without it and building again when it lands.
+    */
+   public static volatile java.util.function.BooleanSupplier waitForData = () -> false;
+
    public static void markDirty() {
       dirty = true;
+      dirtyAt = System.nanoTime();
    }
 
    /** A world was joined: build its index on the loading screen, before the player can move. */
    public static void onJoin() {
       dirty = true;
+      dirtyAt = System.nanoTime();
       if (!JOIN_LOADING) {
          return;
       }
@@ -96,6 +113,7 @@ public final class IndexManager {
 
    public static void onRecipes() {
       dirty = true;
+      dirtyAt = System.nanoTime();
       recipesSinceJoin = true;
       if (joinHold) {
          // The recipes are the last thing the build needs: start right away instead of on the next client tick.
@@ -171,6 +189,20 @@ public final class IndexManager {
          // A fresh join gets its recipes right after the login packet: wait for them, or the index is built twice.
          if (joinHold && !recipesSinceJoin && System.nanoTime() - joinedAt < RECIPE_WAIT_LIMIT_NS) {
             return;
+         }
+
+         // In play, let the rest of an update burst arrive first instead of rebuilding for each part of it.
+         if (!joinHold && current != RecipeIndex.EMPTY && System.nanoTime() - dirtyAt < SETTLE_NS) {
+            return;
+         }
+
+         if (!joinHold && current != RecipeIndex.EMPTY) {
+            try {
+               if (waitForData.getAsBoolean()) {
+                  return;
+               }
+            } catch (Throwable ignored) {
+            }
          }
 
          if (background == null || background.isDone()) {

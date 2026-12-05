@@ -3,7 +3,7 @@
   "id": "tei",
   "version": "${version}",
   "name": "Truly Enough Items",
-  "description": "A standalone, fast recipe viewer for NeoForge and Fabric. Works without JEI, REI or EMI. Advanced Loot Info by Yanny (MIT), Moderately Enough Effect Descriptions by Neon_Cranberries (MIT) and TEI's own Just Enough Effect Descriptions implementation are built in.",
+  "description": "A standalone, fast recipe viewer for NeoForge and Fabric. Works without JEI, REI or EMI.",
   "authors": [
     "Lorp_OOO"
   ],
