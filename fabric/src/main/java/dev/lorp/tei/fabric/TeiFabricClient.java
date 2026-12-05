@@ -57,6 +57,7 @@ public final class TeiFabricClient implements ClientModInitializer {
          .register((message, signed, sender, params, time) -> !ViewerWarningFilter.isViewerWarning(message));
       ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
          if (screen == client.screen) {
+            FabricClassPreloader.start();
             TeiClient.onScreenInit(screen);
          }
 

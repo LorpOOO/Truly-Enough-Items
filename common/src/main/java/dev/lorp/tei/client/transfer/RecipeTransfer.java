@@ -42,6 +42,11 @@ public final class RecipeTransfer {
    }
 
    public static void onOpening(@Nullable Screen cur, @Nullable Screen next) {
+      if (!(next instanceof AbstractContainerScreen<?>) && !(next instanceof RecipeScreen) && !(next instanceof RecipeTreeScreen)) {
+         // Cached transfers hold their container screen (menu, player, level) and displays: let them go with it.
+         CACHE.clear();
+      }
+
       if (next instanceof AbstractContainerScreen<?> acs) {
          lastHandled = new WeakReference<>(acs);
       } else if (next instanceof RecipeScreen || next instanceof RecipeTreeScreen) {
@@ -115,6 +120,11 @@ public final class RecipeTransfer {
 
       ItemStack carried = menu.getCarried();
       return sig * 31L + (carried.isEmpty() ? 0L : (long)ItemStack.hashItemAndComponents(carried) * 17L + (long)carried.getCount());
+   }
+
+   /** Cached transfers point at displays of the index being replaced. */
+   public static void clearCache() {
+      CACHE.clear();
    }
 
    public static void invalidate() {

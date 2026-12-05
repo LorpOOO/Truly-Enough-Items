@@ -15,6 +15,8 @@ public final class ClassPreloader {
    private static final Type MIXIN = Type.getType("Lorg/spongepowered/asm/mixin/Mixin;");
    private static final Set<Type> PLUGINS = Set.of(Type.getType("Lmezz/jei/api/JeiPlugin;"), Type.getType("Ldev/emi/emi/api/EmiEntrypoint;"));
    private static boolean started;
+   /** Cap per mod, for mods whose plugin sits in a broad package. */
+   private static final int MAX_PER_MOD = 600;
 
    private ClassPreloader() {
    }
@@ -44,6 +46,11 @@ public final class ClassPreloader {
                }
             }
 
+            try {
+               dev.lorp.tei.plugin.jei.JeiProxy.prewarm();
+            } catch (Throwable ignored) {
+            }
+
             TrulyEnoughItems.LOGGER.info("[TEI] Preloaded {} of {} classes in {} ms", new Object[]{ok, names.size(), (System.nanoTime() - s) / 1000000L});
          }, "TEI-Preload");
          t.setDaemon(true);
@@ -54,17 +61,40 @@ public final class ClassPreloader {
 
    private static List<String> collect() {
       List<String> plugins = new ArrayList<>();
+      List<String> pluginPackages = new ArrayList<>();
       List<String> own = new ArrayList<>();
 
       for (ModFileScanData data : ModList.get().getAllScanData()) {
          boolean tei = data.getIModInfoData().stream().anyMatch(f -> f.getMods().stream().anyMatch(m -> m.getModId().equals("tei")));
          Set<String> mixins = new HashSet<>();
+         Set<String> packages = new HashSet<>();
 
          for (AnnotationData a : data.getAnnotations()) {
             if (a.annotationType().equals(MIXIN)) {
                mixins.add(a.clazz().getClassName());
             } else if (PLUGINS.contains(a.annotationType())) {
-               plugins.add(a.clazz().getClassName());
+               String n = a.clazz().getClassName();
+               plugins.add(n);
+               int dot = n.lastIndexOf('.');
+               if (dot > 0) {
+                  packages.add(n.substring(0, dot + 1));
+               }
+            }
+         }
+
+         // A mod's JEI/EMI plugin package (categories, recipe wrappers, widgets) is what the first index build
+         // loads class by class on the render thread; reading and transforming those classes was most of that
+         // build's main-thread time. Load them here in the background instead.
+         if (!tei && !packages.isEmpty()) {
+            int taken = 0;
+
+            for (ClassData c : data.getClasses()) {
+               String n = c.clazz().getClassName();
+               if (taken < MAX_PER_MOD && !mixins.contains(n) && !n.contains(".mixin.") && !n.endsWith("package-info")
+                  && packages.stream().anyMatch(n::startsWith) && !plugins.contains(n)) {
+                  pluginPackages.add(n);
+                  taken++;
+               }
             }
          }
 
@@ -78,9 +108,10 @@ public final class ClassPreloader {
          }
       }
 
-      List<String> out = new ArrayList<>(plugins.size() + own.size());
+      List<String> out = new ArrayList<>(plugins.size() + own.size() + pluginPackages.size());
       out.addAll(plugins);
       out.addAll(own);
+      out.addAll(pluginPackages);
       return out;
    }
 }

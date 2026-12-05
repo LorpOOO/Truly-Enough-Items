@@ -15,6 +15,11 @@ public final class FluidListPlugin implements ITeiPlugin {
    private volatile List<ItemStack> stacks = List.of();
 
    @Override
+   public void clear() {
+      this.stacks = List.of();
+   }
+
+   @Override
    public ResourceLocation id() {
       return TrulyEnoughItems.id("fluids");
    }

@@ -37,13 +37,13 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
    public static CostTooltip of(TeiDisplay d, Item output) {
       RecipeTree.Plan plan = RecipeTree.planOf(output, d);
       if (plan != null && !plan.inputs().isEmpty()) {
-         Map<Item, Long> best = null;
+         Map<Object, Long> best = null;
          long bestBatches = 1L;
          long bestLeft = Long.MAX_VALUE;
 
          for (long b = 1L; b <= 64L; b++) {
-            Map<Item, Long> raw = new LinkedHashMap<>();
-            Map<Item, Long> surplus = new LinkedHashMap<>();
+            Map<Object, Long> raw = new LinkedHashMap<>();
+            Map<Object, Long> surplus = new LinkedHashMap<>();
 
             for (RecipeTree.Input in : plan.inputs()) {
                walk(in.item(), in.count() * b, raw, surplus, new HashSet<>(), 0);
@@ -64,8 +64,8 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
             List<ItemStack> stacks = new ArrayList<>();
             List<String> amounts = new ArrayList<>();
 
-            for (Entry<Item, Long> e : best.entrySet()) {
-               stacks.add(new ItemStack((ItemLike)e.getKey()));
+            for (Entry<Object, Long> e : best.entrySet()) {
+               stacks.add(dev.lorp.tei.core.TreeKey.stack(e.getKey()));
                amounts.add(format((double)e.getValue().longValue() / (double)bestBatches));
             }
 
@@ -78,7 +78,7 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
       }
    }
 
-   private static void walk(Item item, long amount, Map<Item, Long> raw, Map<Item, Long> surplus, Set<Item> path, int depth) {
+   private static void walk(Object item, long amount, Map<Object, Long> raw, Map<Object, Long> surplus, Set<Object> path, int depth) {
       long have = surplus.getOrDefault(item, 0L);
       if (have > 0L) {
          long use = Math.min(have, amount);

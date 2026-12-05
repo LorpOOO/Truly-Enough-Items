@@ -56,6 +56,14 @@ public final class LdLib2Screens {
    @Nullable
    private static Object lastUi;
 
+   /** Forgets the last LDLib2 UI (it reaches its screen, menu and player) when leaving a world. */
+   public static void reset() {
+      lastUi = null;
+      cachedFor = new WeakReference<>(null);
+      cachedBounds = null;
+      cachedAreas = List.of();
+   }
+
    private LdLib2Screens() {
    }
 

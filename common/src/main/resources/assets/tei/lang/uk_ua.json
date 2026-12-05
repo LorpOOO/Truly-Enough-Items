@@ -1799,5 +1799,14 @@
     "emi.fluid.amount.millibuckets": "%s мВ",
     "emi.fluid.amount.droplets": "%s крап.",
     "tooltip.emi.fluid_interaction.basalt.soul_soil": "Під лавою",
-    "tooltip.emi.fluid_interaction.basalt.blue_ice": "Поруч із лавою"
+    "tooltip.emi.fluid_interaction.basalt.blue_ice": "Поруч із лавою",
+    "tei.pack.tei_recipes": "Рецепти, які додає TEI",
+    "tei.pack.tei_recipes.tip": "Джерела рецептів, які TEI створює сам. Вимкнені взагалі не будуються; після зміни індекс рецептів перебудовується.",
+    "tei.pack.tei_recipes.vanilla_extra": "Взаємодія зі світом, маяк та інша додаткова ванільна інформація",
+    "tei.pack.tei_recipes.villager_trades": "Торгівля з селянами",
+    "tei.pack.tei_recipes.ore_generation": "Генерація руд і жеод",
+    "tei.pack.tei_recipes.structures": "Структури",
+    "tei.pack.tei_recipes.effects": "Ефекти зіль",
+    "tei.pack.tei_recipes.multiblocks": "Мультиблоки (Modern Industrialization)",
+    "tei.pack.tei_recipes.ftbquests": "Нагороди та ящики FTB Quests"
 }

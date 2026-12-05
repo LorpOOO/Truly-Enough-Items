@@ -72,6 +72,12 @@ public final class EffectPlugin implements ITeiPlugin {
    private volatile Map<ResourceLocation, List<FormattedCharSequence>> descriptionLines = Map.of();
 
    @Override
+   public void clear() {
+      this.listStacks = List.of();
+      this.descriptionLines = Map.of();
+   }
+
+   @Override
    public ResourceLocation id() {
       return TrulyEnoughItems.id("effects");
    }

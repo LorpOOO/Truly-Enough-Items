@@ -2529,5 +2529,14 @@
     "emi.category.emi.composting": "Composting",
     "emi.category.emi.info": "Info",
     "emi.category.emi.tag": "Tags",
-    "emi.category.emi.ingredient": "Ingredients"
+    "emi.category.emi.ingredient": "Ingredients",
+    "tei.pack.tei_recipes": "Recipes added by TEI",
+    "tei.pack.tei_recipes.tip": "Sources of recipes TEI makes itself. Switched off ones are not built at all; the recipe index rebuilds after a change.",
+    "tei.pack.tei_recipes.vanilla_extra": "World interaction, beacon and other extra vanilla info",
+    "tei.pack.tei_recipes.villager_trades": "Villager trades",
+    "tei.pack.tei_recipes.ore_generation": "Ore and geode generation",
+    "tei.pack.tei_recipes.structures": "Structures",
+    "tei.pack.tei_recipes.effects": "Potion effects",
+    "tei.pack.tei_recipes.multiblocks": "Multiblocks (Modern Industrialization)",
+    "tei.pack.tei_recipes.ftbquests": "FTB Quests rewards and loot crates"
 }

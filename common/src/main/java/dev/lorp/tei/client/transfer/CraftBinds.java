@@ -125,7 +125,7 @@ public final class CraftBinds {
    public static TeiDisplay preferred(ItemStack stack, boolean requireCraftable) {
       TeiDisplay best = null;
       int bestWeight = -1;
-      ResourceLocation def = DefaultRecipes.get(stack.getItem());
+      ResourceLocation def = DefaultRecipes.get(stack);
 
       for (TeiDisplay d : IndexManager.get().recipesFor(stack)) {
          if (d.usableForRecipeTree()) {

@@ -88,7 +88,7 @@ public final class TeiClient {
    }
 
    public static void onRecipesUpdated() {
-      IndexManager.markDirty();
+      IndexManager.onRecipes();
    }
 
    public static void onTagsUpdated(boolean fromServer) {
@@ -140,10 +140,15 @@ public final class TeiClient {
       RecipeScreen.clearStatics();
       dev.emi.emi.runtime.EmiTagKey.CACHE.clear();
       dev.lorp.tei.api.CategoryIcons.clear();
+      TagTooltip.invalidate();
+      dev.lorp.tei.compat.ldlib2.LdLib2Screens.reset();
+      dev.lorp.tei.client.gui.PinnedOverlay.INSTANCE.reset();
+      ItemListOverlay.resetStatics();
+      RecipeScreen.cancelPrewarm();
    }
 
    public static void onLoggingIn() {
-      IndexManager.markDirty();
+      IndexManager.onJoin();
    }
 
    public static void onScreenRenderLast(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
@@ -210,6 +215,7 @@ public final class TeiClient {
    }
 
    private static void onIndexSwap() {
+      RecipeTransfer.clearCache();
       Minecraft mc = Minecraft.getInstance();
       if (mc.level != null) {
          Favorites.ensureLoaded(mc.level.registryAccess());

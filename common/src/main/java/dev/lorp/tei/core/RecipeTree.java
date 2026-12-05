@@ -25,14 +25,14 @@ import net.minecraft.world.item.ItemStack;
 
 public final class RecipeTree {
    private static final int MAX_DEPTH = 24;
-   public static volatile Function<Item, ResourceLocation> defaultRecipe = item -> null;
+   /** Keys are {@link TreeKey}s: an Item, or a Fluid for fluid carrier stacks. */
+   public static volatile Function<Object, ResourceLocation> defaultRecipe = item -> null;
    private final RecipeIndex index;
-   private final Map<Item, RecipeTree.Plan> plans;
-   private final Map<Item, RecipeTree.Cost> costCache = new ConcurrentHashMap<>();
-   private final Map<Item, Optional<RecipeTree.Plan>> replanned = new ConcurrentHashMap<>();
+   private final Map<Object, RecipeTree.Plan> plans;
+   private final Map<Object, RecipeTree.Cost> costCache = new ConcurrentHashMap<>();
+   private final Map<Object, Optional<RecipeTree.Plan>> replanned = new ConcurrentHashMap<>();
    // Filled once in the constructor, then only read (also from parallel streams), so a plain primitive set is enough.
    private final LongOpenHashSet edges;
-   private static final TagKey<Item> ORES = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "ores"));
    private volatile int visibilityVersion = RecipeVisibility.version();
 
    RecipeTree(RecipeIndex index) {
@@ -40,8 +40,8 @@ public final class RecipeTree {
       List<TeiDisplay> displays = index.displays();
       LongOpenHashSet edges = new LongOpenHashSet();
       this.edges = edges;
-      List<Item> outs = new ArrayList<>();
-      List<Item> ins = new ArrayList<>();
+      List<Object> outs = new ArrayList<>();
+      List<Object> ins = new ArrayList<>();
 
       for (TeiDisplay dx : displays) {
          if (!dx.usableForRecipeTree()) {
@@ -52,8 +52,8 @@ public final class RecipeTree {
          ins.clear();
 
          for (TeiSlot sx : dx.slots()) {
-            if (!sx.stacks().isEmpty()) {
-               Item first = sx.stacks().getFirst().getItem();
+            Object first = sx.stacks().isEmpty() ? null : TreeKey.of(sx.stacks().getFirst());
+            if (first != null) {
                if (sx.role() == TeiSlot.Role.OUTPUT) {
                   outs.add(first);
                } else if (sx.role() == TeiSlot.Role.INPUT) {
@@ -62,26 +62,29 @@ public final class RecipeTree {
             }
          }
 
-         for (Item in : ins) {
-            for (Item o : outs) {
+         for (Object in : ins) {
+            for (Object o : outs) {
                edges.add(edge(in, o));
             }
          }
       }
 
-      Set<Item> craftable = new ReferenceOpenHashSet();
+      Set<Object> craftable = new ReferenceOpenHashSet();
 
       for (TeiDisplay d : displays) {
          for (TeiSlot s : d.slots()) {
             if (s.role() == TeiSlot.Role.OUTPUT) {
                for (ItemStack st : s.stacks()) {
-                  craftable.add(st.getItem());
+                  Object k = TreeKey.of(st);
+                  if (k != null) {
+                     craftable.add(k);
+                  }
                }
             }
          }
       }
 
-      Map<Item, RecipeTree.Plan> computed = new ConcurrentHashMap<>();
+      Map<Object, RecipeTree.Plan> computed = new ConcurrentHashMap<>();
       craftable.parallelStream().forEach(item -> {
          RecipeTree.Plan p = choose(item, index, edges, false);
          if (p != null) {
@@ -91,12 +94,12 @@ public final class RecipeTree {
       this.plans = new Reference2ObjectOpenHashMap(computed);
    }
 
-   private static long edge(Item from, Item to) {
-      return (long)BuiltInRegistries.ITEM.getId(from) << 32 | (long)BuiltInRegistries.ITEM.getId(to) & 4294967295L;
+   private static long edge(Object from, Object to) {
+      return (long)TreeKey.id(from) << 32 | (long)TreeKey.id(to) & 4294967295L;
    }
 
-   private static RecipeTree.Plan choose(Item item, RecipeIndex index, LongOpenHashSet edges, boolean visibleOnly) {
-      for (int i : index.outputIndices(item)) {
+   private static RecipeTree.Plan choose(Object item, RecipeIndex index, LongOpenHashSet edges, boolean visibleOnly) {
+      for (int i : outputIndices(index, item)) {
          TeiDisplay d = index.displays().get(i);
          if (d.usableForRecipeTree() && (!visibleOnly || index.isVisible(d))) {
             RecipeTree.Plan p = planOf(item, d);
@@ -105,7 +108,7 @@ public final class RecipeTree {
 
                for (RecipeTree.Input in : p.inputs()) {
                   if (edges.contains(edge(item, in.item()))
-                     || in.item().builtInRegistryHolder().is(ORES)) {
+                     || TreeKey.isOre(in.item())) {
                      rejected = true;
                      break;
                   }
@@ -121,32 +124,67 @@ public final class RecipeTree {
       return null;
    }
 
-   public static RecipeTree.Plan planOf(Item item, TeiDisplay d) {
-      if (item == ModIngredientStacks.CARRIER) {
+   /** Displays that output {@code key}: by item, or by the fluid's carrier stack. */
+   private static int[] outputIndices(RecipeIndex index, Object key) {
+      if (key instanceof Item item) {
+         return index.outputIndices(item);
+      }
+
+      List<TeiDisplay> all = index.displays();
+      List<TeiDisplay> rs = index.recipesFor(TreeKey.stack(key));
+      it.unimi.dsi.fastutil.ints.IntArrayList out = new it.unimi.dsi.fastutil.ints.IntArrayList(rs.size());
+      it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay> pos = FLUID_POS.get(index);
+      if (pos == null) {
+         pos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>(all.size());
+         pos.defaultReturnValue(-1);
+
+         for (int i = 0; i < all.size(); i++) {
+            pos.put(all.get(i), i);
+         }
+
+         FLUID_POS.put(index, pos);
+      }
+
+      for (TeiDisplay d : rs) {
+         int i = pos.getInt(d);
+         if (i >= 0) {
+            out.add(i);
+         }
+      }
+
+      return out.toIntArray();
+   }
+
+   private static final Map<RecipeIndex, it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay>> FLUID_POS =
+      new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+   public static RecipeTree.Plan planOf(Object item, TeiDisplay d) {
+      if (item == null || item == ModIngredientStacks.CARRIER) {
          return null;
       } else {
          long out = 0L;
-         Reference2LongLinkedOpenHashMap<Item> inputs = new Reference2LongLinkedOpenHashMap();
+         Reference2LongLinkedOpenHashMap<Object> inputs = new Reference2LongLinkedOpenHashMap();
 
          for (TeiSlot s : d.slots()) {
             if (!s.stacks().isEmpty()) {
                if (s.role() == TeiSlot.Role.OUTPUT) {
                   for (ItemStack st : s.stacks()) {
-                     if (st.getItem() == item) {
-                        out += s.amount() > 0 ? (long)s.amount() : (long)st.getCount();
+                     if (TreeKey.of(st) == item) {
+                        out += TreeKey.amount(d, s, st, item);
                         break;
                      }
                   }
                } else if (s.role() == TeiSlot.Role.INPUT) {
                   for (ItemStack stx : s.stacks()) {
-                     if (stx.getItem() == item) {
+                     if (TreeKey.of(stx) == item) {
                         return null;
                      }
                   }
 
                   ItemStack rep = s.stacks().getFirst();
-                  if (!rep.is(ModIngredientStacks.CARRIER) || !ModIngredientStacks.isCarrier(rep)) {
-                     inputs.addTo(rep.getItem(), s.amount() > 0 ? (long)s.amount() : (long)Math.max(1, rep.getCount()));
+                  Object key = TreeKey.of(rep);
+                  if (key != null) {
+                     inputs.addTo(key, TreeKey.amount(d, s, rep, key));
                   }
                }
             }
@@ -154,7 +192,7 @@ public final class RecipeTree {
 
          if (out > 0L && !inputs.isEmpty()) {
             List<RecipeTree.Input> list = new ArrayList<>(inputs.size());
-            inputs.reference2LongEntrySet().forEach(e -> list.add(new RecipeTree.Input((Item)e.getKey(), e.getLongValue())));
+            inputs.reference2LongEntrySet().forEach(e -> list.add(new RecipeTree.Input(e.getKey(), e.getLongValue())));
             return new RecipeTree.Plan(d, out, List.copyOf(list));
          } else {
             return null;
@@ -162,7 +200,7 @@ public final class RecipeTree {
       }
    }
 
-   public RecipeTree.Plan plan(Item item) {
+   public RecipeTree.Plan plan(Object item) {
       ResourceLocation chosen = defaultRecipe.apply(item);
       if (chosen != null) {
          TeiDisplay d = this.index.byRecipeId(chosen);
@@ -196,12 +234,12 @@ public final class RecipeTree {
       this.costCache.clear();
    }
 
-   public RecipeTree.Cost rawCost(Item item) {
+   public RecipeTree.Cost rawCost(Object item) {
       this.checkVisibility();
       return this.costCache.computeIfAbsent(item, this::compute);
    }
 
-   public RecipeTree.Cost cost(Item item, long amount, RecipeTree.Plan rootPlan) {
+   public RecipeTree.Cost cost(Object item, long amount, RecipeTree.Plan rootPlan) {
       RecipeTree.Walk w = new RecipeTree.Walk();
       w.rootItem = item;
       w.rootPlan = rootPlan;
@@ -213,7 +251,7 @@ public final class RecipeTree {
       }
    }
 
-   private RecipeTree.Cost compute(Item item) {
+   private RecipeTree.Cost compute(Object item) {
       if (this.plan(item) == null) {
          return RecipeTree.Cost.NONE;
       } else {
@@ -227,34 +265,35 @@ public final class RecipeTree {
       public static final RecipeTree.Cost NONE = new RecipeTree.Cost(List.of(), List.of(), false);
    }
 
-   public static record Input(Item item, long count) {
+   /** {@code item} is a {@link TreeKey}: an Item, or a Fluid (count in mB). */
+   public static record Input(Object item, long count) {
    }
 
    public static record Plan(TeiDisplay display, long outputCount, List<RecipeTree.Input> inputs) {
    }
 
    private final class Walk {
-      final Reference2LongLinkedOpenHashMap<Item> raw = new Reference2LongLinkedOpenHashMap();
-      final Reference2LongOpenHashMap<Item> surplus = new Reference2LongOpenHashMap();
-      final Set<Item> path = new ReferenceOpenHashSet();
+      final Reference2LongLinkedOpenHashMap<Object> raw = new Reference2LongLinkedOpenHashMap();
+      final Reference2LongOpenHashMap<Object> surplus = new Reference2LongOpenHashMap();
+      final Set<Object> path = new ReferenceOpenHashSet();
       boolean truncated;
-      Item rootItem;
+      Object rootItem;
       RecipeTree.Plan rootPlan;
 
       RecipeTree.Cost result() {
          List<RecipeTree.Input> list = new ArrayList<>(this.raw.size());
-         this.raw.reference2LongEntrySet().forEach(e -> list.add(new RecipeTree.Input((Item)e.getKey(), e.getLongValue())));
+         this.raw.reference2LongEntrySet().forEach(e -> list.add(new RecipeTree.Input(e.getKey(), e.getLongValue())));
          list.sort((a, b) -> Long.compare(b.count(), a.count()));
          List<RecipeTree.Input> left = new ArrayList<>();
          this.surplus.reference2LongEntrySet().forEach(e -> {
             if (e.getLongValue() > 0L) {
-               left.add(new RecipeTree.Input((Item)e.getKey(), e.getLongValue()));
+               left.add(new RecipeTree.Input(e.getKey(), e.getLongValue()));
             }
          });
          return new RecipeTree.Cost(Collections.unmodifiableList(list), Collections.unmodifiableList(left), this.truncated);
       }
 
-      void need(Item item, long amount, int depth) {
+      void need(Object item, long amount, int depth) {
          long have = this.surplus.getLong(item);
          if (have > 0L) {
             long use = Math.min(have, amount);

@@ -33,7 +33,7 @@ public final class TreeProgress {
    private static final Map<Favorites.Entry, TreeProgress.Info> INFO = new IdentityHashMap<>();
    private static int version;
    private static int seenState = -1;
-   private static Map<Item, Long> seenInventory = Map.of();
+   private static Map<Object, Long> seenInventory = Map.of();
    private static long lastCheck;
 
    private TreeProgress() {
@@ -74,7 +74,7 @@ public final class TreeProgress {
          return;
       }
 
-      Map<Item, Long> inv = RecipeTreeScreen.inventory();
+      Map<Object, Long> inv = RecipeTreeScreen.inventory();
       if (state == seenState && inv.equals(seenInventory)) {
          return;
       }
@@ -84,7 +84,7 @@ public final class TreeProgress {
       rebuild(inv);
    }
 
-   private static void rebuild(Map<Item, Long> inv) {
+   private static void rebuild(Map<Object, Long> inv) {
       List<RecipeTreeScreen.Step> steps = RecipeTreeScreen.remainingSteps(inv);
       if (steps.isEmpty()) {
          // Everything is crafted: leave crafting mode, as EMI does.

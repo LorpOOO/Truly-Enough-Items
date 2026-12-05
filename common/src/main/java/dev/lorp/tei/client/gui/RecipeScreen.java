@@ -193,7 +193,7 @@ public final class RecipeScreen extends Screen {
          RecipeIndex index = IndexManager.get();
          List<TeiDisplay> list = new ArrayList<>(uses ? index.usesOf(shown) : index.recipesFor(shown));
          if (!uses) {
-            list.sort((a, b) -> Boolean.compare(DefaultRecipes.isDefaultFor(b, shown.getItem()), DefaultRecipes.isDefaultFor(a, shown.getItem())));
+            list.sort((a, b) -> Boolean.compare(DefaultRecipes.isDefaultFor(b, dev.lorp.tei.core.TreeKey.of(shown)), DefaultRecipes.isDefaultFor(a, dev.lorp.tei.core.TreeKey.of(shown))));
          }
 
          return show(group(list, index), null);
@@ -223,7 +223,7 @@ public final class RecipeScreen extends Screen {
 
    private void finishResolve(@Nullable TeiDisplay recipe) {
       if (resolve != null) {
-         RecipeTreeScreen.setResolution(resolve.getItem(), recipe);
+         RecipeTreeScreen.setResolution(dev.lorp.tei.core.TreeKey.of(resolve), recipe);
       }
 
       resolve = null;
@@ -377,6 +377,7 @@ public final class RecipeScreen extends Screen {
          RecipeScreen rs;
          if (mc.screen instanceof RecipeScreen cur) {
             cur.history.push(new RecipeScreen.Snapshot(cur.groups, cur.tab, cur.page));
+            trimHistory(cur.history);
             cur.forwardHistory.clear();
             cur.groups = groups;
             cur.tab = 0;
@@ -441,6 +442,13 @@ public final class RecipeScreen extends Screen {
       this.prewarm();
    }
 
+   /** Each snapshot can hold a whole "show all" result; keep the back history to a sane depth. */
+   private static void trimHistory(Deque<RecipeScreen.Snapshot> h) {
+      while (h.size() > 64) {
+         h.removeLast();
+      }
+   }
+
    private static final java.util.concurrent.atomic.AtomicInteger PREWARM_TOKEN = new java.util.concurrent.atomic.AtomicInteger();
    private static final java.util.concurrent.ExecutorService PREWARM_POOL = java.util.concurrent.Executors.newFixedThreadPool(
       Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1)), r -> {
@@ -476,24 +484,52 @@ public final class RecipeScreen extends Screen {
          }
       }
 
+      // One shared queue per batch, drained by a few workers: a newer batch empties the old queue at once, instead of
+      // thousands of queued per-page tasks each holding its displays (possibly of a replaced index) until dequeued.
+      java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
       for (List<RecipeScreen.Laid> page : order) {
-         List<TeiDisplay> ds = page.stream().map(l -> l.d).toList();
-         PREWARM_POOL.execute(() -> {
-            for (TeiDisplay d : ds) {
-               if (PREWARM_TOKEN.get() != token) {
-                  return;
-               }
+         queue.add(page.stream().map(l -> l.d).toList());
+      }
 
-               try {
-                  for (dev.lorp.tei.api.TeiSlot sl : List.copyOf(d.slots())) {
-                     if (sl.stacks().size() > 1 && TagTooltip.find(sl.stacks()) == null) {
-                        TagTooltip.list(sl.stacks());
-                     }
+      java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>> old = PREWARM_QUEUE.getAndSet(queue);
+      if (old != null) {
+         old.clear();
+      }
+
+      for (int w = 0; w < PREWARM_WORKERS && !queue.isEmpty(); w++) {
+         PREWARM_POOL.execute(() -> {
+            List<TeiDisplay> ds;
+            while (PREWARM_TOKEN.get() == token && (ds = queue.poll()) != null) {
+               for (TeiDisplay d : ds) {
+                  if (PREWARM_TOKEN.get() != token) {
+                     queue.clear();
+                     return;
                   }
-               } catch (Throwable ignored) {
+
+                  try {
+                     for (dev.lorp.tei.api.TeiSlot sl : List.copyOf(d.slots())) {
+                        if (sl.stacks().size() > 1 && TagTooltip.find(sl.stacks()) == null) {
+                           TagTooltip.list(sl.stacks());
+                        }
+                     }
+                  } catch (Throwable ignored) {
+                  }
                }
             }
          });
+      }
+   }
+
+   private static final int PREWARM_WORKERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
+   private static final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>>> PREWARM_QUEUE =
+      new java.util.concurrent.atomic.AtomicReference<>();
+
+   /** Stops the page preloading (on leaving a world), so its queue lets go of the old index's displays. */
+   public static void cancelPrewarm() {
+      PREWARM_TOKEN.incrementAndGet();
+      java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>> q = PREWARM_QUEUE.getAndSet(null);
+      if (q != null) {
+         q.clear();
       }
    }
 
@@ -1295,6 +1331,7 @@ public final class RecipeScreen extends Screen {
    public void forward() {
       if (!this.forwardHistory.isEmpty()) {
          this.history.push(new RecipeScreen.Snapshot(this.groups, this.tab, this.page));
+         trimHistory(this.history);
          this.restore(this.forwardHistory.pop());
       }
    }
@@ -1324,11 +1361,11 @@ public final class RecipeScreen extends Screen {
          if (matches.test(TeiKeys.DEFAULT_STACK)) {
             this.click();
             if (resolve != null) {
-               DefaultRecipes.toggleStack(out, resolve.getItem());
+               DefaultRecipes.toggleStack(out, dev.lorp.tei.core.TreeKey.of(resolve));
                resolve = null;
                this.minecraft.setScreen(this.parent);
             } else {
-               DefaultRecipes.toggleStack(out, stack.getItem());
+               DefaultRecipes.toggleStack(out, dev.lorp.tei.core.TreeKey.of(stack));
             }
 
             return true;

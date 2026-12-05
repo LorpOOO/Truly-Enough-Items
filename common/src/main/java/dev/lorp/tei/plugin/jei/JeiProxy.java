@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-final class JeiProxy {
+public final class JeiProxy {
    private static final Object[] NO_ARGS = new Object[0];
    private static final ClassValue<Constructor<?>> CTORS = new ClassValue<Constructor<?>>() {
       protected Constructor<?> computeValue(Class<?> type) {
@@ -27,6 +27,61 @@ final class JeiProxy {
    };
 
    private JeiProxy() {
+   }
+
+   /** Interfaces TEI hands to JEI plugins as proxies. */
+   private static final String[] PROXIED = {
+      "mezz.jei.api.runtime.IBookmarkOverlay",
+      "mezz.jei.api.gui.widgets.IDrawableWidget",
+      "mezz.jei.api.recipe.category.extensions.vanilla.crafting.IExtendableCraftingRecipeCategory",
+      "mezz.jei.api.registration.IExtraIngredientRegistration",
+      "mezz.jei.api.recipe.IFocus",
+      "mezz.jei.api.recipe.IFocusFactory",
+      "mezz.jei.api.recipe.IFocusGroup",
+      "mezz.jei.api.registration.IGuiHandlerRegistration",
+      "mezz.jei.api.helpers.IGuiHelper",
+      "mezz.jei.api.gui.builder.IIngredientAcceptor",
+      "mezz.jei.api.registration.IIngredientAliasRegistration",
+      "mezz.jei.api.gui.builder.IIngredientConsumer",
+      "mezz.jei.api.runtime.IIngredientFilter",
+      "mezz.jei.api.ingredients.IIngredientHelper",
+      "mezz.jei.api.runtime.IIngredientListOverlay",
+      "mezz.jei.api.runtime.IIngredientManager",
+      "mezz.jei.api.ingredients.IIngredientRenderer",
+      "mezz.jei.api.runtime.IIngredientVisibility",
+      "mezz.jei.api.helpers.IJeiHelpers",
+      "mezz.jei.api.runtime.IJeiRuntime",
+      "mezz.jei.api.registration.IModIngredientRegistration",
+      "mezz.jei.api.gui.placement.IPlaceable",
+      "mezz.jei.api.recipe.IRecipeCatalystLookup",
+      "mezz.jei.api.recipe.IRecipeCategoriesLookup",
+      "mezz.jei.api.gui.widgets.IRecipeExtrasBuilder",
+      "mezz.jei.api.recipe.IRecipeLookup",
+      "mezz.jei.api.recipe.IRecipeManager",
+      "mezz.jei.api.runtime.IRecipesGui",
+      "mezz.jei.api.gui.ingredient.IRecipeSlotDrawable",
+      "mezz.jei.api.gui.ingredient.IRecipeSlotDrawablesView",
+      "mezz.jei.api.gui.ingredient.IRecipeSlotsView",
+      "mezz.jei.api.recipe.transfer.IRecipeTransferContext",
+      "mezz.jei.api.registration.IRecipeTransferRegistration",
+      "mezz.jei.api.gui.widgets.IScrollGridWidget",
+      "mezz.jei.api.registration.ISubtypeRegistration",
+      "mezz.jei.api.gui.widgets.ITextWidget",
+      "mezz.jei.api.gui.builder.ITooltipBuilder",
+      "mezz.jei.api.ingredients.ITypedIngredient"
+   };
+
+   /**
+    * Defines the proxy classes ahead of time, off the render thread: defining one on first use cost the first index
+    * build a millisecond or so each, dozens of times.
+    */
+   public static void prewarm() {
+      for (String n : PROXIED) {
+         try {
+            CTORS.get(Class.forName(n, false, JeiProxy.class.getClassLoader()));
+         } catch (Throwable ignored) {
+         }
+      }
    }
 
    static <T> T of(Class<T> iface, Map<String, JeiProxy.Handler> handlers) {

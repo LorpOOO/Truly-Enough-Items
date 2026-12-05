@@ -31,11 +31,13 @@ import org.jetbrains.annotations.Nullable;
 public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) implements TooltipComponent {
    private static final int MAX_DISPLAYED = 63;
    // Concurrent so the recipe screen can work out tags for upcoming pages on several cores; TeiTags is thread-safe.
-   private static final Map<List<ItemStack>, Optional<TagKey<Item>>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+   // Weak identity keys: callers keep passing freshly built slot lists, and strong keys pinned every one of them
+   // (and their stacks) until the next tag reload. The values never reference the key list.
+   private static final Map<List<ItemStack>, Optional<TagKey<Item>>> CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static volatile int generation;
-   private static final Map<List<TeiFluidStack>, Optional<TagKey<Fluid>>> FLUID_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-   private static final Map<List<ItemStack>, Optional<List<TagTooltip.Entry>>> LIST_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-   private static final Map<List<TeiFluidStack>, Optional<List<TagTooltip.Entry>>> FLUID_LIST_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final Map<List<TeiFluidStack>, Optional<TagKey<Fluid>>> FLUID_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+   private static final Map<List<ItemStack>, Optional<List<TagTooltip.Entry>>> LIST_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+   private static final Map<List<TeiFluidStack>, Optional<List<TagTooltip.Entry>>> FLUID_LIST_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
 
    public TagTooltip(List<ItemStack> stacks) {
       this(stacks, List.of());

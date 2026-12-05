@@ -25,6 +25,8 @@ public final class TeiConfig {
    public static final TeiConfigSpec.BooleanValue SHOW_RAW_MATERIALS;
    public static final TeiConfigSpec.BooleanValue SHOW_RECIPE_IDS;
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> HIDDEN_CATEGORIES;
+   /** TEI's own recipe sources (plugin ids) that are switched off: not built at all. */
+   public static final TeiConfigSpec.ConfigValue<List<? extends String>> DISABLED_TEI_RECIPES;
    public static final TeiConfigSpec.EnumValue<TeiConfig.RecipeBookAction> RECIPE_BOOK_ACTION;
    public static final TeiConfigSpec.EnumValue<TeiConfig.ItemListSort> ITEM_LIST_SORT;
    public static final TeiConfigSpec.BooleanValue ITEM_LIST_SCROLLING;
@@ -133,6 +135,28 @@ public final class TeiConfig {
       return HIDDEN_CATEGORIES.get().contains(category.toString());
    }
 
+   /** TEI's own recipe sources that can be switched off, in the order the pack settings list them. */
+   public static final List<String> TEI_RECIPE_SOURCES = List.of(
+      "tei:vanilla_extra", "tei:villager_trades", "tei:ore_generation", "tei:structures", "tei:effects", "tei:multiblocks", "tei:ftbquests"
+   );
+
+   public static boolean isTeiRecipesDisabled(ResourceLocation plugin) {
+      return DISABLED_TEI_RECIPES.get().contains(plugin.toString());
+   }
+
+   public static void setTeiRecipesDisabled(ResourceLocation plugin, boolean disabled) {
+      List<String> list = new ArrayList<>(DISABLED_TEI_RECIPES.get());
+      list.remove(plugin.toString());
+      if (disabled) {
+         list.add(plugin.toString());
+      }
+
+      DISABLED_TEI_RECIPES.set(list);
+      SPEC.save();
+      // Switched-off sources are left out of the index build, so build it again.
+      dev.lorp.tei.core.IndexManager.markDirty();
+   }
+
    public static void setHidden(ResourceLocation category, boolean hidden) {
       List<String> list = new ArrayList<>(HIDDEN_CATEGORIES.get());
       list.remove(category.toString());
@@ -231,6 +255,14 @@ public final class TeiConfig {
          return false;
       });
       track(HIDDEN_CATEGORIES, () -> HIDDEN_CATEGORIES.set(List.of()));
+      DISABLED_TEI_RECIPES = b.defineListAllowEmpty("disabledTeiRecipes", List.of(), () -> "tei:structures", o -> {
+         if (o instanceof String s && ResourceLocation.tryParse(s) != null) {
+            return true;
+         }
+
+         return false;
+      });
+      track(DISABLED_TEI_RECIPES, () -> DISABLED_TEI_RECIPES.set(List.of()));
       b.pop();
       b.comment("Options ported from EMI's config (emi.css), same names and defaults.").push("general");
       CHEAT_MODE = enumValue(b, "cheatMode", TeiConfig.CheatMode.CREATIVE);

@@ -10,6 +10,7 @@
   ],
   "client": [
     "GuiGraphicsMixin",
+    "ReceivingLevelScreenMixin",
     "RecipeBookComponentMixin",
     "compat.JadeRecipeViewerMixin",
     "compat.JadeModNameMixin"

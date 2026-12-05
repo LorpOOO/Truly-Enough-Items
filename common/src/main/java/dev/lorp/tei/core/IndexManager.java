@@ -46,6 +46,18 @@ public final class IndexManager {
    private static long lastSliceAt;
    private static volatile boolean itemsOnly;
    private static int itemsOnlyGen = -1;
+   /** Building the index on the world-loading screen (and holding that screen until it is done). */
+   static final boolean JOIN_LOADING = true;
+   /** Main-thread budget per frame while the world-loading screen is up: nothing else needs those frames. */
+   private static final long LOADING_SLICE_NS = 150000000L;
+   /** Longest the join screen is kept open for TEI after the world itself is ready. */
+   private static final long JOIN_HOLD_LIMIT_NS = 90000000000L;
+   /** How long a fresh join waits for the server's recipes before building without them. */
+   private static final long RECIPE_WAIT_LIMIT_NS = 10000000000L;
+   /** Set on login until the first full index of that world is in: the join screen stays up meanwhile. */
+   private static volatile boolean joinHold;
+   private static long joinedAt;
+   private static boolean recipesSinceJoin;
 
    private IndexManager() {
    }
@@ -70,6 +82,57 @@ public final class IndexManager {
       dirty = true;
    }
 
+   /** A world was joined: build its index on the loading screen, before the player can move. */
+   public static void onJoin() {
+      dirty = true;
+      if (!JOIN_LOADING) {
+         return;
+      }
+
+      joinHold = true;
+      joinedAt = System.nanoTime();
+      recipesSinceJoin = false;
+   }
+
+   public static void onRecipes() {
+      dirty = true;
+      recipesSinceJoin = true;
+      if (joinHold) {
+         // The recipes are the last thing the build needs: start right away instead of on the next client tick.
+         tick();
+      }
+   }
+
+   /** Whether the world-loading screen should stay up because TEI's first index of this world is not ready. */
+   public static boolean holdJoinScreen() {
+      if (!joinHold) {
+         return false;
+      } else if (System.nanoTime() - joinedAt > JOIN_HOLD_LIMIT_NS) {
+         joinHold = false;
+         return false;
+      } else {
+         return true;
+      }
+   }
+
+   /** Progress of the running build for the loading screen, 0..1. */
+   public static float progress() {
+      IndexManager.Build b = pending;
+      if (b != null) {
+         int n = Math.max(1, b.plugins.size());
+         return b.collected == null ? 0.0F : 0.05F + 0.75F * Math.min(b.plugin, n) / n;
+      } else {
+         return building ? 0.85F : (dirty ? 0.0F : 1.0F);
+      }
+   }
+
+   static boolean onLoadingScreen(Minecraft mc) {
+      return mc.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen
+         || mc.screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen
+         || mc.screen instanceof net.minecraft.client.gui.screens.ProgressScreen
+         || mc.screen instanceof net.minecraft.client.gui.screens.GenericMessageScreen;
+   }
+
    public static void clear() {
       GENERATION.incrementAndGet();
       IndexManager.Build b = pending;
@@ -82,6 +145,8 @@ public final class IndexManager {
       itemsOnly = false;
       dirty = false;
       building = false;
+      joinHold = false;
+      recipesSinceJoin = false;
       // The finished future holds the last built index; a stale build still running just completes unreferenced.
       background = null;
 
@@ -103,6 +168,11 @@ public final class IndexManager {
             slice(mc);
          }
       } else if (dirty && !building && mc.level != null && mc.player != null && mc.getConnection() != null) {
+         // A fresh join gets its recipes right after the login packet: wait for them, or the index is built twice.
+         if (joinHold && !recipesSinceJoin && System.nanoTime() - joinedAt < RECIPE_WAIT_LIMIT_NS) {
+            return;
+         }
+
          if (background == null || background.isDone()) {
             dirty = false;
             start(mc);
@@ -133,7 +203,33 @@ public final class IndexManager {
 
       int gen = GENERATION.incrementAndGet();
       building = true;
-      pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), PluginManager.plugins());
+      pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), enabledPlugins());
+   }
+
+   /** Every plugin except TEI's own recipe sources switched off in the pack settings. */
+   private static List<ITeiPlugin> enabledPlugins() {
+      List<ITeiPlugin> all = PluginManager.plugins();
+      List<ITeiPlugin> out = new ArrayList<>(all.size());
+
+      for (ITeiPlugin p : all) {
+         boolean off = false;
+
+         try {
+            off = dev.lorp.tei.client.TeiConfig.isTeiRecipesDisabled(p.id());
+         } catch (Throwable ignored) {
+         }
+
+         if (!off) {
+            out.add(p);
+         } else {
+            try {
+               p.clear();
+            } catch (Throwable ignored) {
+            }
+         }
+      }
+
+      return out;
    }
 
    private static void slice(Minecraft mc) {
@@ -149,7 +245,7 @@ public final class IndexManager {
          } else {
             long s = System.nanoTime();
             boolean first = current.displays().isEmpty();
-            long deadline = s + (first ? 45000000L : 8000000L);
+            long deadline = s + (JOIN_LOADING && onLoadingScreen(mc) ? LOADING_SLICE_NS : first ? 45000000L : 8000000L);
             if (b.sample) {
                IndexTimings.sampleActive = true;
             }
@@ -179,6 +275,7 @@ public final class IndexManager {
                   TrulyEnoughItems.LOGGER.error("[TEI] Index preparation failed", var16);
                   pending = null;
                   building = false;
+                  joinHold = false;
                   if (b.sample) {
                      IndexTimings.stopSampling();
                   }
@@ -249,7 +346,8 @@ public final class IndexManager {
    }
 
    private static void publishItemsOnly(Minecraft mc, IndexManager.Build b) {
-      if (current.displays().isEmpty()) {
+      // Behind the join screen nobody sees an early item list: skip that extra build and its one-second wait.
+      if (current.displays().isEmpty() && !joinHold) {
          int gen = b.gen;
          List<ItemStack> items = b.collected;
          RecipeManager recipes = b.recipes;
@@ -340,6 +438,7 @@ public final class IndexManager {
                   IndexTimings.buildNs = System.nanoTime() - buildStart;
                   IndexTimings.sinceDirtyNs = System.nanoTime() - t0;
                   if (error != null) {
+                     joinHold = false;
                      TrulyEnoughItems.LOGGER.error("[TEI] Index build failed", error);
                   } else {
                      if (itemsOnly && itemsOnlyGen == gen) {
@@ -349,6 +448,8 @@ public final class IndexManager {
 
                      current = index;
                      itemsOnly = false;
+                     joinHold = false;
+
                      if (IndexTimings.itemListNs == 0L) {
                         IndexTimings.itemListNs = IndexTimings.sinceDirtyNs;
                      }

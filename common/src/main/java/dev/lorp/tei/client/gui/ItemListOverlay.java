@@ -1819,6 +1819,11 @@ public final class ItemListOverlay {
    private static int favRecipeCount;
    @Nullable
    private static java.util.Set<Favorites.Entry> favSeen;
+
+   /** Statics holding stacks of the world being left. */
+   public static void resetStatics() {
+      favSeen = null;
+   }
    private static final int SINGLE_ARROW = 12;
 
    /**

@@ -54,7 +54,7 @@ public final class DisplayRenderer {
 
    public static void defaultedHighlight(GuiGraphics g, ItemStack stack, int x, int y) {
       if (TeiConfig.HIGHLIGHT_DEFAULTED.get() && !stack.isEmpty()) {
-         if (DefaultRecipes.get(stack.getItem()) != null) {
+         if (DefaultRecipes.get(stack) != null) {
             g.pose().pushPose();
             g.pose().translate(0.0F, 0.0F, 200.0F);
             g.fill(x, y, x + 18, y + 18, 855703296);

@@ -71,6 +71,7 @@ public final class PackConfigScreen extends Screen {
    private String newFileName = "";
    private final List<TeiConfigSpec.ConfigValue<?>> owned = List.of(
       TeiConfig.HIDDEN_CATEGORIES,
+      TeiConfig.DISABLED_TEI_RECIPES,
       TeiConfig.DEV_MODE,
       TeiConfig.EDIT_MODE,
       TeiConfig.LOG_UNTRANSLATED_TAGS,
@@ -501,6 +502,30 @@ public final class PackConfigScreen extends Screen {
             }
             break;
          case CATEGORIES:
+            // TEI's own recipe sources: switched off ones are not built at all (unlike hidden categories below).
+            PackConfigScreen.Header teiHead = new PackConfigScreen.Header(
+               "tei_recipes", Component.translatable("tei.pack.tei_recipes"), true, Component.translatable("tei.pack.tei_recipes.tip")
+            );
+            this.entries.add(teiHead);
+            PackConfigScreen.Entry teiLast = null;
+
+            for (String src : TeiConfig.TEI_RECIPE_SOURCES) {
+               net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.parse(src);
+               PackConfigScreen.BoolRow row = new PackConfigScreen.BoolRow(
+                  Component.translatable("tei.pack.tei_recipes." + id.getPath()),
+                  Component.literal(src).withStyle(ChatFormatting.GRAY),
+                  () -> !TeiConfig.isTeiRecipesDisabled(id),
+                  v -> TeiConfig.setTeiRecipesDisabled(id, !v)
+               );
+               row.connector = true;
+               this.add(row, teiHead);
+               teiLast = row;
+            }
+
+            if (teiLast != null) {
+               teiLast.endGroup = true;
+            }
+
             TreeMap<String, List<TeiCategory>> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
             for (TeiCategory c : IndexManager.get().categories()) {

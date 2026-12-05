@@ -25,6 +25,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import dev.lorp.tei.core.TreeKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -52,7 +53,7 @@ public final class RecipeTreeScreen extends Screen {
    private static boolean loaded = false;
    private static int stateVersion = 0;
    private static final Set<String> FOLDED = new HashSet<>();
-   private static final Map<Item, TeiDisplay> RESOLUTIONS = new HashMap<>();
+   private static final Map<Object, TeiDisplay> RESOLUTIONS = new HashMap<>();
    private final Screen parent;
    @Nullable
    private RecipeTreeScreen.MNode root;
@@ -96,10 +97,10 @@ public final class RecipeTreeScreen extends Screen {
          goal = now;
       }
 
-      Iterator<Entry<Item, TeiDisplay>> it = RESOLUTIONS.entrySet().iterator();
+      Iterator<Entry<Object, TeiDisplay>> it = RESOLUTIONS.entrySet().iterator();
 
       while (it.hasNext()) {
-         Entry<Item, TeiDisplay> e = it.next();
+         Entry<Object, TeiDisplay> e = it.next();
          TeiDisplay now = e.getValue().id() != null ? index.byRecipeId(e.getValue().id()) : null;
          if (now == null) {
             it.remove();
@@ -150,7 +151,7 @@ public final class RecipeTreeScreen extends Screen {
          com.google.gson.JsonObject o = new com.google.gson.JsonObject();
          if (goal != null && goal.id() != null && !goalStack.isEmpty()) {
             o.addProperty("goal", goal.id().toString());
-            o.addProperty("item", BuiltInRegistries.ITEM.getKey(goalStack.getItem()).toString());
+            o.addProperty("item", TreeKey.save(TreeKey.of(goalStack)));
             o.addProperty("batches", batches);
             o.addProperty("crafting", craftingMode);
          }
@@ -159,7 +160,7 @@ public final class RecipeTreeScreen extends Screen {
          com.google.gson.JsonObject res = new com.google.gson.JsonObject();
          RESOLUTIONS.forEach((item, d) -> {
             if (d.id() != null) {
-               res.addProperty(BuiltInRegistries.ITEM.getKey(item).toString(), d.id().toString());
+               res.addProperty(TreeKey.save(item), d.id().toString());
             }
          });
          o.add("resolutions", res);
@@ -180,12 +181,12 @@ public final class RecipeTreeScreen extends Screen {
          autoResolve = o.has("auto") && o.get("auto").getAsBoolean();
          if (o.has("resolutions")) {
             for (Entry<String, com.google.gson.JsonElement> e : o.getAsJsonObject("resolutions").entrySet()) {
-               net.minecraft.resources.ResourceLocation itemId = net.minecraft.resources.ResourceLocation.tryParse(e.getKey());
+               Object key = TreeKey.parse(e.getKey());
                net.minecraft.resources.ResourceLocation recipeId = net.minecraft.resources.ResourceLocation.tryParse(e.getValue().getAsString());
-               if (itemId != null && recipeId != null && BuiltInRegistries.ITEM.containsKey(itemId)) {
+               if (key != null && recipeId != null) {
                   TeiDisplay d = index.byRecipeId(recipeId);
                   if (d != null) {
-                     RESOLUTIONS.put(BuiltInRegistries.ITEM.get(itemId), d);
+                     RESOLUTIONS.put(key, d);
                   }
                }
             }
@@ -193,11 +194,11 @@ public final class RecipeTreeScreen extends Screen {
 
          if (o.has("goal") && o.has("item")) {
             net.minecraft.resources.ResourceLocation recipeId = net.minecraft.resources.ResourceLocation.tryParse(o.get("goal").getAsString());
-            net.minecraft.resources.ResourceLocation itemId = net.minecraft.resources.ResourceLocation.tryParse(o.get("item").getAsString());
+            Object key = TreeKey.parse(o.get("item").getAsString());
             TeiDisplay d = recipeId != null ? index.byRecipeId(recipeId) : null;
-            if (d != null && itemId != null && BuiltInRegistries.ITEM.containsKey(itemId)) {
+            if (d != null && key != null) {
                goal = d;
-               goalStack = new ItemStack(BuiltInRegistries.ITEM.get(itemId));
+               goalStack = TreeKey.stack(key);
                batches = o.has("batches") ? Math.max(1L, o.get("batches").getAsLong()) : 1L;
                craftingMode = o.has("crafting") && o.get("crafting").getAsBoolean();
             }
@@ -207,14 +208,14 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   public static void setResolution(Item item, @Nullable TeiDisplay recipe) {
+   public static void setResolution(Object item, @Nullable TeiDisplay recipe) {
       if (recipe == null) {
          RESOLUTIONS.remove(item);
       } else {
          RESOLUTIONS.put(item, recipe);
       }
 
-      if (recipe != null && goal != null && item == goalStack.getItem()) {
+      if (recipe != null && goal != null && item == TreeKey.of(goalStack)) {
          goal = recipe;
       }
 
@@ -255,7 +256,7 @@ public final class RecipeTreeScreen extends Screen {
       this.root = null;
       if (goal != null && !goalStack.isEmpty()) {
          RecipeTree tree = IndexManager.get().tree();
-         RecipeTree.Plan rootPlan = RecipeTree.planOf(goalStack.getItem(), goal);
+         RecipeTree.Plan rootPlan = RecipeTree.planOf(TreeKey.of(goalStack), goal);
          if (rootPlan == null) {
             this.nodes = List.of();
          } else {
@@ -274,23 +275,23 @@ public final class RecipeTreeScreen extends Screen {
          return null;
       }
 
-      RecipeTree.Plan rootPlan = RecipeTree.planOf(goalStack.getItem(), goal);
+      RecipeTree.Plan rootPlan = RecipeTree.planOf(TreeKey.of(goalStack), goal);
       if (rootPlan == null) {
          return null;
       }
 
-      return build(IndexManager.get().tree(), goalStack.getItem(), rootPlan.outputCount(), rootPlan, 0, new HashSet<>(), "", new int[]{1500});
+      return build(IndexManager.get().tree(), TreeKey.of(goalStack), rootPlan.outputCount(), rootPlan, 0, new HashSet<>(), "", new int[]{1500});
    }
 
    private static RecipeTreeScreen.MNode build(
-      RecipeTree tree, Item item, long amount, @Nullable RecipeTree.Plan forced, int depth, Set<Item> path, String parentPath, int[] budget
+      RecipeTree tree, Object item, long amount, @Nullable RecipeTree.Plan forced, int depth, Set<Object> path, String parentPath, int[] budget
    ) {
-      String p = Integer.toHexString(31 * parentPath.hashCode() + BuiltInRegistries.ITEM.getId(item)) + ":" + depth;
+      String p = Integer.toHexString(31 * parentPath.hashCode() + TreeKey.id(item)) + ":" + depth;
       budget[0]--;
       TeiDisplay chosen = forced == null ? RESOLUTIONS.get(item) : null;
       RecipeTree.Plan plan = forced != null
          ? forced
-         : (chosen != null ? RecipeTree.planOf(item, chosen) : (!autoResolve && DefaultRecipes.get(item) == null ? null : tree.plan(item)));
+         : (chosen != null ? RecipeTree.planOf(item, chosen) : (!autoResolve && RecipeTree.defaultRecipe.apply(item) == null ? null : tree.plan(item)));
       if (plan != null && !path.contains(item) && depth < 16 && budget[0] > 0) {
          RecipeTreeScreen.MNode n = new RecipeTreeScreen.MNode(item, amount, plan, p);
          path.add(item);
@@ -329,9 +330,9 @@ public final class RecipeTreeScreen extends Screen {
          RecipeTree.Plan rootPlan = this.root.plan;
          RecipeTree.Cost cost = this.costOf(rootPlan.outputCount() * batches);
          int cy = this.nodeHeight * 20 * 2;
-         Map<Item, Long> remaining = null;
+         Map<Object, Long> remaining = null;
          if (craftingMode) {
-            Map<Item, Long> raw = new LinkedHashMap<>();
+            Map<Object, Long> raw = new LinkedHashMap<>();
             Map<RecipeTreeScreen.MNode, long[]> stats = new java.util.IdentityHashMap<>();
             walk(this.root, rootPlan.outputCount() * batches, raw, inventory(), stats);
             remaining = raw;
@@ -346,12 +347,12 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   private void layoutRow(List<RecipeTree.Input> list, int cy, @Nullable Map<Item, Long> remaining) {
+   private void layoutRow(List<RecipeTree.Input> list, int cy, @Nullable Map<Object, Long> remaining) {
       List<RecipeTreeScreen.CostEntry> row = new ArrayList<>();
       int cx = 0;
 
       for (RecipeTree.Input in : list) {
-         String t = String.valueOf(in.count());
+         String t = TreeKey.amountText(in.item(), in.count());
          int color = -1;
          if (remaining != null) {
             long done = in.count() - remaining.getOrDefault(in.item(), 0L);
@@ -361,7 +362,7 @@ public final class RecipeTreeScreen extends Screen {
             }
          }
 
-         row.add(new RecipeTreeScreen.CostEntry(new ItemStack(in.item()), t, cx, cy, color));
+         row.add(new RecipeTreeScreen.CostEntry(TreeKey.stack(in.item()), t, cx, cy, color));
          cx += 24 + TeiDraw.amountOverflow(t);
       }
 
@@ -727,7 +728,7 @@ public final class RecipeTreeScreen extends Screen {
     * recipes, then the earliest category.
     */
    @Nullable
-   private static TeiDisplay autoPick(Item item) {
+   private static TeiDisplay autoPick(Object item) {
       RecipeIndex index = IndexManager.get();
       List<ItemStack> inv = new ArrayList<>();
       net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
@@ -742,7 +743,7 @@ public final class RecipeTreeScreen extends Screen {
       TeiDisplay best = null;
       int bestWeight = -1;
 
-      for (TeiDisplay d : index.recipesFor(new ItemStack(item))) {
+      for (TeiDisplay d : index.recipesFor(TreeKey.stack(item))) {
          if (!d.usableForRecipeTree() || !index.isVisible(d) || RecipeTree.planOf(item, d) == null) {
             continue;
          }
@@ -817,8 +818,8 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    /** Counts of every item in the player's main inventory, used as already-gathered progress. */
-   public static Map<Item, Long> inventory() {
-      Map<Item, Long> inv = new HashMap<>();
+   public static Map<Object, Long> inventory() {
+      Map<Object, Long> inv = new HashMap<>();
       net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
       if (player != null) {
          for (ItemStack s : player.getInventory().items) {
@@ -839,21 +840,21 @@ public final class RecipeTreeScreen extends Screen {
     * Steps still left in the tree after taking the player's inventory into account.
     * Recipes come first (deepest first, like crafting order), then raw materials still to gather.
     */
-   public static List<Step> remainingSteps(Map<Item, Long> inventory) {
+   public static List<Step> remainingSteps(Map<Object, Long> inventory) {
       RecipeTreeScreen.MNode root = buildRoot();
       if (root == null || root.plan == null) {
          return List.of();
       }
 
       long goalAmount = root.plan.outputCount() * batches;
-      Map<Item, Long> raw0 = new LinkedHashMap<>();
+      Map<Object, Long> raw0 = new LinkedHashMap<>();
       Map<RecipeTreeScreen.MNode, long[]> st0 = new java.util.IdentityHashMap<>();
       walk(root, goalAmount, raw0, new HashMap<>(), st0);
-      Map<Item, Long> raw = new LinkedHashMap<>();
+      Map<Object, Long> raw = new LinkedHashMap<>();
       Map<RecipeTreeScreen.MNode, long[]> st = new java.util.IdentityHashMap<>();
       walk(root, goalAmount, raw, new HashMap<>(inventory), st);
       Map<TeiDisplay, long[]> perRecipe = new LinkedHashMap<>();
-      Map<TeiDisplay, Item> outputs = new HashMap<>();
+      Map<TeiDisplay, Object> outputs = new HashMap<>();
       collectRecipes(root, st, st0, perRecipe, outputs);
       List<Step> out = new ArrayList<>();
       List<Entry<TeiDisplay, long[]>> recipes = new ArrayList<>(perRecipe.entrySet());
@@ -862,7 +863,7 @@ public final class RecipeTreeScreen extends Screen {
       for (Entry<TeiDisplay, long[]> e : recipes) {
          long[] v = e.getValue();
          if (v[0] > 0L) {
-            out.add(new Step(new ItemStack(outputs.get(e.getKey())), e.getKey(), v[0], Math.max(v[0], v[1]), v[2]));
+            out.add(new Step(TreeKey.stack(outputs.get(e.getKey())), e.getKey(), v[0], Math.max(v[0], v[1]), v[2]));
          }
       }
 
@@ -872,7 +873,7 @@ public final class RecipeTreeScreen extends Screen {
 
       raw.forEach((item, left) -> {
          if (left > 0L) {
-            out.add(new Step(new ItemStack(item), null, left, Math.max(left, raw0.getOrDefault(item, left)), 0L));
+            out.add(new Step(TreeKey.stack(item), null, left, Math.max(left, raw0.getOrDefault(item, left)), 0L));
          }
       });
       return out;
@@ -883,7 +884,7 @@ public final class RecipeTreeScreen extends Screen {
       Map<RecipeTreeScreen.MNode, long[]> st,
       Map<RecipeTreeScreen.MNode, long[]> st0,
       Map<TeiDisplay, long[]> out,
-      Map<TeiDisplay, Item> outputs
+      Map<TeiDisplay, Object> outputs
    ) {
       if (n.plan != null && !n.children.isEmpty()) {
          TeiDisplay d = n.plan.display();
@@ -908,8 +909,8 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private RecipeTree.Cost costOf(long amount) {
-      Map<Item, Long> raw = new LinkedHashMap<>();
-      Map<Item, Long> surplus = new HashMap<>();
+      Map<Object, Long> raw = new LinkedHashMap<>();
+      Map<Object, Long> surplus = new HashMap<>();
       walk(this.root, amount, raw, surplus, null);
       List<RecipeTree.Input> materials = new ArrayList<>();
       List<RecipeTree.Input> leftovers = new ArrayList<>();
@@ -924,7 +925,7 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private static void walk(
-      RecipeTreeScreen.MNode n, long amount, Map<Item, Long> raw, Map<Item, Long> surplus, @Nullable Map<RecipeTreeScreen.MNode, long[]> stats
+      RecipeTreeScreen.MNode n, long amount, Map<Object, Long> raw, Map<Object, Long> surplus, @Nullable Map<RecipeTreeScreen.MNode, long[]> stats
    ) {
       long[] st = null;
       if (stats != null) {
@@ -1071,11 +1072,11 @@ public final class RecipeTreeScreen extends Screen {
       this.minecraft.setScreen(this.parent);
    }
 
-   private Map<Item, Long> lastInventory = Map.of();
+   private Map<Object, Long> lastInventory = Map.of();
 
    public void tick() {
       if (craftingMode && this.root != null && this.minecraft.player != null && this.minecraft.player.tickCount % 10 == 0) {
-         Map<Item, Long> inv = inventory();
+         Map<Object, Long> inv = inventory();
          if (!inv.equals(this.lastInventory)) {
             this.lastInventory = inv;
             this.relayout();
@@ -1100,7 +1101,8 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private static final class MNode {
-      final Item item;
+      /** A {@link TreeKey}: Item, or Fluid. */
+      final Object item;
       final ItemStack stack;
       final long amount;
       @Nullable
@@ -1108,9 +1110,9 @@ public final class RecipeTreeScreen extends Screen {
       final List<RecipeTreeScreen.MNode> children = new ArrayList<>();
       final String path;
 
-      MNode(Item item, long amount, @Nullable RecipeTree.Plan plan, String path) {
+      MNode(Object item, long amount, @Nullable RecipeTree.Plan plan, String path) {
          this.item = item;
-         this.stack = new ItemStack(item);
+         this.stack = TreeKey.stack(item);
          this.amount = amount;
          this.plan = plan;
          this.path = path;
@@ -1137,7 +1139,7 @@ public final class RecipeTreeScreen extends Screen {
          this.amount = amount;
          this.x = x;
          this.y = y;
-         this.amountText = String.valueOf(amount);
+         this.amountText = TreeKey.amountText(node.item, amount);
          this.width = node.plan != null ? 42 : 16;
          int tw = TeiDraw.amountOverflow(this.amountText);
          this.width += tw;

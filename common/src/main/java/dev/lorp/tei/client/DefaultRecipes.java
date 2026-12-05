@@ -9,6 +9,7 @@ import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.core.IndexManager;
+import dev.lorp.tei.core.TreeKey;
 import dev.lorp.tei.platform.Services;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,7 +27,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public final class DefaultRecipes {
-   private static final Map<Item, ResourceLocation> DEFAULTS = new LinkedHashMap<>();
+   /** Keyed by {@link TreeKey}: an Item, or a Fluid (saved as "fluid@id"). */
+   private static final Map<Object, ResourceLocation> DEFAULTS = new LinkedHashMap<>();
    private static final Map<String, String> UNKNOWN = new LinkedHashMap<>();
    private static boolean loaded;
    private static boolean readOnly;
@@ -39,30 +41,39 @@ public final class DefaultRecipes {
       return Services.PLATFORM.configDir().resolve("tei").resolve("defaults.json");
    }
 
-   public static ResourceLocation get(Item item) {
+   public static ResourceLocation get(@org.jetbrains.annotations.Nullable Object key) {
+      if (key == null) {
+         return null;
+      }
+
       load();
-      return DEFAULTS.get(item);
+      return DEFAULTS.get(key);
    }
 
-   public static Map<Item, ResourceLocation> all() {
+   public static ResourceLocation get(ItemStack stack) {
+      return get(TreeKey.of(stack));
+   }
+
+   public static Map<Object, ResourceLocation> all() {
       load();
       return DEFAULTS;
    }
 
-   private static Set<Item> outputs(TeiDisplay d) {
+   private static Set<Object> outputs(TeiDisplay d) {
       List<TeiSlot> slots = d.slots();
       Object[] c = OUTPUTS.get(d);
       if (c != null && c[0] == slots) {
-         return (Set<Item>)c[1];
+         return (Set<Object>)c[1];
       }
 
-      Set<Item> out = new LinkedHashSet<>();
+      Set<Object> out = new LinkedHashSet<>();
 
       for (TeiSlot s : slots) {
          if (s.role() == TeiSlot.Role.OUTPUT) {
             for (ItemStack st : s.stacks()) {
-               if (!st.isEmpty()) {
-                  out.add(st.getItem());
+               Object k = TreeKey.of(st);
+               if (k != null) {
+                  out.add(k);
                }
             }
          }
@@ -95,10 +106,10 @@ public final class DefaultRecipes {
       if (d.id() == null) {
          return DefaultRecipes.Status.EMPTY;
       } else {
-         Set<Item> outs = outputs(d);
+         Set<Object> outs = outputs(d);
          int hits = 0;
 
-         for (Item i : outs) {
+         for (Object i : outs) {
             if (d.id().equals(DEFAULTS.get(i))) {
                hits++;
             }
@@ -112,19 +123,19 @@ public final class DefaultRecipes {
       }
    }
 
-   public static boolean isDefaultFor(TeiDisplay d, Item item) {
-      return d.id() != null && d.id().equals(get(item));
+   public static boolean isDefaultFor(TeiDisplay d, Object key) {
+      return d.id() != null && key != null && d.id().equals(get(key));
    }
 
    public static void toggle(TeiDisplay d) {
       load();
       if (d.id() != null) {
          if (status(d) == DefaultRecipes.Status.FULL) {
-            for (Item i : outputs(d)) {
+            for (Object i : outputs(d)) {
                DEFAULTS.remove(i, d.id());
             }
          } else {
-            for (Item i : outputs(d)) {
+            for (Object i : outputs(d)) {
                DEFAULTS.put(i, d.id());
             }
          }
@@ -134,9 +145,9 @@ public final class DefaultRecipes {
       }
    }
 
-   public static void toggleStack(TeiDisplay recipe, Item forItem) {
+   public static void toggleStack(TeiDisplay recipe, @org.jetbrains.annotations.Nullable Object forItem) {
       load();
-      if (recipe.id() != null) {
+      if (recipe.id() != null && forItem != null) {
          if (recipe.id().equals(DEFAULTS.get(forItem))) {
             DEFAULTS.remove(forItem);
          } else {
@@ -157,12 +168,11 @@ public final class DefaultRecipes {
                JsonObject o = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
 
                for (Entry<String, JsonElement> e : o.entrySet()) {
-                  ResourceLocation itemId = ResourceLocation.tryParse(e.getKey());
+                  Object key = TreeKey.parse(e.getKey());
                   ResourceLocation recipe = ResourceLocation.tryParse(e.getValue().getAsString());
-                  if (itemId != null && recipe != null) {
-                     Optional<Item> item = BuiltInRegistries.ITEM.getOptional(itemId);
-                     if (item.isPresent()) {
-                        DEFAULTS.put(item.get(), recipe);
+                  if (recipe != null) {
+                     if (key != null) {
+                        DEFAULTS.put(key, recipe);
                      } else {
                         UNKNOWN.put(e.getKey(), recipe.toString());
                      }
@@ -181,7 +191,7 @@ public final class DefaultRecipes {
          try {
             JsonObject o = new JsonObject();
             UNKNOWN.forEach(o::addProperty);
-            DEFAULTS.forEach((item, recipe) -> o.addProperty(BuiltInRegistries.ITEM.getKey(item).toString(), recipe.toString()));
+            DEFAULTS.forEach((key, recipe) -> o.addProperty(TreeKey.save(key), recipe.toString()));
             ConfigIO.writeAtomic(file(), new GsonBuilder().setPrettyPrinting().create().toJson(o));
          } catch (Exception var1) {
             TrulyEnoughItems.LOGGER.warn("[TEI] Could not save default recipes", var1);
