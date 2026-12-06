@@ -47,7 +47,7 @@ public final class IndexManager {
    private static volatile boolean itemsOnly;
    private static int itemsOnlyGen = -1;
    /** Building the index on the world-loading screen (and holding that screen until it is done). */
-   static final boolean JOIN_LOADING = true;
+   static final boolean JOIN_LOADING = false;
    /** Main-thread budget per frame while the world-loading screen is up: nothing else needs those frames. */
    private static final long LOADING_SLICE_NS = 150000000L;
    /** Longest the join screen is kept open for TEI after the world itself is ready. */

@@ -115,6 +115,10 @@ public class LootClientRegistry
             } catch (Throwable t) {
                LOGGER.warn("Could not request loot data after reload: {}", t.toString());
             }
+         } else {
+            // A server without TEI never sends loot tables. Settle on empty data at once, as on login: waiting for
+            // them made TEI time out three times, 30 s apart, and rebuild the whole index after each.
+            this.activeDataPromise.get().complete(new byte[0]);
          }
       }
    }

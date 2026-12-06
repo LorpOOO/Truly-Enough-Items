@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.lorp.tei.mixin",
   "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.lorp.tei.CompatMixinPlugin",
   "mixins": [
     "SimpleJsonRecipeDataMixin",
     "compat.BrewinAndChewinRecipeViewerMixin",
@@ -10,7 +11,6 @@
   ],
   "client": [
     "GuiGraphicsMixin",
-    "ReceivingLevelScreenMixin",
     "RecipeBookComponentMixin",
     "compat.JadeRecipeViewerMixin",
     "compat.JadeModNameMixin"
