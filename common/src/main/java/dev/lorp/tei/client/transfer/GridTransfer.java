@@ -88,6 +88,132 @@ public final class GridTransfer implements TransferHandler {
       }
    }
 
+   /** The grid filled from the recipe itself: a shaped pattern at its own place, anything else in order. */
+   @Nullable
+   private static Transfer fromRecipe(
+      AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d, net.minecraft.world.item.crafting.CraftingRecipe recipe,
+      int w, int h, List<Slot> gridSlots, @Nullable Slot output
+   ) {
+      List<net.minecraft.world.item.crafting.Ingredient> ings;
+      try {
+         ings = recipe.getIngredients();
+      } catch (Throwable t) {
+         return null;
+      }
+
+      if (ings == null || ings.isEmpty() || ings.stream().allMatch(net.minecraft.world.item.crafting.Ingredient::isEmpty)) {
+         return null;
+      }
+
+      int rw = 0;
+      int rh = 0;
+      if (recipe instanceof ShapedRecipe shaped) {
+         rw = shaped.getWidth();
+         rh = shaped.getHeight();
+      } else {
+         // Other shaped recipes (NeoForge's IShapedRecipe and look-alikes) expose the same two getters.
+         try {
+            rw = (Integer)recipe.getClass().getMethod("getWidth").invoke(recipe);
+            rh = (Integer)recipe.getClass().getMethod("getHeight").invoke(recipe);
+         } catch (Throwable notShaped) {
+            rw = 0;
+            rh = 0;
+         }
+      }
+
+      List<List<ItemStack>> ingredients = new ArrayList<>();
+      List<TeiSlot> slotOf = new ArrayList<>();
+      for (int i = 0; i < w * h; i++) {
+         ingredients.add(List.of());
+         slotOf.add(null);
+      }
+
+      if (rw > 0 && rh > 0 && rw * rh == ings.size()) {
+         if (rw > w || rh > h) {
+            return null;
+         }
+
+         for (int row = 0; row < rh; row++) {
+            for (int col = 0; col < rw; col++) {
+               net.minecraft.world.item.crafting.Ingredient ing = ings.get(row * rw + col);
+               if (!ing.isEmpty()) {
+                  int index = row * w + col;
+                  ingredients.set(index, List.of(ing.getItems()));
+                  slotOf.set(index, slotAt(d, col, row));
+               }
+            }
+         }
+      } else {
+         int next = 0;
+         for (net.minecraft.world.item.crafting.Ingredient ing : ings) {
+            if (!ing.isEmpty()) {
+               if (next >= w * h) {
+                  return null;
+               }
+
+               ingredients.set(next, List.of(ing.getItems()));
+               next++;
+            }
+         }
+      }
+
+      List<Slot> crafting = new ArrayList<>(gridSlots.subList(0, w * h));
+      List<Slot> sources = new ArrayList<>(crafting);
+      sources.addAll(SlotFill.playerSlots(menu));
+      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
+   }
+
+   /** The shown input slot at a grid cell, for the "missing" highlight; null when the display is not laid out as a grid. */
+   @Nullable
+   private static TeiSlot slotAt(TeiDisplay d, int col, int row) {
+      for (TeiSlot s : inputs(d)) {
+         if (s.x() / 18 == col && s.y() / 18 == row) {
+            return s;
+         }
+      }
+
+      return null;
+   }
+
+   /** Fills {@code ingredients}/{@code slotOf} (w*h cells) from the shown inputs; false when they do not fit. */
+   private static boolean place(TeiDisplay d, int w, int h, boolean byPosition, List<List<ItemStack>> ingredients, List<TeiSlot> slotOf) {
+      ingredients.clear();
+      slotOf.clear();
+
+      for (int i = 0; i < w * h; i++) {
+         ingredients.add(List.of());
+         slotOf.add(null);
+      }
+
+      int next = 0;
+
+      for (TeiSlot s : inputs(d)) {
+         if (!s.stacks().isEmpty()) {
+            int index;
+            if (byPosition) {
+               int col = s.x() / 18;
+               int row = s.y() / 18;
+               if (col >= w || row >= h) {
+                  return false;
+               }
+
+               index = row * w + col;
+            } else {
+               if (next >= w * h) {
+                  return false;
+               }
+
+               index = next++;
+            }
+
+            ingredients.set(index, s.stacks());
+            slotOf.set(index, s);
+         }
+      }
+
+      return true;
+   }
+
    @Nullable
    private static Transfer crafting(AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d) {
       CraftingContainer grid = null;
@@ -113,39 +239,31 @@ public final class GridTransfer implements TransferHandler {
             return null;
          } else {
             RecipeHolder<?> holder = holder(d);
+            RecipeHolder<?> backing = d.backingRecipe();
+            if (backing != null && backing.value() instanceof net.minecraft.world.item.crafting.CraftingRecipe cr) {
+               // EMI/JEI displays of mod recipes (Sophisticated Storage's and the like) can show generated or cycling
+               // slots that hold nothing usable: fill the grid from the game recipe they stand for.
+               Transfer fromRecipe = fromRecipe(screen, menu, d, cr, w, h, gridSlots, output);
+               if (fromRecipe != null) {
+                  return fromRecipe;
+               }
+            }
+
+            if (holder == null) {
+               holder = backing;
+            }
+
+            // Known shapeless: in order. Known shaped (or no recipe at all): by the shown slot positions. A mod's own
+            // recipe class: positions when they fit the grid (that is how such displays lay a shaped recipe out),
+            // otherwise in order, as a shapeless recipe would take them.
+            boolean shapeless = holder != null && holder.value() instanceof net.minecraft.world.item.crafting.ShapelessRecipe;
             boolean shaped = holder == null || holder.value() instanceof ShapedRecipe;
             List<List<ItemStack>> ingredients = new ArrayList<>();
             List<TeiSlot> slotOf = new ArrayList<>();
-
-            for (int i = 0; i < w * h; i++) {
-               ingredients.add(List.of());
-               slotOf.add(null);
-            }
-
-            int next = 0;
-
-            for (TeiSlot s : inputs(d)) {
-               if (!s.stacks().isEmpty()) {
-                  int index;
-                  if (shaped) {
-                     int col = s.x() / 18;
-                     int row = s.y() / 18;
-                     if (col >= w || row >= h) {
-                        return null;
-                     }
-
-                     index = row * w + col;
-                  } else {
-                     if (next >= w * h) {
-                        return null;
-                     }
-
-                     index = next++;
-                  }
-
-                  ingredients.set(index, s.stacks());
-                  slotOf.set(index, s);
-               }
+            if (!shapeless && place(d, w, h, true, ingredients, slotOf)) {
+               // laid out by position
+            } else if (shaped || !place(d, w, h, false, ingredients, slotOf)) {
+               return null;
             }
 
             List<Slot> crafting = new ArrayList<>(gridSlots.subList(0, w * h));

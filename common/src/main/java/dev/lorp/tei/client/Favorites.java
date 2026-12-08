@@ -202,7 +202,7 @@ public final class Favorites {
       }
 
       boolean same(Favorites.Entry o) {
-         return this.stack.getItem() == o.stack.getItem() && Objects.equals(this.recipe, o.recipe) && ItemStack.isSameItemSameComponents(this.stack, o.stack);
+         return this.stack.getItem() == o.stack.getItem() && Objects.equals(this.recipe, o.recipe) && dev.lorp.tei.core.StackIdentity.same(this.stack, o.stack);
       }
    }
 }

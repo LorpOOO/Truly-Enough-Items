@@ -1779,10 +1779,12 @@ public final class ItemListOverlay {
                if (d == null) {
                   ri++;
                } else {
-                  int buttons = this.pinnedButtons(d).isEmpty() ? 0 : 15;
+                  int buttonCount = this.pinnedButtons(d).size();
+                  int buttons = buttonCount == 0 ? 0 : 15;
                   int[] b = d.bounds();
                   float scale = Math.min(1.0F, (float)(width - 8 - buttons) / (float)(b[2] + 8));
-                  int h = (int)((float)(b[3] + 8) * scale);
+                  // The button column beside a short recipe reaches below its frame: keep the next row under both.
+                  int h = Math.max((int)((float)(b[3] + 8) * scale), buttonColumnHeight(buttonCount));
                   if (y + h > limit && !cur.isEmpty()) {
                      break;
                   }
@@ -1870,7 +1872,7 @@ public final class ItemListOverlay {
          float scale = Math.min(1.0F, (float)(width - padL - padR) / (float)(b[2] + 8));
          y += padY;
          cur.add(placed(valid.get(i), d, s.tx + padL, y, scale));
-         y += (int)((float)(b[3] + 8) * scale) + 4;
+         y += Math.max((int)((float)(b[3] + 8) * scale), buttonColumnHeight(this.pinnedButtons(d).size())) + 4;
       }
 
       int shift = cur.isEmpty() ? 0 : Math.min(s.th, (y - s.ty + 18 - 1) / 18);
@@ -1911,6 +1913,11 @@ public final class ItemListOverlay {
       int ay = top + (h - size) / 2;
 
       return new int[][]{{Math.max(1, left - size - 3), ay}, {right, ay}};
+   }
+
+   /** Height of the column of {@link #pinButtonPos} buttons: 12px buttons, 13px apart. */
+   private static int buttonColumnHeight(int count) {
+      return count <= 0 ? 0 : (count - 1) * 13 + 12;
    }
 
    private static int[] pinButtonPos(ItemListOverlay.OpenRecipe r, int i) {
@@ -3811,7 +3818,7 @@ public final class ItemListOverlay {
    private static record StackKey(ItemStack stack) {
       @Override
       public boolean equals(Object o) {
-         if (o instanceof ItemListOverlay.StackKey k && ItemStack.isSameItemSameComponents(this.stack, k.stack)) {
+         if (o instanceof ItemListOverlay.StackKey k && dev.lorp.tei.core.StackIdentity.same(this.stack, k.stack)) {
             return true;
          }
 
@@ -3820,7 +3827,7 @@ public final class ItemListOverlay {
 
       @Override
       public int hashCode() {
-         return ItemStack.hashItemAndComponents(this.stack);
+         return dev.lorp.tei.core.StackIdentity.hash(this.stack);
       }
    }
 }

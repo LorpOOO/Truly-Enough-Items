@@ -42,7 +42,7 @@ public final class CategoryWorkstations {
                      boolean present = false;
 
                      for (ItemStack o : check) {
-                        if (ItemStack.isSameItemSameComponents(o, s)) {
+                        if (dev.lorp.tei.core.StackIdentity.same(o, s)) {
                            present = true;
                            break;
                         }

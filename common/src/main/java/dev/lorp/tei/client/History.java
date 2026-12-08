@@ -28,7 +28,7 @@ public final class History {
 
    private static void add(List<ItemStack> list, ItemStack stack) {
       if (stack != null && !stack.isEmpty()) {
-         list.removeIf(s -> ItemStack.isSameItemSameComponents(s, stack));
+         list.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack));
          list.addFirst(stack.copyWithCount(1));
 
          while (list.size() > 108) {
@@ -48,7 +48,7 @@ public final class History {
    }
 
    public static void remove(ItemStack stack) {
-      if (LOOKUP.removeIf(s -> ItemStack.isSameItemSameComponents(s, stack)) | CRAFT.removeIf(s -> ItemStack.isSameItemSameComponents(s, stack))) {
+      if (LOOKUP.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack)) | CRAFT.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack))) {
          version++;
       }
    }

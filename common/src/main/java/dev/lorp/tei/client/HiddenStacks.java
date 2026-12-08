@@ -348,7 +348,7 @@ public final class HiddenStacks {
             STACKS.remove(new HiddenStacks.Key(stack));
             if (ITEMS.remove(stack.getItem())) {
                for (ItemStack other : variantsOf(stack.getItem())) {
-                  if (!ItemStack.isSameItemSameComponents(other, stack)) {
+                  if (!dev.lorp.tei.core.StackIdentity.same(other, stack)) {
                      STACKS.putIfAbsent(new HiddenStacks.Key(other.copyWithCount(1)), null);
                   }
                }
@@ -444,7 +444,7 @@ public final class HiddenStacks {
    private static record Key(ItemStack stack) {
       @Override
       public boolean equals(Object o) {
-         if (o instanceof HiddenStacks.Key k && ItemStack.isSameItemSameComponents(this.stack, k.stack)) {
+         if (o instanceof HiddenStacks.Key k && dev.lorp.tei.core.StackIdentity.same(this.stack, k.stack)) {
             return true;
          }
 
@@ -453,7 +453,7 @@ public final class HiddenStacks {
 
       @Override
       public int hashCode() {
-         return ItemStack.hashItemAndComponents(this.stack);
+         return dev.lorp.tei.core.StackIdentity.hash(this.stack);
       }
    }
 }

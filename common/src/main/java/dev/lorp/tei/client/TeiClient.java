@@ -428,6 +428,20 @@ public final class TeiClient {
       if (screen instanceof RecipeScreen rs) {
          return rs.hoveredStack();
       } else {
+         Minecraft mc = Minecraft.getInstance();
+         double mx = mc.mouseHandler.xpos() * (double)mc.getWindow().getGuiScaledWidth() / (double)mc.getWindow().getScreenWidth();
+         double my = mc.mouseHandler.ypos() * (double)mc.getWindow().getGuiScaledHeight() / (double)mc.getWindow().getScreenHeight();
+         // Mods' own providers first, as EMI asks them: an AE2 terminal's slot holds a wrapped stand-in item for a
+         // fluid, while its provider hands out the fluid itself (so it is bookmarked and looked up as that fluid).
+         ItemStack clickable = JeiScreens.ingredientAt(screen, mx, my);
+         if (clickable == null || clickable.isEmpty()) {
+            clickable = EmiAdapterPlugin.providedStack(screen, (int)mx, (int)my);
+         }
+
+         if (clickable != null && !clickable.isEmpty()) {
+            return clickable;
+         }
+
          if (screen instanceof AbstractContainerScreen<?> acs) {
             Slot slot = acs.hoveredSlot;
             if (slot != null && slot.hasItem()) {
@@ -435,15 +449,7 @@ public final class TeiClient {
             }
          }
 
-         Minecraft mc = Minecraft.getInstance();
-         double mx = mc.mouseHandler.xpos() * (double)mc.getWindow().getGuiScaledWidth() / (double)mc.getWindow().getScreenWidth();
-         double my = mc.mouseHandler.ypos() * (double)mc.getWindow().getGuiScaledHeight() / (double)mc.getWindow().getScreenHeight();
-         ItemStack clickable = JeiScreens.ingredientAt(screen, mx, my);
-         if (clickable == null) {
-            clickable = EmiAdapterPlugin.providedStack(screen, (int)mx, (int)my);
-         }
-
-         return clickable != null && !clickable.isEmpty() ? clickable : EffectScreens.hovered(screen, mx, my);
+         return EffectScreens.hovered(screen, mx, my);
       }
    }
 }

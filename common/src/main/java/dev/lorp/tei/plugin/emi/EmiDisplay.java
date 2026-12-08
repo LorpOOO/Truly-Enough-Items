@@ -86,6 +86,15 @@ final class EmiDisplay implements TeiDisplay {
       return this.recipe;
    }
 
+   @Override
+   public net.minecraft.world.item.crafting.RecipeHolder<?> backingRecipe() {
+      try {
+         return this.recipe.getBackingRecipe();
+      } catch (Throwable t) {
+         return null;
+      }
+   }
+
    List<Widget> emiWidgets() {
       return this.widgets;
    }
@@ -194,6 +203,7 @@ final class EmiDisplay implements TeiDisplay {
 
    private void build(int buildHeight) {
       this.height = buildHeight;
+      this.gridFill = -1;
       this.widgets.clear();
       this.all.clear();
       this.visible.clear();
@@ -648,6 +658,60 @@ final class EmiDisplay implements TeiDisplay {
       }
    }
 
+   /** Grid cells (bits 0..8) to draw empty, computed once per widget list; -1 = not yet. */
+   private int gridFill = -1;
+
+   /**
+    * Mod crafting recipes shown in the crafting category often add slots only for the cells they use (Sophisticated
+    * Storage's dye and upgrade recipes: two slots in a column). Draw the rest of the 3x3 grid empty, so they read like
+    * every other crafting recipe. Only when the inputs already sit on that grid.
+    */
+   private void drawCraftingGrid(GuiGraphics g, int x, int y) {
+      if (this.category != dev.lorp.tei.plugin.vanilla.VanillaPlugin.CRAFTING) {
+         return;
+      }
+
+      if (this.gridFill < 0) {
+         int used = 0;
+         boolean ok = true;
+
+         for (Widget w : this.widgets) {
+            Bounds b;
+            try {
+               b = w.getBounds();
+            } catch (Throwable t) {
+               continue;
+            }
+
+            if (b == null || b.width() <= 0 || b.height() <= 0) {
+               continue;
+            }
+
+            boolean inGrid = b.x() < 54 && b.y() < 54 && b.x() + b.width() > 0 && b.y() + b.height() > 0;
+            if (w instanceof SlotWidget && b.width() == 18 && b.height() == 18 && b.x() % 18 == 0 && b.y() % 18 == 0 && b.x() >= 0 && b.y() >= 0
+               && b.x() < 54 && b.y() < 54) {
+               used |= 1 << (b.y() / 18 * 3 + b.x() / 18);
+            } else if (w instanceof SlotWidget && b.width() == 18 && b.height() == 18 && !inGrid) {
+               // an 18px slot elsewhere: not a plain 3x3 layout
+               ok = false;
+            } else if (inGrid) {
+               // The arrow, result or anything else of a compact layout sits where the empty cells would go.
+               ok = false;
+            }
+         }
+
+         this.gridFill = ok && used != 0 ? ~used & 511 : 0;
+      }
+
+      if (this.gridFill != 0) {
+         for (int i = 0; i < 9; i++) {
+            if ((this.gridFill & 1 << i) != 0) {
+               TeiDraw.slot(g, x + i % 3 * 18, y + i / 3 * 18, 18);
+            }
+         }
+      }
+   }
+
    @Override
    public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
       int want = this.currentHeight();
@@ -672,6 +736,7 @@ final class EmiDisplay implements TeiDisplay {
       int rmx = mx - x;
       int rmy = my - y;
       float delta = delta();
+      this.drawCraftingGrid(g, x, y);
 
       for (Widget w : this.widgets) {
          if (!this.broken.containsKey(w)) {

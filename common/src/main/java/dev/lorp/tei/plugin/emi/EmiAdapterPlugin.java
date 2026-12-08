@@ -727,7 +727,7 @@ public final class EmiAdapterPlugin implements ITeiPlugin {
          try {
             for (EmiStack s : ing.getEmiStacks()) {
                ItemStack is = s.getItemStack();
-               if (!is.isEmpty() && ws.stream().noneMatch(o -> ItemStack.isSameItemSameComponents(o, is))) {
+               if (!is.isEmpty() && ws.stream().noneMatch(o -> dev.lorp.tei.core.StackIdentity.same(o, is))) {
                   ws.add(is.copyWithCount(1));
                }
             }

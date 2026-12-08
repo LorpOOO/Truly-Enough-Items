@@ -412,7 +412,7 @@ public final class RecipeIndex {
             for (TeiSlot s : d.slots()) {
                if (roles.test(s.role())) {
                   for (ItemStack st : s.stacks()) {
-                     if (carrier ? ItemStack.isSameItemSameComponents(st, stack) : st.is(stack.getItem())) {
+                     if (carrier ? dev.lorp.tei.core.StackIdentity.same(st, stack) : st.is(stack.getItem())) {
                         out.add(d);
                         continue label48;
                      }
@@ -616,7 +616,7 @@ public final class RecipeIndex {
       for (TeiSlot s : d.slots()) {
          if (roles.test(s.role())) {
             for (ItemStack st : s.stacks()) {
-               if (ItemStack.isSameItemSameComponents(st, stack)) {
+               if (dev.lorp.tei.core.StackIdentity.same(st, stack)) {
                   return true;
                }
             }

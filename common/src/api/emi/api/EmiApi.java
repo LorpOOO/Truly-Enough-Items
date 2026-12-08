@@ -39,15 +39,32 @@ public class EmiApi {
       return false;
    }
 
+   // The search box is TEI's item list search: AE2's "synchronise with EMI search" and the like read and write it here.
    public static String getSearchText() {
-      return "";
+      try {
+         String s = dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.searchText();
+         return s == null ? "" : s;
+      } catch (Throwable t) {
+         return "";
+      }
    }
 
    public static void setSearchText(String text) {
+      try {
+         String next = text == null ? "" : text;
+         if (!next.equals(getSearchText())) {
+            dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.setSearchText(next);
+         }
+      } catch (Throwable ignored) {
+      }
    }
 
    public static boolean isSearchFocused() {
-      return false;
+      try {
+         return dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.searchFocused();
+      } catch (Throwable t) {
+         return false;
+      }
    }
 
    public static EmiStackInteraction getHoveredStack(int mouseX, int mouseY, boolean includeStandard) {

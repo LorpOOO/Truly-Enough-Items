@@ -1416,6 +1416,11 @@ public final class JeiAdapterPlugin implements ITeiPlugin {
          return this.recipe;
       }
 
+      @Override
+      public net.minecraft.world.item.crafting.RecipeHolder<?> backingRecipe() {
+         return this.recipe instanceof net.minecraft.world.item.crafting.RecipeHolder<?> h ? h : null;
+      }
+
       boolean hasIngredient(Object ingredient, RecipeIngredientRole role) {
          for (JeiLayout.Slot s : this.layout.slots) {
             if (s.role == role) {

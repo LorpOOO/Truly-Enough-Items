@@ -104,7 +104,7 @@ public final class TeiAliases {
          List<String> out = new ArrayList<>(2);
 
          for (TeiAliases.Alias a : list) {
-            if (a.stack.getComponentsPatch().isEmpty() || ItemStack.isSameItemSameComponents(a.stack, stack)) {
+            if (a.stack.getComponentsPatch().isEmpty() || dev.lorp.tei.core.StackIdentity.same(a.stack, stack)) {
                out.add(a.text);
             }
          }

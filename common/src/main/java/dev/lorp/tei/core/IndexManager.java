@@ -585,7 +585,7 @@ public final class IndexManager {
    private static record StackKey(ItemStack stack) {
       @Override
       public boolean equals(Object o) {
-         if (o instanceof IndexManager.StackKey k && ItemStack.isSameItemSameComponents(this.stack, k.stack)) {
+         if (o instanceof IndexManager.StackKey k && dev.lorp.tei.core.StackIdentity.same(this.stack, k.stack)) {
             return true;
          }
 
@@ -594,7 +594,7 @@ public final class IndexManager {
 
       @Override
       public int hashCode() {
-         return ItemStack.hashItemAndComponents(this.stack);
+         return dev.lorp.tei.core.StackIdentity.hash(this.stack);
       }
    }
 }

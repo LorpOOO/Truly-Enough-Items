@@ -68,7 +68,7 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
          for (ItemStack st : s) {
             if (!st.isEmpty()) {
                ItemStack prev = seen.putIfAbsent(st.getItem(), st);
-               if (prev != null && !ItemStack.isSameItemSameComponents(prev, st)) {
+               if (prev != null && !dev.lorp.tei.core.StackIdentity.same(prev, st)) {
                   return Optional.empty();
                }
             }
@@ -126,7 +126,7 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
             for (ItemStack st : s) {
                if (!st.isEmpty()) {
                   ItemStack prev = seen.putIfAbsent(st.getItem(), st);
-                  if (prev != null && !ItemStack.isSameItemSameComponents(prev, st)) {
+                  if (prev != null && !dev.lorp.tei.core.StackIdentity.same(prev, st)) {
                      return Optional.empty();
                   }
                }

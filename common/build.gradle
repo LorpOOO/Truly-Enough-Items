@@ -15,6 +15,7 @@ neoForge {
 
 dependencies {
     compileOnly 'org.spongepowered:mixin:0.8.5'
+    compileOnly 'org.ow2.asm:asm-tree:9.7.1'
     compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
     // Optional compat targets: compiled against, never shipped.
     compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }

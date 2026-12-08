@@ -22,6 +22,15 @@ public interface TeiDisplay {
 
    List<TeiSlot> slots();
 
+   /**
+    * The game recipe behind this display when there is one (an EMI recipe's backing recipe, a JEI recipe that is a
+    * RecipeHolder). Filling a crafting grid uses it instead of the shown slots, which can be generated or cycling.
+    */
+   @org.jetbrains.annotations.Nullable
+   default net.minecraft.world.item.crafting.RecipeHolder<?> backingRecipe() {
+      return null;
+   }
+
    default List<TeiSlot> renderSlots() {
       return this.slots();
    }
