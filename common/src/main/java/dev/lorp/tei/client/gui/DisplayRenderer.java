@@ -1,6 +1,7 @@
 package dev.lorp.tei.client.gui;
 
 import com.google.common.collect.MapMaker;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.DefaultRecipes;
@@ -111,6 +112,8 @@ public final class DisplayRenderer {
       int w = d.width();
       int h = d.height();
       int[] b = d.bounds();
+      // The item batch leaves depth testing off, so these blits would paint over a tooltip already drawn at z 400.
+      RenderSystem.enableDepthTest();
       TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
 
       DisplayRenderer.Hover hover = null;
@@ -160,6 +163,7 @@ public final class DisplayRenderer {
          }
 
          BATCH.flush(g);
+         RenderSystem.enableDepthTest();
 
          for (int kx = 0; kx < n; kx++) {
             TeiSlot sx = slots.get(kx);

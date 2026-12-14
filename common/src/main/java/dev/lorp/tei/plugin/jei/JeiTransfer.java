@@ -147,14 +147,19 @@ public final class JeiTransfer implements TransferHandler {
    private static boolean menuMatches(AbstractContainerMenu menu, Class<?> cls, Optional<? extends MenuType<?>> type) {
       if (cls == null || !cls.isInstance(menu)) {
          return false;
-      } else if (type != null && type.isPresent()) {
+      } else if (type == null || type.isEmpty()) {
+         return true;
+      } else {
          try {
-            return menu.getType() == type.get();
+            if (menu.getType() == type.get()) {
+               return true;
+            }
          } catch (UnsupportedOperationException var4) {
             return false;
          }
-      } else {
-         return true;
+
+         // Wireless terminals subclass the wired menu and bring their own MenuType.
+         return menu.getClass() != cls;
       }
    }
 

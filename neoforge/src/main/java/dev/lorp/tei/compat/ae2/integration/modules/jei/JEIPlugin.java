@@ -161,6 +161,8 @@ public class JEIPlugin implements IModPlugin {
 
    @Override
    public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
+      // onRuntimeUnavailable swaps in a no-op adapter on every index rebuild, and this plugin is not constructed again.
+      ItemListMod.setAdapter(new JeiRuntimeAdapter());
       IIngredientManager ingredientManager = jeiRuntime.getIngredientManager();
       AEConfig config = AEConfig.instance();
       if (!config.isDebugToolsEnabled()) {
