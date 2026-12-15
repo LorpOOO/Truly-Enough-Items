@@ -20,6 +20,7 @@ public class EmiInfoRecipe implements EmiRecipe {
    private final List<FormattedCharSequence> text;
    private final ResourceLocation id;
    private final List<Component> rawText;
+   private static final int WIDTH = 160;
 
    public EmiInfoRecipe(List<EmiIngredient> stacks, List<Component> text, @Nullable ResourceLocation id) {
       this.stacks = stacks;
@@ -56,7 +57,8 @@ public class EmiInfoRecipe implements EmiRecipe {
 
    @Override
    public int getDisplayWidth() {
-      return 144;
+      // TEI's information category is 160 wide (as JEI's): EMI's 144 made EMI pages narrower than the others on the same page.
+      return WIDTH;
    }
 
    @Override
@@ -70,6 +72,7 @@ public class EmiInfoRecipe implements EmiRecipe {
       int stackCount = Math.min(this.stacks.size(), 18);
       int stackHeight = (stackCount - 1) / 6 + 1;
       int xOff = 54 - stackCount % 6 * 9;
+      int left = (WIDTH - 108) / 2;
 
       for (int i = 0; i < stackCount; i++) {
          int y = i / 6 * 18;
@@ -79,9 +82,9 @@ public class EmiInfoRecipe implements EmiRecipe {
          }
 
          if (i + 1 == stackCount && this.stacks.size() > stackCount) {
-            widgets.addSlot(EmiIngredient.of(this.stacks.subList(i, this.stacks.size())), x + 18, y);
+            widgets.addSlot(EmiIngredient.of(this.stacks.subList(i, this.stacks.size())), x + left, y);
          } else {
-            widgets.addSlot(this.stacks.get(i), x + 18, y);
+            widgets.addSlot(this.stacks.get(i), x + left, y);
          }
       }
 

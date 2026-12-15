@@ -19,6 +19,8 @@ import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
@@ -30,7 +32,12 @@ public final class GridTransfer implements TransferHandler {
    @Override
    public boolean alwaysShows(TeiDisplay display) {
       TeiCategory c = display.category();
-      return c == VanillaPlugin.CRAFTING || c == VanillaPlugin.SMELTING || c == VanillaPlugin.BLASTING || c == VanillaPlugin.SMOKING;
+      return c == VanillaPlugin.CRAFTING
+         || c == VanillaPlugin.SMELTING
+         || c == VanillaPlugin.BLASTING
+         || c == VanillaPlugin.SMOKING
+         || c == VanillaPlugin.SMITHING
+         || c == VanillaPlugin.STONECUTTING;
    }
 
    static List<TeiSlot> inputs(TeiDisplay d) {
@@ -68,6 +75,11 @@ public final class GridTransfer implements TransferHandler {
       TeiCategory c = d.category();
       if (c == VanillaPlugin.CRAFTING) {
          return crafting(screen, menu, d);
+      } else if (c == VanillaPlugin.SMITHING) {
+         return menu instanceof SmithingMenu ? fixed(screen, menu, d, 3, (Slot)menu.slots.get(SmithingMenu.RESULT_SLOT)) : null;
+      } else if (c == VanillaPlugin.STONECUTTING) {
+         // The cut itself is picked on the stonecutter's own list: only its input is filled.
+         return menu instanceof StonecutterMenu ? fixed(screen, menu, d, 1, null) : null;
       } else {
          RecipeBookType book = c == VanillaPlugin.SMELTING
             ? RecipeBookType.FURNACE
@@ -86,6 +98,30 @@ public final class GridTransfer implements TransferHandler {
 
          return null;
       }
+   }
+
+   /** A menu whose first {@code count} slots take the shown inputs in order, left to right (smithing table, stonecutter). */
+   @Nullable
+   private static Transfer fixed(AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d, int count, @Nullable Slot output) {
+      List<TeiSlot> in = new ArrayList<>(inputs(d));
+      in.sort(java.util.Comparator.comparingInt(TeiSlot::y).thenComparingInt(TeiSlot::x));
+      if (in.isEmpty() || in.size() > count || menu.slots.size() <= count) {
+         return null;
+      }
+
+      List<List<ItemStack>> ingredients = new ArrayList<>();
+      List<TeiSlot> slotOf = new ArrayList<>();
+      List<Slot> crafting = new ArrayList<>();
+      for (int i = 0; i < count; i++) {
+         TeiSlot s = i < in.size() ? in.get(i) : null;
+         ingredients.add(s == null ? List.of() : s.stacks());
+         slotOf.add(s);
+         crafting.add((Slot)menu.slots.get(i));
+      }
+
+      List<Slot> sources = new ArrayList<>(crafting);
+      sources.addAll(SlotFill.playerSlots(menu));
+      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
    }
 
    /** The grid filled from the recipe itself: a shaped pattern at its own place, anything else in order. */

@@ -1,5 +1,6 @@
 package dev.lorp.tei.client;
 
+import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.core.IndexManager;
@@ -15,6 +16,7 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
@@ -26,6 +28,7 @@ public final class Craftables {
    private static long lastSignature = Long.MIN_VALUE;
    private static RecipeIndex lastIndex;
    private static int lastGrid;
+   private static List<? extends String> lastCategories;
    private static boolean held;
    private static final Reference2IntOpenHashMap<Item> COUNTS = new Reference2IntOpenHashMap();
    private static double heldX;
@@ -92,38 +95,52 @@ public final class Craftables {
          }
 
          RecipeIndex index = IndexManager.get();
-         if (sig == lastSignature && index == lastIndex && grid == lastGrid) {
+         // The config list is replaced (not mutated) when it changes, so identity tells a change apart cheaply.
+         List<? extends String> categories = TeiConfig.CRAFTABLES_CATEGORIES.get();
+         if (sig == lastSignature && index == lastIndex && grid == lastGrid && categories == lastCategories) {
             return cached;
          } else {
             lastSignature = sig;
             lastIndex = index;
             lastGrid = grid;
-            cached = compute(index, counts, grid);
+            lastCategories = categories;
+            cached = compute(index, counts, grid, categories);
             return cached;
          }
       }
    }
 
-   private static List<ItemStack> compute(RecipeIndex index, Reference2IntOpenHashMap<Item> counts, int grid) {
+   private static List<ItemStack> compute(RecipeIndex index, Reference2IntOpenHashMap<Item> counts, int grid, List<? extends String> categories) {
       List<ItemStack> out = new ArrayList<>();
       Set<Item> seen = new HashSet<>();
       if (counts.isEmpty()) {
          return out;
       } else {
-         for (TeiDisplay d : index.inCategory(VanillaPlugin.CRAFTING)) {
-            if (fits(d, grid) && satisfiable(d, counts)) {
-               for (TeiSlot s : d.slots()) {
-                  if (s.role() == TeiSlot.Role.OUTPUT && !s.stacks().isEmpty()) {
-                     ItemStack o = s.stacks().getFirst();
-                     if (seen.add(o.getItem())) {
-                        out.add(o.copyWithCount(1));
-                     }
-                  }
-               }
+         for (String id : categories) {
+            ResourceLocation rl = ResourceLocation.tryParse(id);
+            TeiCategory category = rl == null ? null : index.category(rl);
+            if (category != null) {
+               // Only the crafting table's grid size limits a recipe; other categories just need the ingredients.
+               collect(index.inCategory(category), counts, rl.equals(VanillaPlugin.CRAFTING.id()) ? grid : 0, out, seen);
             }
          }
 
          return out;
+      }
+   }
+
+   private static void collect(List<TeiDisplay> displays, Reference2IntOpenHashMap<Item> counts, int grid, List<ItemStack> out, Set<Item> seen) {
+      for (TeiDisplay d : displays) {
+         if ((grid == 0 || fits(d, grid)) && satisfiable(d, counts)) {
+            for (TeiSlot s : d.slots()) {
+               if (s.role() == TeiSlot.Role.OUTPUT && !s.stacks().isEmpty()) {
+                  ItemStack o = s.stacks().getFirst();
+                  if (seen.add(o.getItem())) {
+                     out.add(o.copyWithCount(1));
+                  }
+               }
+            }
+         }
       }
    }
 
@@ -139,9 +156,11 @@ public final class Craftables {
 
    private static boolean satisfiable(TeiDisplay d, Reference2IntOpenHashMap<Item> counts) {
       Reference2IntOpenHashMap<Item> left = new Reference2IntOpenHashMap(counts);
+      boolean any = false;
 
       for (TeiSlot s : d.slots()) {
          if (s.role() == TeiSlot.Role.INPUT && !s.stacks().isEmpty()) {
+            any = true;
             boolean found = false;
 
             for (ItemStack alt : s.stacks()) {
@@ -160,6 +179,7 @@ public final class Craftables {
          }
       }
 
-      return true;
+      // A display without inputs (info pages and such) is not something the inventory crafts.
+      return any;
    }
 }

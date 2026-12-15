@@ -9,7 +9,10 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import dev.lorp.tei.core.SearchIndex;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
@@ -42,12 +45,17 @@ public final class TooltipHandler {
          tooltip.clear();
          tooltip.addAll(modTip);
          String name = modName(ModIngredientStacks.namespace(stack));
-         if (hasLine(modTip, name)) {
+         // appendModId: the mod's name on fluids and other non-item stacks (appendItemModId covers items).
+         if (!TeiConfig.APPEND_MOD_ID.get() || hasLine(modTip, name)) {
             return;
          }
 
          tooltip.add(Component.literal(name).withStyle(ChatFormatting.BLUE));
-      } else if (inWorld && TeiConfig.APPEND_ITEM_MOD_ID.get()) {
+      } else if (inWorld) {
+         extraLines(stack, tooltip);
+      }
+
+      if (modTip == null && inWorld && TeiConfig.APPEND_ITEM_MOD_ID.get()) {
          if (!stack.isEmpty()) {
             String ns = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
             String name = modName(ns);
@@ -57,6 +65,43 @@ public final class TooltipHandler {
 
             tooltip.add(Component.literal(name).withStyle(ChatFormatting.BLUE));
          }
+      }
+   }
+
+   /**
+    * Search aliases (with advanced tooltips on, like other debug-ish lines) and the creative tabs the item is in. Added
+    * before the mod name, which stays the last line.
+    */
+   private static void extraLines(ItemStack stack, List<Component> tooltip) {
+      if (stack.isEmpty()) {
+         return;
+      }
+
+      try {
+         if (TeiConfig.SHOW_SEARCH_ALIASES.get() && Minecraft.getInstance().options.advancedItemTooltips) {
+            List<String> aliases = TeiAliases.of(stack);
+            if (!aliases.isEmpty()) {
+               tooltip.add(Component.translatable("tei.tooltip.aliases", String.join(", ", aliases)).withStyle(ChatFormatting.DARK_GRAY));
+            }
+         }
+
+         if (TeiConfig.SHOW_CREATIVE_TAB_NAMES.get()) {
+            List<Component> tabs = SearchIndex.creativeTabNames(stack);
+            if (!tabs.isEmpty()) {
+               MutableComponent line = Component.empty();
+
+               for (int i = 0; i < tabs.size(); i++) {
+                  if (i > 0) {
+                     line.append(", ");
+                  }
+
+                  line.append(tabs.get(i));
+               }
+
+               tooltip.add(Component.translatable("tei.tooltip.creative_tabs", line).withStyle(ChatFormatting.DARK_GRAY));
+            }
+         }
+      } catch (Throwable ignored) {
       }
    }
 

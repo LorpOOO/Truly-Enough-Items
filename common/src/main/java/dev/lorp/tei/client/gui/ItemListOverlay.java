@@ -19,6 +19,12 @@ import dev.lorp.tei.client.TeiBind;
 import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.client.TeiGroups;
 import dev.lorp.tei.client.TeiKeys;
+import dev.lorp.tei.client.DefaultRecipes;
+import dev.lorp.tei.client.transfer.CraftBinds;
+import dev.lorp.tei.core.SearchIndex;
+import dev.lorp.tei.core.StackIdentity;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import dev.lorp.tei.client.effect.EffectIngredients;
 import dev.lorp.tei.client.transfer.GhostDrop;
 import dev.lorp.tei.client.transfer.SyntheticFavorites;
@@ -28,7 +34,7 @@ import dev.lorp.tei.core.RecipeIndex;
 import dev.lorp.tei.fluid.TeiFluidStack;
 import dev.lorp.tei.platform.ClientServices;
 import dev.lorp.tei.platform.Services;
-import dev.lorp.tei.plugin.jei.JeiHandlers;
+import dev.lorp.tei.plugin.external.CatalogHandlers;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenCustomHashMap;
@@ -52,6 +58,7 @@ import java.util.function.Supplier;
 import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -139,7 +146,6 @@ public final class ItemListOverlay {
    private Object baseKey;
    private int[] base = new int[0];
    private int visibleHiddenVersion = -1;
-   private boolean visibleEditMode;
    private int[] visible = new int[0];
    private int[] baseVisibleFor;
    private Object[] groupKey = new Object[0];
@@ -211,6 +217,26 @@ public final class ItemListOverlay {
    @Nullable
    private MobEffectInstance topHoveredEffect;
    private double scrollAcc;
+   /** Search completion popup (JEI's SearchCompletionOverlay): suggestions for the word at the cursor. */
+   private List<SearchIndex.Completion> completions = List.of();
+   private int completionSel;
+   private int completionStart;
+   private int completionEnd;
+   @Nullable
+   private String completionFor;
+   @Nullable
+   private String completionDismissed;
+   private int[] completionBox;
+   /** The "add time / weather / game mode" menu of the favorites header, or null when closed. */
+   @Nullable
+   private int[] specialMenu;
+   @Nullable
+   private ItemStack showCraftStack;
+   @Nullable
+   private TeiDisplay showCraftRecipe;
+   @Nullable
+   private RecipeIndex showCraftIndex;
+   private long showCraftAt;
    private String pendingHistoryText = "";
    @Nullable
    private List<Entry<Class<?>, IGuiContainerHandler<?>>> jeiMatchFor;
@@ -348,6 +374,13 @@ public final class ItemListOverlay {
       this.wrapLookupOut = null;
       this.wrapCraftHistOut = null;
       favItemsCache = null;
+      this.completions = List.of();
+      this.completionFor = null;
+      this.completionBox = null;
+      this.specialMenu = null;
+      this.showCraftStack = null;
+      this.showCraftRecipe = null;
+      this.showCraftIndex = null;
 
       for (ItemListOverlay.Panel p : this.panels) {
          p.space = null;
@@ -438,7 +471,7 @@ public final class ItemListOverlay {
    private void jeiExclusions(List<ExclusionAreas.Rect> list) {
       try {
          if (this.screen instanceof AbstractContainerScreen<?> acs) {
-            List<Entry<Class<?>, IGuiContainerHandler<?>>> all = JeiHandlers.containers;
+            List<Entry<Class<?>, IGuiContainerHandler<?>>> all = CatalogHandlers.containers;
             if (all != this.jeiMatchFor || acs.getClass() != this.jeiMatchClass) {
                // The handler list is swapped as a whole, so (list, screen class) fully decides which handlers apply.
                List<IGuiContainerHandler<?>> match = new ArrayList<>();
@@ -466,7 +499,7 @@ public final class ItemListOverlay {
             }
          }
 
-         for (IGlobalGuiHandler g : JeiHandlers.global) {
+         for (IGlobalGuiHandler g : CatalogHandlers.global) {
             try {
                for (Rect2i rx : g.getGuiExtraAreas()) {
                   addValid(list, ExclusionAreas.of(rx));
@@ -794,7 +827,7 @@ public final class ItemListOverlay {
 
    private int[] base() {
       RecipeIndex index = IndexManager.get();
-      Object key = List.of(TeiConfig.INDEX_SOURCE.get(), TeiConfig.ITEM_LIST_SORT.get());
+      Object key = List.of(TeiConfig.INDEX_SOURCE.get(), TeiConfig.ITEM_LIST_SORT.get(), TeiConfig.ITEM_LIST_SORT_DESCENDING.get());
       if (index == this.baseFor && key.equals(this.baseKey)) {
          return this.base;
       } else {
@@ -894,6 +927,10 @@ public final class ItemListOverlay {
                order.sort((a, b) -> idKeys[a].compareTo(idKeys[b]));
          }
 
+         if (TeiConfig.ITEM_LIST_SORT_DESCENDING.get()) {
+            java.util.Collections.reverse(order);
+         }
+
          this.base = order.stream().mapToInt(Integer::intValue).toArray();
          this.baseVisibleFor = null;
          return this.base;
@@ -990,8 +1027,7 @@ public final class ItemListOverlay {
    private int[] visibleBase() {
       int[] b = this.base();
       int hv = HiddenStacks.version();
-      boolean edit = TeiConfig.EDIT_MODE.get();
-      if (b == this.baseVisibleFor && hv == this.visibleHiddenVersion && edit == this.visibleEditMode) {
+      if (b == this.baseVisibleFor && hv == this.visibleHiddenVersion) {
          return this.visible;
       } else {
          List<ItemStack> items = IndexManager.get().itemList();
@@ -1001,8 +1037,7 @@ public final class ItemListOverlay {
             ItemStack s = items.get(i);
             if (!HiddenStacks.isDisabled(s)
                && (!s.is(ModIngredientStacks.CARRIER) || !ModIngredientStacks.isCarrier(s) || ModIngredientStacks.entry(s) != null)
-               // isDisabled already rejected config-hidden stacks outside edit mode, so only the player's own list is left to test.
-               && (edit || !HiddenStacks.isPlayerHidden(s))) {
+               ) {
                out.add(i);
             }
          }
@@ -1010,7 +1045,6 @@ public final class ItemListOverlay {
          this.visible = out.toIntArray();
          this.baseVisibleFor = b;
          this.visibleHiddenVersion = hv;
-         this.visibleEditMode = edit;
          return this.visible;
       }
    }
@@ -1431,7 +1465,9 @@ public final class ItemListOverlay {
          p.scrollTarget = p.scroll = Math.max(
             0.0, Math.min((double)p.maxScroll(), (double)(Math.round(frac * (double)p.rows()) * 18L) - (double)(p.space.th * 18) / 2.0)
          );
-         p.scrollTarget = p.scroll = (double)(Math.round(p.scrollTarget / 18.0) * 18L);
+         if (!TeiConfig.SMOOTH_SCROLLING.get()) {
+            p.scrollTarget = p.scroll = (double)(Math.round(p.scrollTarget / 18.0) * 18L);
+         }
       }
    }
 
@@ -1491,7 +1527,7 @@ public final class ItemListOverlay {
             boolean fromFavorites = from != null && from.type() == TeiConfig.SidebarType.FAVORITES;
             if (wasDragging) {
                ItemListOverlay.Space fav = this.favoritesSpaceAt(mx, my);
-               if (fav == null && GhostDrop.tryDrop(screen, e.stack(), mx, my)) {
+               if (fav == null && Favorites.actionOf(e.stack()) == null && GhostDrop.tryDrop(screen, e.stack(), mx, my)) {
                   return true;
                } else {
                   if (fav != null) {
@@ -1527,7 +1563,12 @@ public final class ItemListOverlay {
                   }
                }
 
-               if (e.recipe() != null) {
+               String action = Favorites.actionOf(e.stack());
+               if (action != null) {
+                  if (!Favorites.runSpecial(action)) {
+                     Minecraft.getInstance().gui.setOverlayMessage(Component.translatable("tei.favorites.special.no_permission"), false);
+                  }
+               } else if (e.recipe() != null) {
                   RecipeScreen.openPinned(e.recipe(), e.stack());
                } else if (TeiConfig.LEFT_CLICK_SHOWS_RECIPES.get() && TeiKeys.matchesMouse(TeiKeys.VIEW_RECIPES, 0)) {
                   openRecipes(e.stack(), false);
@@ -1580,6 +1621,11 @@ public final class ItemListOverlay {
                   c = 5635925;
                } else if (p == '$') {
                   c = 16777045;
+               } else if (p == '&') {
+                  // & item id, % creative tab
+                  c = 16755455;
+               } else if (p == '%') {
+                  c = 5636095;
                }
             }
 
@@ -1595,6 +1641,8 @@ public final class ItemListOverlay {
                   case 5592575 -> 10181851;
                   case 5635925 -> 4319950;
                   case 16777045 -> 12448902;
+                  case 16755455 -> 13395660;
+                  case 5636095 -> 4500172;
                   default -> 16733525;
                };
 
@@ -1636,7 +1684,7 @@ public final class ItemListOverlay {
             j = i + 1;
          }
 
-         if (j < n && "@#$".indexOf(q.charAt(j)) >= 0) {
+         if (j < n && "@#$%&".indexOf(q.charAt(j)) >= 0) {
             j++;
          }
 
@@ -2045,6 +2093,59 @@ public final class ItemListOverlay {
     * Pinned recipe windows are drawn after the item list (above the screen), which covered the item list's own tooltip:
     * only the tooltip's frame edges showed around them, without the item name. Draw it again on top.
     */
+   /** The recipe Show Craft displays for a stack: the player's default recipe, else the best craftable one, else the first. */
+   @Nullable
+   public TeiDisplay craftRecipe(ItemStack stack) {
+      if (stack == null || stack.isEmpty() || Favorites.actionOf(stack) != null) {
+         return null;
+      }
+
+      RecipeIndex index = IndexManager.get();
+      long now = System.currentTimeMillis();
+      // Asked every frame while the bind is held, and finding the craftable recipe asks every transfer handler.
+      if (this.showCraftStack != null && this.showCraftIndex == index && now - this.showCraftAt < 500L && StackIdentity.same(this.showCraftStack, stack)) {
+         return this.showCraftRecipe;
+      }
+
+      TeiDisplay d = null;
+      ResourceLocation def = DefaultRecipes.get(stack);
+      if (def != null) {
+         d = index.byRecipeId(def);
+      }
+
+      if (d == null) {
+         d = CraftBinds.preferred(stack, false);
+      }
+
+      if (d == null) {
+         List<TeiDisplay> all = index.recipesFor(stack);
+         d = all.isEmpty() ? null : all.getFirst();
+      }
+
+      this.showCraftStack = stack.copy();
+      this.showCraftIndex = index;
+      this.showCraftAt = now;
+      this.showCraftRecipe = d;
+      return d;
+   }
+
+   /** Show Craft over the screen's own slots: the recipe image ScreenTooltips adds to the replayed slot tooltip. */
+   @Nullable
+   public ClientTooltipComponent showCraftTooltip() {
+      Screen current = Minecraft.getInstance().screen;
+      if (current == this.screen && current instanceof AbstractContainerScreen<?> acs && acs.getMenu().getCarried().isEmpty() && TeiKeys.SHOW_CRAFT.isHeld()) {
+         Slot slot = acs.hoveredSlot;
+         if (slot != null && slot.hasItem()) {
+            TeiDisplay d = this.craftRecipe(slot.getItem());
+            if (d != null) {
+               return new RecipeTooltip.Client(new RecipeTooltip(d));
+            }
+         }
+      }
+
+      return null;
+   }
+
    public void redrawTooltip() {
       Runnable r = this.lastTooltip;
       if (r != null) {
@@ -2134,6 +2235,12 @@ public final class ItemListOverlay {
 
                      int page = Math.floorMod(p.currentPage(), pages);
                      Component text = TeiDraw.pageText(page + 1, pages, (main.tw - 3) * 18);
+                     Component status = p.type() == TeiConfig.SidebarType.INDEX ? this.indexStatus() : null;
+                     if (status != null && font.width(status) <= (main.tw - 3) * 18) {
+                        // A rebuild in progress shows in place of the page number while the old list stays usable.
+                        text = status;
+                     }
+
                      int cx = main.tx + main.tw * 18 / 2;
                      int maxLeft = (main.tw - 2) * 18 / 2 - 18;
                      int half = font.width(text) / 2;
@@ -2159,11 +2266,23 @@ public final class ItemListOverlay {
                         hovered = h;
                      }
                   }
+
+                  if (p.type() == TeiConfig.SidebarType.INDEX && p.size() == 0) {
+                     Component status = this.indexStatus();
+                     if (status != null) {
+                        List<FormattedCharSequence> wrapped = font.split(status, Math.max(18, main.tw * 18 - 4));
+
+                        for (int li = 0; li < wrapped.size(); li++) {
+                           g.drawCenteredString(font, wrapped.get(li), main.tx + main.tw * 18 / 2, main.ty + 4 + li * 10, -1);
+                        }
+                     }
+                  }
                }
             }
 
             this.renderOpenRecipes(g, mx, my);
             this.renderSearch(g, font, mx, my, pt);
+            this.renderSpecialMenu(g, font, mx, my);
             this.renderExclusionDebug(g);
             g.pose().popPose();
             if (this.isDragging()) {
@@ -2248,16 +2367,22 @@ public final class ItemListOverlay {
 
                      lines.addAll(dev.lorp.tei.client.TreeProgress.tooltip(e));
                      lines.addAll(SyntheticFavorites.tooltip(e));
-                     if (TeiConfig.EDIT_MODE.get() && hovered.space.type() == TeiConfig.SidebarType.INDEX) {
-                        if (HiddenStacks.isHidden(e.stack())) {
-                           lines.add(Component.translatable("tei.edit_mode.hidden").withStyle(ChatFormatting.RED));
-                        }
 
-                        lines.add(Component.translatable("tei.edit_mode.hide_one", new Object[]{TeiKeys.HIDE_STACK.getBindText()}));
-                        lines.add(Component.translatable("tei.edit_mode.hide_all", new Object[]{TeiKeys.HIDE_STACK_BY_ID.getBindText()}));
+                     String action = Favorites.actionOf(e.stack());
+                     if (action != null) {
+                        lines.add(
+                           Favorites.canRunSpecial()
+                              ? Component.translatable("tei.favorites.special.run", "/" + Favorites.commandOf(action)).withStyle(ChatFormatting.GRAY)
+                              : Component.translatable("tei.favorites.special.no_permission").withStyle(ChatFormatting.RED)
+                        );
                      }
 
                      TeiDisplay recipe = e.recipe() != null ? IndexManager.get().byRecipeId(e.recipe()) : null;
+                     if (recipe == null && !e.display() && TeiKeys.SHOW_CRAFT.isHeld()) {
+                        // Show Craft (EMI): the recipe crafting this stack would use.
+                        recipe = this.craftRecipe(e.stack());
+                     }
+
                      Optional<TooltipComponent> image = recipe != null ? Optional.of(new RecipeTooltip(recipe)) : e.stack().getTooltipImage();
                      ClientServices.CLIENT.renderTooltip(g, font, lines, image, e.stack(), mx, my);
                      this.lastTooltip = () -> {
@@ -2271,7 +2396,8 @@ public final class ItemListOverlay {
                         font,
                         List.of(
                            Component.translatable("tei.favorites.unpin_all"),
-                           Component.translatable("tei.favorites.unpin_all_hint").withStyle(ChatFormatting.GRAY)
+                           Component.translatable("tei.favorites.unpin_all_hint").withStyle(ChatFormatting.GRAY),
+                           Component.translatable("tei.favorites.special.add_hint").withStyle(ChatFormatting.GRAY)
                         ),
                         mx,
                         my
@@ -2290,17 +2416,18 @@ public final class ItemListOverlay {
                      List<Component> help = new ArrayList<>();
 
                      for (String line : Component.translatable("tei.search.help").getString().split("\n")) {
-                        int c = line.startsWith("@")
-                           ? 5592575
-                           : (line.startsWith("#") ? 5635925 : (line.startsWith("$") ? 16777045 : (line.startsWith("-") ? 16733525 : -1)));
+                        int c = switch (line.isEmpty() ? ' ' : line.charAt(0)) {
+                           case '@' -> 5592575;
+                           case '#' -> 5635925;
+                           case '$' -> 16777045;
+                           case '&' -> 5636095;
+                           case '%' -> 16755200;
+                           case '-' -> 16733525;
+                           default -> -1;
+                        };
                         int sep = line.indexOf(32);
                         if (c != -1 && sep > 0) {
-                           String token = switch (line.charAt(0)) {
-                              case '#' -> "#tag";
-                              case '$' -> "$text";
-                              case '@' -> "@mod";
-                              default -> "-word";
-                           };
+                           String token = line.substring(0, sep);
                            help.add(
                               Component.literal(token)
                                  .withStyle(sx -> sx.withColor(c))
@@ -2323,19 +2450,59 @@ public final class ItemListOverlay {
       }
    }
 
+   /** What the index is doing, for the item list: loading, waiting for the server's data, or failed; null when ready. */
+   @Nullable
+   private Component indexStatus() {
+      boolean waiting = false;
+      if (IndexManager.isDirty()) {
+         try {
+            waiting = IndexManager.waitForData.getAsBoolean();
+         } catch (Throwable ignored) {
+         }
+      }
+
+      if (waiting) {
+         return Component.translatable("tei.loading.waiting").withStyle(ChatFormatting.GRAY);
+      } else if (IndexManager.isBuilding() || IndexManager.isDirty()) {
+         return Component.translatable("tei.loading").withStyle(ChatFormatting.GRAY);
+      } else {
+         // Nothing building and nothing queued but still no index: the build threw (the log has why).
+         return IndexManager.get() == RecipeIndex.EMPTY && Minecraft.getInstance().level != null
+            ? Component.translatable("tei.loading.failed").withStyle(ChatFormatting.RED)
+            : null;
+      }
+   }
+
    private List<Component> configTooltip() {
       List<Component> list = new ArrayList<>();
       list.add(Component.translatable("tei.config"));
-      if (TeiConfig.EDIT_MODE.get()) {
-         list.add(Component.translatable("tei.edit_mode.on").withStyle(ChatFormatting.RED));
-      }
-
       if (Cheats.isCheatMode()) {
          list.add(Component.translatable("tei.cheat.on").withStyle(ChatFormatting.RED));
       }
 
-      list.add(Component.translatable("tei.edit_mode.toggle_hint").withStyle(ChatFormatting.GRAY));
+      list.add(Component.translatable("tei.cheat.toggle_hint").withStyle(ChatFormatting.GRAY));
       return list;
+   }
+
+   /** Cheat mode on or off right away (bind, or Shift + click on the config button), with a message saying which. */
+   public static void toggleCheatMode() {
+      boolean on = !Cheats.isCheatMode();
+      TeiConfig.CHEAT_MODE.set(on ? TeiConfig.CheatMode.TRUE : TeiConfig.CheatMode.FALSE);
+      TeiConfig.SPEC.save();
+      Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(on ? "tei.cheat.turned_on" : "tei.cheat.turned_off"), false);
+   }
+
+   /** Next/previous page of the list under the mouse, or of the search list when the mouse is over none. */
+   private boolean pageKey(int delta) {
+      double[] m = mouse();
+      ItemListOverlay.Space over = this.spaceAt(m[0], m[1]);
+      ItemListOverlay.Panel p = over != null ? over.panel : this.searchPanel();
+      if (p == null || !p.visible()) {
+         return false;
+      } else {
+         p.turnPage(delta);
+         return true;
+      }
    }
 
    private static int typeU(TeiConfig.SidebarType t) {
@@ -2396,7 +2563,6 @@ public final class ItemListOverlay {
       TeiConfig.SidebarType type = s.type();
       ItemListOverlay.Hit hit = null;
       int i = start;
-      boolean edit = TeiConfig.EDIT_MODE.get();
 
       label26:
       for (int yo = s.rowShift; yo < s.th; yo++) {
@@ -2407,7 +2573,7 @@ public final class ItemListOverlay {
 
             int cx = s.getX(xo, yo);
             int cy = s.getY(yo);
-            ItemListOverlay.Hit h = this.renderEntry(g, s, src, i, cx, cy, mx, my, type, edit);
+            ItemListOverlay.Hit h = this.renderEntry(g, s, src, i, cx, cy, mx, my, type);
             if (h != null) {
                hit = h;
             }
@@ -2434,7 +2600,6 @@ public final class ItemListOverlay {
       int firstRow = (int)(p.scroll / 18.0);
       int offset = (int)Math.round(p.scroll - (double)(firstRow * 18));
       ItemListOverlay.Hit hit = null;
-      boolean edit = TeiConfig.EDIT_MODE.get();
 
       for (int r = 0; r <= s.th; r++) {
          int row = firstRow + r;
@@ -2449,7 +2614,7 @@ public final class ItemListOverlay {
             int cx = s.tx + c * 18;
             if (!this.cellExcluded(cx, Math.max(cy, top)) && !this.cellExcluded(cx, Math.min(cy + 18 - 1, bottom - 1))) {
                boolean inside = my >= top && my < bottom;
-               ItemListOverlay.Hit h = this.renderEntry(g, s, src, i, cx, cy, inside ? mx : -1000, inside ? my : -1000, type, edit);
+               ItemListOverlay.Hit h = this.renderEntry(g, s, src, i, cx, cy, inside ? mx : -1000, inside ? my : -1000, type);
                if (h != null) {
                   hit = h;
                }
@@ -2493,7 +2658,7 @@ public final class ItemListOverlay {
 
    @Nullable
    private ItemListOverlay.Hit renderEntry(
-      GuiGraphics g, ItemListOverlay.Space s, ItemListOverlay.Source src, int i, int cx, int cy, int mx, int my, TeiConfig.SidebarType type, boolean edit
+      GuiGraphics g, ItemListOverlay.Space s, ItemListOverlay.Source src, int i, int cx, int cy, int mx, int my, TeiConfig.SidebarType type
    ) {
       int x = cx + 1;
       int y = cy + 1;
@@ -2521,7 +2686,7 @@ public final class ItemListOverlay {
       boolean hover = mx >= cx && mx < cx + 18 && my >= cy && my < cy + 18;
       int flags = 0;
       if (type == TeiConfig.SidebarType.INDEX) {
-         flags |= edit ? 3 : 1;
+         flags |= 1;
       }
 
       if (kind == 1) {
@@ -2587,15 +2752,7 @@ public final class ItemListOverlay {
          int x = cx + 1;
          int y = cy + 1;
          if ((flags & 1) != 0) {
-            if ((flags & 2) != 0 && HiddenStacks.isHidden(stack)) {
-               g.pose().pushPose();
-               g.pose().translate(0.0F, 0.0F, 200.0F);
-               g.fill(cx, cy, cx + 18, cy + 18, -2144333808);
-               g.fill(cx, cy, cx + 18, cy + 18, 872349696);
-               g.pose().popPose();
-            } else {
-               DisplayRenderer.defaultedHighlight(g, stack, cx, cy);
-            }
+            DisplayRenderer.defaultedHighlight(g, stack, cx, cy);
          }
 
          if ((flags & 4) != 0) {
@@ -2651,6 +2808,8 @@ public final class ItemListOverlay {
          this.search.render(g, mx, my, pt);
          g.flush();
          RenderSystem.disableDepthTest();
+         this.updateCompletions();
+         this.renderCompletions(g, font, mx, my);
          if (this.calcResult != null) {
             String value = this.search.getValue();
             String suffix = " = " + this.calcResult;
@@ -2675,6 +2834,171 @@ public final class ItemListOverlay {
             g.fill(x - 1, y - 1, x, y + h + 1, border);
             g.fill(x + w, y - 1, x + w + 1, y + h + 1, border);
          }
+      }
+   }
+
+   /** x, y, width, height of the time / weather / game mode menu, kept on screen. */
+   private int[] specialMenuBox() {
+      Font font = Minecraft.getInstance().font;
+      int w = 0;
+
+      for (String a : Favorites.SPECIAL_ACTIONS) {
+         w = Math.max(w, font.width(Favorites.specialName(a)));
+      }
+
+      w += 26;
+      int h = Favorites.SPECIAL_ACTIONS.size() * 11 + 3;
+      int sw = this.screen == null ? 1000 : this.screen.width;
+      int sh = this.screen == null ? 1000 : this.screen.height;
+      int x = Math.max(2, Math.min(this.specialMenu[0], sw - w - 2));
+      int y = Math.max(2, Math.min(this.specialMenu[1], sh - h - 2));
+      return new int[]{x, y, w, h};
+   }
+
+   private void renderSpecialMenu(GuiGraphics g, Font font, int mx, int my) {
+      if (this.specialMenu != null) {
+         int[] b = this.specialMenuBox();
+         g.pose().pushPose();
+         g.pose().translate(0.0F, 0.0F, 450.0F);
+         g.fill(b[0], b[1], b[0] + b[2], b[1] + b[3], -267386864);
+         g.renderOutline(b[0], b[1], b[2], b[3], -11184811);
+
+         for (int i = 0; i < Favorites.SPECIAL_ACTIONS.size(); i++) {
+            String a = Favorites.SPECIAL_ACTIONS.get(i);
+            int ry = b[1] + 2 + i * 11;
+            if (mx >= b[0] && mx < b[0] + b[2] && my >= ry && my < ry + 11) {
+               g.fill(b[0] + 1, ry, b[0] + b[2] - 1, ry + 11, 587202559);
+            }
+
+            boolean have = Favorites.contains(new Favorites.Entry(Favorites.special(a), null));
+            g.pose().pushPose();
+            g.pose().translate((float)(b[0] + 3), (float)(ry + 1), 0.0F);
+            g.pose().scale(0.5625F, 0.5625F, 1.0F);
+            g.renderItem(Favorites.special(a), 0, 0);
+            g.pose().popPose();
+            g.drawString(font, Favorites.specialName(a), b[0] + 16, ry + 2, have ? -8355712 : -2039584);
+         }
+
+         g.pose().popPose();
+      }
+   }
+
+   /** Suggestions for the @ # & % word at the cursor; recomputed only when the text or the cursor moved. */
+   private void updateCompletions() {
+      if (this.search == null || !this.search.isFocused() || !TeiConfig.SEARCH_AUTOCOMPLETE.get()) {
+         this.completions = List.of();
+         this.completionFor = null;
+         return;
+      }
+
+      String value = this.search.getValue();
+      int cursor = Math.min(this.search.getCursorPosition(), value.length());
+      String key = cursor + ":" + value;
+      if (key.equals(this.completionFor)) {
+         return;
+      }
+
+      this.completionFor = key;
+      this.completions = List.of();
+      this.completionSel = 0;
+      if (key.equals(this.completionDismissed)) {
+         return;
+      }
+
+      int start = cursor;
+
+      while (start > 0 && !Character.isWhitespace(value.charAt(start - 1)) && value.charAt(start - 1) != '|') {
+         start--;
+      }
+
+      int end = cursor;
+
+      while (end < value.length() && !Character.isWhitespace(value.charAt(end))) {
+         end++;
+      }
+
+      int at = start < cursor && value.charAt(start) == '-' ? start + 1 : start;
+      if (at >= cursor || "@#&%".indexOf(value.charAt(at)) < 0) {
+         return;
+      }
+
+      String partial = value.substring(at + 1, cursor);
+      if (partial.startsWith("/")) {
+         return;
+      }
+
+      if (partial.startsWith("\"")) {
+         partial = partial.substring(1);
+      }
+
+      try {
+         List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 8);
+         // Nothing left to suggest once the word already is the only match.
+         if (list.size() == 1 && list.getFirst().insert().equalsIgnoreCase(value.substring(at + 1, end))) {
+            return;
+         }
+
+         this.completions = list;
+         this.completionStart = at + 1;
+         this.completionEnd = end;
+      } catch (Throwable ignored) {
+      }
+   }
+
+   private void renderCompletions(GuiGraphics g, Font font, int mx, int my) {
+      this.completionBox = null;
+      if (this.completions.isEmpty() || this.search == null || this.screen == null || this.completionStart < 1 || this.completionStart > this.search.getValue().length()) {
+         return;
+      }
+
+      String prefix = String.valueOf(this.search.getValue().charAt(this.completionStart - 1));
+      int w = 0;
+
+      for (SearchIndex.Completion c : this.completions) {
+         w = Math.max(w, font.width(prefix + c.label()));
+      }
+
+      w = Math.min(w + 8, this.screen.width - 4);
+      int h = this.completions.size() * 11 + 3;
+      int x = Math.max(2, Math.min(this.search.getX(), this.screen.width - w - 2));
+      int y = this.search.getY() - h - 1;
+      if (y < 2) {
+         y = this.search.getY() + this.search.getHeight() + 1;
+      }
+
+      g.pose().pushPose();
+      g.pose().translate(0.0F, 0.0F, 450.0F);
+      g.fill(x, y, x + w, y + h, -267386864);
+      g.renderOutline(x, y, w, h, -11184811);
+
+      for (int i = 0; i < this.completions.size(); i++) {
+         int ry = y + 2 + i * 11;
+         boolean over = mx >= x && mx < x + w && my >= ry && my < ry + 11;
+         if (i == this.completionSel || over) {
+            g.fill(x + 1, ry, x + w - 1, ry + 11, i == this.completionSel ? 1157627903 : 587202559);
+         }
+
+         g.drawString(font, font.plainSubstrByWidth(prefix + this.completions.get(i).label(), w - 6), x + 4, ry + 2, i == this.completionSel ? -171 : -2039584);
+      }
+
+      g.pose().popPose();
+      this.completionBox = new int[]{x, y, w, h};
+   }
+
+   private void acceptCompletion(int i) {
+      if (this.search != null && i >= 0 && i < this.completions.size()) {
+         String value = this.search.getValue();
+         int start = Math.min(this.completionStart, value.length());
+         int end = Math.min(Math.max(this.completionEnd, start), value.length());
+         String insert = this.completions.get(i).insert();
+         String after = value.substring(end);
+         String next = value.substring(0, start) + insert + (after.isEmpty() ? " " : after);
+         this.search.setValue(next);
+         int pos = Math.min(next.length(), start + insert.length() + (after.isEmpty() ? 1 : 0));
+         this.search.moveCursorTo(pos, false);
+         this.completions = List.of();
+         this.completionFor = pos + ":" + this.search.getValue();
+         this.completionDismissed = this.completionFor;
       }
    }
 
@@ -2876,21 +3200,7 @@ public final class ItemListOverlay {
 
    private boolean stackInteraction(ItemListOverlay.Hit h, Predicate<TeiBind> matches) {
       ItemStack stack = h.entry.stack();
-      if (!stack.isEmpty() && !h.entry.display()) {
-         if (TeiConfig.EDIT_MODE.get() && h.space.type() == TeiConfig.SidebarType.INDEX) {
-            if (matches.test(TeiKeys.HIDE_STACK)) {
-               HiddenStacks.toggle(stack);
-               this.click();
-               return true;
-            }
-
-            if (matches.test(TeiKeys.HIDE_STACK_BY_ID)) {
-               HiddenStacks.toggleById(stack);
-               this.click();
-               return true;
-            }
-         }
-
+      if (!stack.isEmpty() && !h.entry.display() && Favorites.actionOf(stack) == null) {
          if (Cheats.isCheatMode()) {
             int max = stack.getMaxStackSize();
             if (matches.test(TeiKeys.CHEAT_ONE_TO_INVENTORY)) {
@@ -2925,9 +3235,8 @@ public final class ItemListOverlay {
          return false;
       } else if (this.configButtonVisible() && this.overButton(mx, my, this.configX)) {
          this.click();
-         if (Screen.hasControlDown()) {
-            TeiConfig.EDIT_MODE.set(Boolean.valueOf(!TeiConfig.EDIT_MODE.get()));
-            TeiConfig.SPEC.save();
+         if (Screen.hasShiftDown()) {
+            toggleCheatMode();
          } else {
             Minecraft.getInstance().setScreen(new TeiConfigScreen(screen));
          }
@@ -2945,6 +3254,31 @@ public final class ItemListOverlay {
             return false;
          }
       } else {
+         if (this.specialMenu != null) {
+            int[] b = this.specialMenuBox();
+            this.specialMenu = null;
+            int row = (int)Math.floor((my - (double)b[1] - 2.0) / 11.0);
+            if (mx >= (double)b[0] && mx < (double)(b[0] + b[2]) && row >= 0 && row < Favorites.SPECIAL_ACTIONS.size()) {
+               Favorites.Entry e = new Favorites.Entry(Favorites.special(Favorites.SPECIAL_ACTIONS.get(row)), null);
+               if (!Favorites.contains(e)) {
+                  Favorites.toggle(e);
+               }
+
+               this.click();
+            }
+
+            // Any click closes the menu.
+            return true;
+         }
+
+         if (this.completionBox != null && !this.completions.isEmpty()) {
+            int[] b = this.completionBox;
+            if (mx >= (double)b[0] && mx < (double)(b[0] + b[2]) && my >= (double)b[1] && my < (double)(b[1] + b[3])) {
+               this.acceptCompletion((int)Math.floor((my - (double)b[1] - 2.0) / 11.0));
+               return true;
+            }
+         }
+
          if (this.search != null && this.search.isVisible()) {
             if (this.search.isMouseOver(mx, my)) {
                if (button == 1) {
@@ -2985,6 +3319,12 @@ public final class ItemListOverlay {
             if (p.overCycle(mx, my)) {
                this.click();
                p.cycle(Screen.hasShiftDown() ? -1 : 1);
+               return true;
+            }
+
+            if (p.overUnpinAll(mx, my) && button == 1) {
+               this.click();
+               this.specialMenu = new int[]{(int)mx, (int)my};
                return true;
             }
 
@@ -3090,10 +3430,30 @@ public final class ItemListOverlay {
 
             ItemListOverlay.Hit h = this.hit(mx, my);
             if (h == null) {
+               if (!this.isOverSidebar(mx, my)) {
+                  // A click in the screen itself: remembered as the ghost slot shift-clicks go to.
+                  GhostDrop.noteClick(screen, mx, my);
+               }
+
                return false;
             } else if (!carried.isEmpty()) {
                return true;
             } else if (this.stackInteraction(h, b -> TeiKeys.matchesMouse(b, button))) {
+               return true;
+            } else if (Favorites.actionOf(h.entry.stack()) != null) {
+               // Time / weather / game mode entries only run (on release, so they can still be dragged).
+               if (button == 0) {
+                  this.pressSpace = h.space;
+                  this.pressIndex = h.index;
+                  this.pressEntry = h.entry;
+                  this.pressX = mx;
+                  this.pressY = my;
+                  this.dragging = false;
+               }
+
+               return true;
+            } else if (button == 0 && Screen.hasShiftDown() && !h.entry.display() && GhostDrop.quickMove(screen, h.entry.stack())) {
+               this.click();
                return true;
             } else {
                Favorites.Entry e = h.entry;
@@ -3143,6 +3503,12 @@ public final class ItemListOverlay {
                   if (rx.contains((int)mx, (int)my)) {
                      return false;
                   }
+               }
+
+               if (p.scrolling() && TeiConfig.SMOOTH_SCROLLING.get()) {
+                  // Smooth scrolling (JEI): a set number of pixels per wheel notch instead of whole rows.
+                  p.scrollTarget = Math.max(0.0, Math.min((double)p.maxScroll(), p.scrollTarget - delta * (double)TeiConfig.SMOOTH_SCROLL_RATE.get()));
+                  return true;
                }
 
                if (p.scrolling()) {
@@ -3233,6 +3599,21 @@ public final class ItemListOverlay {
       } else if (this.hidden || this.search == null) {
          return false;
       } else if (this.search.isFocused()) {
+         if (!this.completions.isEmpty()) {
+            if (key == 258) {
+               this.acceptCompletion(this.completionSel);
+               return true;
+            } else if (key == 265 || key == 264) {
+               this.completionSel = Math.floorMod(this.completionSel + (key == 265 ? -1 : 1), this.completions.size());
+               return true;
+            } else if (key == 256) {
+               // Escape closes the popup first; the next one leaves the search box.
+               this.completionDismissed = this.completionFor;
+               this.completions = List.of();
+               return true;
+            }
+         }
+
          if (TeiKeys.matches(TeiKeys.CLEAR_SEARCH, key, scan)) {
             this.search.setValue("");
             return true;
@@ -3264,6 +3645,13 @@ public final class ItemListOverlay {
       } else if (TeiKeys.matches(TeiKeys.CLEAR_SEARCH, key, scan) && !this.query.isEmpty()) {
          this.search.setValue("");
          return true;
+      } else if (TeiKeys.matches(TeiKeys.TOGGLE_CHEAT_MODE, key, scan)) {
+         toggleCheatMode();
+         return true;
+      } else if (TeiKeys.matches(TeiKeys.NEXT_PAGE, key, scan) && this.pageKey(1)) {
+         return true;
+      } else if (TeiKeys.matches(TeiKeys.PREVIOUS_PAGE, key, scan) && this.pageKey(-1)) {
+         return true;
       } else {
          double[] m = mouse();
          if (Cheats.isCheatMode() && TeiKeys.matches(TeiKeys.DELETE_CURSOR_STACK, key, scan)) {
@@ -3274,8 +3662,42 @@ public final class ItemListOverlay {
          }
 
          ItemListOverlay.Hit h = this.hit(m[0], m[1]);
+         if (TeiKeys.matches(TeiKeys.SHARE_TO_CHAT, key, scan)) {
+            ItemStack shared = h != null ? h.entry.stack() : this.openHover;
+            if (shared == null && this.screen instanceof AbstractContainerScreen<?> acs && acs.hoveredSlot != null && acs.hoveredSlot.hasItem()) {
+               shared = acs.hoveredSlot.getItem();
+            }
+
+            if (shared != null && !shared.isEmpty() && Favorites.actionOf(shared) == null) {
+               shareToChat(shared);
+               return true;
+            }
+         }
+
+         if (h != null && !h.entry.display() && Favorites.actionOf(h.entry.stack()) == null && Cheats.isCheatMode() && TeiConfig.CHEAT_TO_HOTBAR.get()) {
+            // Cheat to hotbar (JEI): a hotbar number key over a stack puts a full stack of it in that slot.
+            KeyMapping[] hotbar = Minecraft.getInstance().options.keyHotbarSlots;
+
+            for (int i = 0; i < hotbar.length; i++) {
+               if (hotbar[i].matches(key, scan)) {
+                  ItemStack st = h.entry.stack();
+                  return Cheats.giveToHotbar(st, st.getMaxStackSize(), i);
+               }
+            }
+         }
+
          return h != null && this.stackInteraction(h, b -> TeiKeys.matches(b, key, scan));
       }
+   }
+
+   /**
+    * Share to chat (JEI): opens chat with the stack's name in brackets. Vanilla chat only carries plain text, so other
+    * players see the name, not a hoverable item.
+    */
+   private static void shareToChat(ItemStack stack) {
+      String name = ModIngredientStacks.hoverName(stack).getString();
+      Minecraft mc = Minecraft.getInstance();
+      mc.setScreen(new ChatScreen("[" + name + "] "));
    }
 
    public boolean charTyped(char c, int mods) {

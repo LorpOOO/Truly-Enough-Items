@@ -5,7 +5,6 @@ import dev.lorp.tei.lootview.core.api.RelativeRect;
 import dev.lorp.tei.lootview.api.IDataNode;
 import dev.lorp.tei.lootview.api.IWidgetUtils;
 import dev.lorp.tei.lootview.api.ListWidget;
-import dev.lorp.tei.lootview.plugin.client.WidgetUtils;
 
 public class SequentialWidget extends ListWidget {
    public SequentialWidget(IWidgetUtils utils, IDataNode entry, RelativeRect rect, int maxWidth) {
@@ -14,6 +13,7 @@ public class SequentialWidget extends ListWidget {
 
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      return WidgetUtils.getSequentialWidget(rect, entry);
+      // No marker: the entries hang straight off the parent line.
+      return null;
    }
 }

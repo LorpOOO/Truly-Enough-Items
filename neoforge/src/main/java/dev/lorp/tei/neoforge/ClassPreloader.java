@@ -47,7 +47,7 @@ public final class ClassPreloader {
             }
 
             try {
-               dev.lorp.tei.plugin.jei.JeiProxy.prewarm();
+               dev.lorp.tei.plugin.external.CatalogProxy.prewarm();
             } catch (Throwable ignored) {
             }
 

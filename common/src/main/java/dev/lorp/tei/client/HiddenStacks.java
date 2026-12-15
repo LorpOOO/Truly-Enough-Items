@@ -47,6 +47,8 @@ public final class HiddenStacks {
    private static int version;
    @Nullable
    private static volatile Predicate<ItemStack> CONFIG_HIDDEN;
+   /** Stacks a resource pack removes from the list (emi/index/stacks, tei/index/stacks); see {@link PackData}. */
+   private static volatile Predicate<ItemStack> PACK_HIDDEN;
 
    private HiddenStacks() {
    }
@@ -243,13 +245,7 @@ public final class HiddenStacks {
    }
 
    public static boolean isHidden(ItemStack stack) {
-      return isPlayerHidden(stack) || isConfigHidden(stack);
-   }
-
-   /** {@link #isHidden} without the config/tei/hidden.json predicate, for callers that already tested it. */
-   public static boolean isPlayerHidden(ItemStack stack) {
-      ensureLoaded();
-      return stack.isEmpty() ? false : ITEMS.contains(stack.getItem()) || !STACKS.isEmpty() && STACKS.containsKey(new HiddenStacks.Key(stack));
+      return isConfigHidden(stack);
    }
 
    public static boolean isConfigHidden(ItemStack stack) {
@@ -268,7 +264,9 @@ public final class HiddenStacks {
    public static boolean isDisabled(ItemStack stack) {
       if (!RUNTIME.isEmpty() && RUNTIME.containsKey(new HiddenStacks.Key(stack))) {
          return true;
-      } else if (CONFIG_HIDDEN != null && !editMode() && isConfigHidden(stack)) {
+      } else if (CONFIG_HIDDEN != null && isConfigHidden(stack)) {
+         return true;
+      } else if (isPackHidden(stack)) {
          return true;
       } else {
          for (Predicate<ItemStack> p : PLUGIN_FILTERS) {
@@ -292,7 +290,11 @@ public final class HiddenStacks {
       }
 
       if (CONFIG_HIDDEN != null && isConfigHidden(stack)) {
-         out.add(editMode() ? "hidden by config/tei/hidden.json (shown now: edit mode)" : "hidden by config/tei/hidden.json");
+         out.add("hidden by config/tei/hidden.json");
+      }
+
+      if (isPackHidden(stack)) {
+         out.add("hidden by a resource pack (emi/index/stacks or tei/index/stacks)");
       }
 
       for (Predicate<ItemStack> p : PLUGIN_FILTERS) {
@@ -305,79 +307,8 @@ public final class HiddenStacks {
          }
       }
 
-      if (isPlayerHidden(stack)) {
-         out.add("hidden by the player (config/tei/hidden_items_player.json)");
-      }
 
       return out;
-   }
-
-   private static boolean editMode() {
-      try {
-         return TeiConfig.EDIT_MODE.get();
-      } catch (Throwable var1) {
-         return false;
-      }
-   }
-
-   private static boolean refuseConfigHidden(ItemStack stack) {
-      if (!isConfigHidden(stack)) {
-         return false;
-      } else {
-         Minecraft mc = Minecraft.getInstance();
-         if (mc.player != null) {
-            mc.player
-               .displayClientMessage(
-                  Component.translatableWithFallback(
-                     "tei.edit_mode.config_hidden",
-                     "%s is hidden by config/tei/hidden.json: change it in the pack settings",
-                     new Object[]{stack.getHoverName()}
-                  ),
-                  true
-               );
-         }
-
-         return true;
-      }
-   }
-
-   public static void toggle(ItemStack stack) {
-      ensureLoaded();
-      if (!stack.isEmpty() && !refuseConfigHidden(stack)) {
-         if (isHidden(stack)) {
-            STACKS.remove(new HiddenStacks.Key(stack));
-            if (ITEMS.remove(stack.getItem())) {
-               for (ItemStack other : variantsOf(stack.getItem())) {
-                  if (!dev.lorp.tei.core.StackIdentity.same(other, stack)) {
-                     STACKS.putIfAbsent(new HiddenStacks.Key(other.copyWithCount(1)), null);
-                  }
-               }
-            }
-         } else {
-            STACKS.put(new HiddenStacks.Key(stack.copyWithCount(1)), null);
-         }
-
-         save();
-      }
-   }
-
-   public static void toggleById(ItemStack stack) {
-      ensureLoaded();
-      if (!stack.isEmpty()) {
-         if (ModIngredientStacks.isCarrier(stack)) {
-            toggle(stack);
-         } else if (!refuseConfigHidden(stack)) {
-            Item item = stack.getItem();
-            if (isHidden(stack)) {
-               ITEMS.remove(item);
-            } else {
-               ITEMS.add(item);
-            }
-
-            STACKS.keySet().removeIf(k -> k.stack().getItem() == item);
-            save();
-         }
-      }
    }
 
    public static void clear() {
@@ -433,6 +364,24 @@ public final class HiddenStacks {
 
    public static synchronized void setConfigHidden(@Nullable Predicate<ItemStack> hidden) {
       CONFIG_HIDDEN = hidden;
+      version++;
+   }
+
+   private static boolean isPackHidden(ItemStack stack) {
+      Predicate<ItemStack> p = PACK_HIDDEN;
+      if (p == null || stack.isEmpty()) {
+         return false;
+      }
+
+      try {
+         return p.test(stack);
+      } catch (Throwable t) {
+         return false;
+      }
+   }
+
+   public static synchronized void setPackHidden(@Nullable Predicate<ItemStack> hidden) {
+      PACK_HIDDEN = hidden;
       version++;
    }
 

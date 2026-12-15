@@ -23,13 +23,21 @@ public final class ServerHooks {
 
    public static void fireDatapackSync(MinecraftServer server, List<ServerPlayer> players) {
       for (BiConsumer<MinecraftServer, List<ServerPlayer>> l : DATAPACK_SYNC) {
-         l.accept(server, players);
+         try {
+            l.accept(server, players);
+         } catch (Throwable var5) {
+            com.mojang.logging.LogUtils.getLogger().error("[TEI] A datapack sync listener failed", var5);
+         }
       }
    }
 
    public static void fire(List<Consumer<MinecraftServer>> listeners, MinecraftServer server) {
       for (Consumer<MinecraftServer> l : listeners) {
-         l.accept(server);
+         try {
+            l.accept(server);
+         } catch (Throwable var4) {
+            com.mojang.logging.LogUtils.getLogger().error("[TEI] A server lifecycle listener failed", var4);
+         }
       }
    }
 }

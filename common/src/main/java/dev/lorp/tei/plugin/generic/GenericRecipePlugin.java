@@ -9,8 +9,8 @@ import dev.lorp.tei.api.TeiRegistry;
 import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.gui.TeiDraw;
 import dev.lorp.tei.platform.Services;
-import dev.lorp.tei.plugin.emi.EmiAdapterPlugin;
-import dev.lorp.tei.plugin.jei.JeiAdapterPlugin;
+import dev.lorp.tei.plugin.external.WidgetPlugin;
+import dev.lorp.tei.plugin.external.CatalogPlugin;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -67,10 +67,10 @@ public final class GenericRecipePlugin implements ITeiPlugin {
          ResourceLocation typeId = BuiltInRegistries.RECIPE_TYPE.getKey(type);
          if (typeId != null
             && !HANDLED.contains(typeId)
-            && !JeiAdapterPlugin.covered.contains(typeId)
-            && !JeiAdapterPlugin.jeiMods().contains(typeId.getNamespace())
-            && !EmiAdapterPlugin.covered.contains(typeId)
-            && !EmiAdapterPlugin.emiMods.contains(typeId.getNamespace())) {
+            && !CatalogPlugin.covered.contains(typeId)
+            && !CatalogPlugin.viewerPluginMods().contains(typeId.getNamespace())
+            && !WidgetPlugin.covered.contains(typeId)
+            && !WidgetPlugin.emiMods.contains(typeId.getNamespace())) {
             List<? extends RecipeHolder<?>> recipes;
             try {
                recipes = getAll(r, type);
@@ -151,7 +151,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
       TeiCategory cat = new TeiCategory(typeId, title, catIcon, w, h, workstations, order);
 
       for (RecipeHolder<?> holderx : recipes) {
-         if (!JeiAdapterPlugin.coveredRecipes.contains(holderx.id()) && !EmiAdapterPlugin.coveredRecipes.contains(holderx.id())) {
+         if (!CatalogPlugin.coveredRecipes.contains(holderx.id()) && !WidgetPlugin.coveredRecipes.contains(holderx.id())) {
             Recipe<?> recipe = holderx.value();
             ItemStack out = result(recipe, access);
             List<Ingredient> ings = ingredients(recipe);

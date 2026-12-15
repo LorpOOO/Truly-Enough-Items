@@ -45,8 +45,13 @@ public final class LootNetwork {
    private static synchronized List<LootInfo> analysis(MinecraftServer server) {
       Object key = server.reloadableRegistries();
       if (cache == null || cacheKey != key) {
-         cache = LootAnalyzer.analyze(server);
-         cacheKey = key;
+         try {
+            cache = LootAnalyzer.analyze(server);
+            cacheKey = key;
+         } catch (Throwable var3) {
+            TrulyEnoughItems.LOGGER.error("[TEI] Loot analysis failed; sending no loot data", var3);
+            return List.of();
+         }
       }
 
       return cache;

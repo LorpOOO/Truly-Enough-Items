@@ -37,8 +37,10 @@ public final class IndexManager {
    private static final AtomicInteger GENERATION = new AtomicInteger();
    private static volatile RecipeIndex current = RecipeIndex.EMPTY;
    private static volatile boolean building;
-   private static boolean dirty;
-   private static final List<Runnable> LISTENERS = new ArrayList<>();
+   private static volatile boolean dirty;
+   private static final List<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+   /** Consecutive failed builds; one automatic retry, then wait for the next real change. */
+   private static int failedBuilds;
    @Nullable
    private static IndexManager.Build pending;
    @Nullable
@@ -77,6 +79,17 @@ public final class IndexManager {
    /** Something asked for a rebuild that has not started yet (e.g. waiting for an update burst to settle). */
    public static boolean isDirty() {
       return dirty;
+   }
+
+   /** Runs every swap listener; one that throws must not stop the others (TeiClient, CatalogRuntime, ...). */
+   private static void fireSwap() {
+      for (Runnable l : LISTENERS) {
+         try {
+            l.run();
+         } catch (Throwable var3) {
+            TrulyEnoughItems.LOGGER.error("[TEI] Index swap listener failed", var3);
+         }
+      }
    }
 
    public static void onSwap(Runnable listener) {
@@ -176,7 +189,7 @@ public final class IndexManager {
          }
       }
 
-      LISTENERS.forEach(Runnable::run);
+      fireSwap();
    }
 
    public static void tick() {
@@ -403,7 +416,7 @@ public final class IndexManager {
                            itemsOnly = true;
                            itemsOnlyGen = gen;
                            IndexTimings.itemListNs = System.nanoTime() - t0;
-                           LISTENERS.forEach(Runnable::run);
+                           fireSwap();
                         } else {
                            TrulyEnoughItems.LOGGER
                               .info(
@@ -472,6 +485,11 @@ public final class IndexManager {
                   if (error != null) {
                      joinHold = false;
                      TrulyEnoughItems.LOGGER.error("[TEI] Index build failed", error);
+                     if (failedBuilds++ < 1) {
+                        TrulyEnoughItems.LOGGER.warn("[TEI] Retrying the index build once");
+                        dirty = true;
+                        dirtyAt = System.nanoTime();
+                     }
                   } else {
                      if (itemsOnly && itemsOnlyGen == gen) {
                         // Same build, same world state: keep the tooltip text the items-only index already computed.
@@ -481,12 +499,13 @@ public final class IndexManager {
                      current = index;
                      itemsOnly = false;
                      joinHold = false;
+                     failedBuilds = 0;
 
                      if (IndexTimings.itemListNs == 0L) {
                         IndexTimings.itemListNs = IndexTimings.sinceDirtyNs;
                      }
 
-                     LISTENERS.forEach(Runnable::run);
+                     fireSwap();
                   }
                }
             }));

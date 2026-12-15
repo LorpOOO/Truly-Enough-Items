@@ -80,6 +80,8 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    public static final TeiCategory WORLD = cat(TrulyEnoughItems.id("world_interaction"), Items.GRASS_BLOCK, 125, 18, 60);
    public static final TeiCategory BEACON_PAYMENT = cat(TrulyEnoughItems.id("beacon_payment"), Items.BEACON, 144, 42, 70, Items.BEACON);
    public static final TeiCategory BEACON_BASE = cat(TrulyEnoughItems.id("beacon_base"), Items.IRON_BLOCK, 144, 42, 71, Items.BEACON);
+   // REI's "Oxidizing": copper weathering one stage, the other direction of the scraping recipes.
+   public static final TeiCategory OXIDIZING = cat(TrulyEnoughItems.id("oxidizing"), Items.WEATHERED_COPPER, 82, 18, 61);
 
    private static TeiCategory cat(ResourceLocation id, Item icon, int w, int h, int order, Item... ws) {
       return new TeiCategory(
@@ -103,9 +105,15 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       return -900;
    }
 
+   /** Stacks resource packs add to the item list (emi/index/stacks, tei/index/stacks "added"). */
+   @Override
+   public List<ItemStack> extraListStacks() {
+      return dev.lorp.tei.client.PackData.addedStacks();
+   }
+
    @Override
    public void register(TeiRegistry r) {
-      for (TeiCategory c : List.of(BREWING, ANVIL, GRINDSTONE, WORLD, BEACON_PAYMENT, BEACON_BASE)) {
+      for (TeiCategory c : List.of(BREWING, ANVIL, GRINDSTONE, WORLD, OXIDIZING, BEACON_PAYMENT, BEACON_BASE)) {
          r.addCategory(c);
       }
 
@@ -116,6 +124,7 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       run("grindstone", () -> grindstone(r, access, damageable));
       run("trims", () -> trims(r, access));
       run("world", () -> world(r, access));
+      run("oxidizing", () -> oxidizing(r));
       run("beacon", () -> {
          tagGrid(r, access, BEACON_PAYMENT, ItemTags.BEACON_PAYMENT_ITEMS, "beacon_payment");
          List<ItemStack> base = new ArrayList<>();
@@ -444,6 +453,28 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       r.addDisplays(out);
    }
 
+   private static void oxidizing(TeiRegistry r) {
+      List<SimpleDisplay> out = new ArrayList<>();
+      ((BiMap<Block, Block>)WeatheringCopper.NEXT_BY_BLOCK.get()).forEach((from, to) -> {
+         ItemStack a = new ItemStack(from);
+         ItemStack c = new ItemStack(to);
+         if (!a.isEmpty() && !c.isEmpty()) {
+            ResourceLocation k = BuiltInRegistries.BLOCK.getKey(from);
+            // Not a recipe the player can run on demand (it is random over time): keep it out of the recipe tree.
+            out.add(
+               new ExtraVanillaPlugin.Info(
+                  SimpleDisplay.builder(OXIDIZING, TrulyEnoughItems.id("oxidizing/" + k.getNamespace() + "/" + k.getPath()))
+                     .size(82, 18)
+                     .slot(TeiSlot.input(0, 0, List.of(a)))
+                     .slot(TeiSlot.output(64, 0, List.of(c)))
+                     .decorate((g, font, x, y, mx, my, tick) -> TeiDraw.emptyArrow(g, x + 28, y + 1))
+               )
+            );
+         }
+      });
+      r.addDisplays(out);
+   }
+
    private static void worldPair(List<SimpleDisplay> out, String kind, Block from, List<ItemStack> tools, Block to) {
       ItemStack a = new ItemStack(from);
       ItemStack c = new ItemStack(to);
@@ -605,11 +636,9 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    private static SimpleDisplay worldN(String id, List<ExtraVanillaPlugin.In> ins, List<List<ItemStack>> outs) {
       // 4px of air on both sides of every plus and the arrow, so slots never touch them.
       int total = ins.size() * 18 + (ins.size() - 1) * 21 + 32 + outs.size() * 18;
-      int x = Math.max(0, (WORLD.width() - total) / 2);
-      SimpleDisplay.Builder b = SimpleDisplay.builder(WORLD, TrulyEnoughItems.id("world/" + id));
-      if (total > WORLD.width()) {
-         b.size(total, 18);
-      }
+      // The frame hugs the row (like Oxidizing) instead of stretching to the category's widest layout.
+      int x = 0;
+      SimpleDisplay.Builder b = SimpleDisplay.builder(WORLD, TrulyEnoughItems.id("world/" + id)).size(total, 18);
 
       List<Integer> plus = new ArrayList<>();
 

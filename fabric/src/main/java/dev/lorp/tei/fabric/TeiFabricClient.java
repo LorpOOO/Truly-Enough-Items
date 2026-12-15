@@ -74,11 +74,9 @@ public final class TeiFabricClient implements ClientModInitializer {
          ScreenKeyboardEvents.allowKeyPress(screen)
             .register((s, key, scan, mods) -> !CraftBinds.onKey(s, key, scan) && !TeiClient.onKey(s, key, scan, mods));
       });
+      // /tei why | view | tree: see TeiCommands.
       ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
-         (LiteralArgumentBuilder<FabricClientCommandSource>)ClientCommandManager.literal("tei")
-            .then(ClientCommandManager.literal("why")
-               .then(ClientCommandManager.argument("item", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                  .executes(ctx -> dev.lorp.tei.client.TeiWhy.run(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "item")))))
+         dev.lorp.tei.client.TeiCommands.<FabricClientCommandSource>build()
       ));
       // The TEI's client command.
       ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(

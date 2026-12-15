@@ -18,7 +18,12 @@ public class MixinMinecraftServer {
       MinecraftServer server = (MinecraftServer)(Object)this;
       cir.getReturnValue().handleAsync((value, throwable) -> {
          if (throwable == null) {
-            PluginManager.getInstance().reloadServer();
+            try {
+               PluginManager.getInstance().reloadServer();
+            } catch (Throwable t) {
+               org.slf4j.LoggerFactory.getLogger("tei-loot").error("Loot plugin reload failed", t);
+            }
+
             TeiLootFabric.SERVER.readLootTables(server.reloadableRegistries());
          }
 

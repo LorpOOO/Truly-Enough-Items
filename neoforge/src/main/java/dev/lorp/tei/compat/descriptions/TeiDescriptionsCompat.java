@@ -26,16 +26,11 @@ public final class TeiDescriptionsCompat {
                            .then(Commands.literal("missingdescriptions").executes(ctx -> MissingDescriptions.run()))
                      )
             );
-         // /tei why <item | @modid>: why items are missing from TEI's item list.
+         // /tei why | view | tree: see TeiCommands.
          NeoForge.EVENT_BUS
             .addListener(
                (RegisterClientCommandsEvent e) -> e.getDispatcher()
-                     .register(
-                        (LiteralArgumentBuilder)Commands.literal("tei")
-                           .then(Commands.literal("why")
-                              .then(Commands.argument("item", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                                 .executes(ctx -> dev.lorp.tei.client.TeiWhy.run(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "item")))))
-                     )
+                     .register(dev.lorp.tei.client.TeiCommands.<net.minecraft.commands.CommandSourceStack>build())
             );
       }
    }

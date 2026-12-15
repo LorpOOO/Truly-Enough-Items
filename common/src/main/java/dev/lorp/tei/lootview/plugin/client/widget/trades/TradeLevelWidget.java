@@ -5,8 +5,6 @@ import dev.lorp.tei.lootview.core.api.RelativeRect;
 import dev.lorp.tei.lootview.api.IDataNode;
 import dev.lorp.tei.lootview.api.IWidgetUtils;
 import dev.lorp.tei.lootview.api.ListWidget;
-import dev.lorp.tei.lootview.plugin.client.WidgetUtils;
-import dev.lorp.tei.lootview.plugin.common.trades.TradeLevelNode;
 import org.jetbrains.annotations.Nullable;
 
 public class TradeLevelWidget extends ListWidget {
@@ -17,6 +15,7 @@ public class TradeLevelWidget extends ListWidget {
    @Nullable
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      return WidgetUtils.getLevelWidget(rect, entry, ((TradeLevelNode)entry).level);
+      // No marker: the trades hang straight off the parent line.
+      return null;
    }
 }

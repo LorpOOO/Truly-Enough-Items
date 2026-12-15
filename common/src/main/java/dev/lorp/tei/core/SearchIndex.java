@@ -239,6 +239,9 @@ public final class SearchIndex {
    }
 
    public static void invalidateTagCache() {
+      creativeTabs = null;
+      creativeTabNames = null;
+      MOD_ALIASES.clear();
       synchronized (QUERY_CACHE) {
          tagGeneration++;
          tagNames = null;
@@ -246,7 +249,7 @@ public final class SearchIndex {
       }
    }
 
-   private static boolean option(int which) {
+   private static TeiConfig.SearchMode mode(int which) {
       try {
          return switch (which) {
             case 0 -> TeiConfig.SEARCH_TOOLTIP_BY_DEFAULT.get();
@@ -254,8 +257,210 @@ public final class SearchIndex {
             default -> TeiConfig.SEARCH_TAGS_BY_DEFAULT.get();
          };
       } catch (Throwable var2) {
+         return TeiConfig.SearchMode.FALSE;
+      }
+   }
+
+   private static boolean modAliasesOn() {
+      try {
+         return TeiConfig.SEARCH_MOD_ALIASES.get();
+      } catch (Throwable var1) {
          return false;
       }
+   }
+
+   /** Plain words search this kind too. */
+   private static boolean option(int which) {
+      return mode(which) == TeiConfig.SearchMode.TRUE;
+   }
+
+   /** The kind's prefix ($ tooltip, @ mod, # tag) is switched off: it is then just a character of the word. */
+   private static boolean prefixOff(int which) {
+      return mode(which) == TeiConfig.SearchMode.NEVER;
+   }
+
+   /** Item -> names of the creative tabs it is in (lowercase, one per line), for % searches. Built on first use. */
+   private static volatile Map<Item, String> creativeTabs;
+
+   public static void invalidateCreativeTabs() {
+      creativeTabs = null;
+      creativeTabNames = null;
+   }
+
+   /** Item -> display names of its creative tabs, for the tooltip line (JEI showCreativeTabNamesEnabled). */
+   private static volatile Map<Item, List<Component>> creativeTabNames;
+
+   public static List<Component> creativeTabNames(ItemStack stack) {
+      Map<Item, List<Component>> m = creativeTabNames;
+      if (m == null) {
+         m = new IdentityHashMap<>();
+
+         try {
+            for (net.minecraft.world.item.CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
+               if (tab.getType() == net.minecraft.world.item.CreativeModeTab.Type.CATEGORY) {
+                  Component name = tab.getDisplayName();
+
+                  for (ItemStack st : tab.getDisplayItems()) {
+                     List<Component> l = m.computeIfAbsent(st.getItem(), k -> new ArrayList<>(1));
+                     if (!l.contains(name)) {
+                        l.add(name);
+                     }
+                  }
+               }
+            }
+         } catch (Throwable ignored) {
+         }
+
+         // Tabs fill their contents lazily: an empty result is not kept, so it is looked up again later.
+         if (!m.isEmpty()) {
+            creativeTabNames = m;
+         }
+      }
+
+      return m.getOrDefault(stack.getItem(), List.of());
+   }
+
+   /** Namespace -> extra text @ matches: the mod name's initials and the name without spaces ("mi", "moderni..."). */
+   private static final Map<String, String> MOD_ALIASES = new java.util.concurrent.ConcurrentHashMap<>();
+
+   static String modAliases(String ns) {
+      return MOD_ALIASES.computeIfAbsent(ns, n -> {
+         String name = modName(n);
+         StringBuilder initials = new StringBuilder();
+         StringBuilder compact = new StringBuilder();
+         String[] words = name.split("[^\\p{L}\\p{N}]+");
+
+         for (String w : words) {
+            if (!w.isEmpty()) {
+               // Digits stay whole, so "Applied Energistics 2" gives "ae2".
+               initials.append(Character.isDigit(w.charAt(0)) ? w : w.substring(0, 1));
+               compact.append(w);
+            }
+         }
+
+         return initials + "\n" + compact;
+      });
+   }
+
+   /** One suggestion of the search box's completion popup: what replaces the typed word, and what is shown. */
+   public static record Completion(String insert, String label) {
+   }
+
+   @Nullable
+   private volatile List<String> sortedIds;
+
+   /**
+    * Suggestions for a word starting with {@code prefix} (@ mod, # tag, & id, % creative tab) whose rest is {@code
+    * partial}: words starting with it first, then words containing it.
+    */
+   public List<SearchIndex.Completion> completions(char prefix, String partial, int limit) {
+      String p = partial.toLowerCase(Locale.ROOT);
+      List<SearchIndex.Completion> starts = new ArrayList<>();
+      List<SearchIndex.Completion> contains = new ArrayList<>();
+      Set<String> seen = new HashSet<>();
+      java.util.function.BiConsumer<String, String> offer = (insert, label) -> {
+         if (seen.contains(insert) || starts.size() >= limit) {
+            return;
+         }
+
+         String li = insert.toLowerCase(Locale.ROOT);
+         String ll = label.toLowerCase(Locale.ROOT);
+         if (li.startsWith(p) || ll.startsWith(p)) {
+            seen.add(insert);
+            starts.add(new SearchIndex.Completion(insert, label));
+         } else if (contains.size() < limit && (li.contains(p) || ll.contains(p))) {
+            seen.add(insert);
+            contains.add(new SearchIndex.Completion(insert, label));
+         }
+      };
+
+      try {
+         switch (prefix) {
+            case '@' -> {
+               List<String> namespaces = new ArrayList<>(this.modNames.keySet());
+               namespaces.sort(null);
+
+               for (String ns : namespaces) {
+                  String name = Services.PLATFORM.modName(ns).orElse(ns);
+                  offer.accept(ns, name.equalsIgnoreCase(ns) ? ns : name + " (" + ns + ")");
+               }
+            }
+            case '#' -> {
+               SearchIndex.TagNames names = tagNames();
+
+               for (SearchIndex.TagName tn : names.usable()) {
+                  offer.accept(tn.id(), tn.name() != null ? tn.id() + " (" + tn.name() + ")" : tn.id());
+               }
+
+               for (SearchIndex.TagName tn : names.allItem()) {
+                  offer.accept(tn.id(), tn.id());
+               }
+
+               for (SearchIndex.TagName tn : names.blocks()) {
+                  offer.accept(tn.id(), tn.id());
+               }
+            }
+            case '&' -> {
+               List<String> ids = this.sortedIds;
+               if (ids == null) {
+                  ids = Arrays.stream(this.ids).filter(java.util.Objects::nonNull).distinct().sorted().toList();
+                  this.sortedIds = ids;
+               }
+
+               for (String id : ids) {
+                  offer.accept(id, id);
+               }
+            }
+            case '%' -> {
+               for (net.minecraft.world.item.CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
+                  if (tab.getType() == net.minecraft.world.item.CreativeModeTab.Type.CATEGORY) {
+                     String name = tab.getDisplayName().getString();
+                     String lower = name.toLowerCase(Locale.ROOT);
+                     offer.accept(lower.indexOf(' ') >= 0 ? "\"" + lower + "\"" : lower, name);
+                  }
+               }
+            }
+            default -> {
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+
+      List<SearchIndex.Completion> out = new ArrayList<>(starts);
+
+      for (SearchIndex.Completion c : contains) {
+         if (out.size() >= limit) {
+            break;
+         }
+
+         out.add(c);
+      }
+
+      return out;
+   }
+
+   static String creativeTabsOf(ItemStack stack) {
+      Map<Item, String> m = creativeTabs;
+      if (m == null) {
+         m = new IdentityHashMap<>();
+
+         try {
+            for (net.minecraft.world.item.CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
+               if (tab.getType() == net.minecraft.world.item.CreativeModeTab.Type.CATEGORY) {
+                  String name = tab.getDisplayName().getString().toLowerCase(Locale.ROOT);
+
+                  for (ItemStack st : tab.getDisplayItems()) {
+                     m.merge(st.getItem(), name, (a, b) -> a.contains(b) ? a : a + "\n" + b);
+                  }
+               }
+            }
+         } catch (Throwable ignored) {
+         }
+
+         creativeTabs = m;
+      }
+
+      return m.get(stack.getItem());
    }
 
    static List<String> tokens(String q) {
@@ -278,7 +483,7 @@ public final class SearchIndex {
             j = i + 1;
          }
 
-         if (j < n && "@#$".indexOf(q.charAt(j)) >= 0) {
+         if (j < n && "@#$%&".indexOf(q.charAt(j)) >= 0) {
             j++;
          }
 
@@ -310,7 +515,7 @@ public final class SearchIndex {
    }
 
    public static SearchIndex.Query compile(String raw) {
-      String key = "" + (option(0) ? 49 : 48) + (option(1) ? 49 : 48) + (option(2) ? 49 : 48) + raw;
+      String key = "" + mode(0).ordinal() + mode(1).ordinal() + mode(2).ordinal() + (modAliasesOn() ? 1 : 0) + raw;
       synchronized (QUERY_CACHE) {
          SearchIndex.Query q = QUERY_CACHE.get(key);
          if (q != null) {
@@ -333,7 +538,7 @@ public final class SearchIndex {
       List<List<SearchIndex.Term>> alternatives = new ArrayList<>();
       List<SearchIndex.Term> current = new ArrayList<>();
 
-      for (String tok : tokens(raw.trim())) {
+      for (String tok : splitOr(tokens(raw.trim()))) {
          if (tok.equals("|")) {
             if (!current.isEmpty()) {
                alternatives.add(current);
@@ -344,12 +549,16 @@ public final class SearchIndex {
             boolean neg = tok.startsWith("-") && tok.length() > 1;
             String t = neg ? tok.substring(1) : tok;
             SearchIndex.Kind kind = SearchIndex.Kind.DEFAULT;
-            if (t.startsWith("@")) {
+            if (t.startsWith("@") && !prefixOff(1)) {
                kind = SearchIndex.Kind.MOD;
-            } else if (t.startsWith("#")) {
+            } else if (t.startsWith("#") && !prefixOff(2)) {
                kind = SearchIndex.Kind.TAG;
-            } else if (t.startsWith("$")) {
+            } else if (t.startsWith("$") && !prefixOff(0)) {
                kind = SearchIndex.Kind.TOOLTIP;
+            } else if (t.startsWith("&") && t.length() > 1) {
+               kind = SearchIndex.Kind.ID;
+            } else if (t.startsWith("%") && t.length() > 1) {
+               kind = SearchIndex.Kind.CREATIVE_TAB;
             }
 
             if (kind != SearchIndex.Kind.DEFAULT) {
@@ -385,6 +594,43 @@ public final class SearchIndex {
       return new SearchIndex.Query(alternatives);
    }
 
+   /**
+    * "a|b" without spaces is an OR as well: a plain word is cut at its '|' (quoted text and /regex/ stay whole, a
+    * regex has its own |).
+    */
+   private static List<String> splitOr(List<String> toks) {
+      List<String> out = new ArrayList<>(toks.size());
+
+      for (String tok : toks) {
+         String body = tok.startsWith("-") ? tok.substring(1) : tok;
+         if (!body.isEmpty() && "@#$%&".indexOf(body.charAt(0)) >= 0) {
+            body = body.substring(1);
+         }
+
+         if (tok.length() > 1 && tok.indexOf('|') >= 0 && !body.startsWith("/") && !body.startsWith("\"")) {
+            int start = 0;
+
+            for (int i = 0; i <= tok.length(); i++) {
+               if (i == tok.length() || tok.charAt(i) == '|') {
+                  if (i > start) {
+                     out.add(tok.substring(start, i));
+                  }
+
+                  if (i < tok.length()) {
+                     out.add("|");
+                  }
+
+                  start = i + 1;
+               }
+            }
+         } else {
+            out.add(tok);
+         }
+      }
+
+      return out;
+   }
+
    private static boolean matches(SearchIndex.Query q, SearchIndex.Subject s) {
       if (q.isEmpty()) {
          return true;
@@ -407,11 +653,15 @@ public final class SearchIndex {
    private static boolean matchTerm(SearchIndex.Query q, SearchIndex.Term t, SearchIndex.Subject s) {
       switch (t.kind) {
          case MOD:
-            return t.match(s.namespace()) || t.match(s.modName());
+            return t.match(s.namespace()) || t.match(s.modName()) || q.modAliases && t.match(modAliases(s.namespace()));
          case TOOLTIP:
             return t.match(s.tooltip());
          case TAG:
             return tagMatch(t, s.stack());
+         case ID:
+            return t.match(s.id());
+         case CREATIVE_TAB:
+            return t.match(creativeTabsOf(s.stack()));
          default:
             if (t.match(s.name())) {
                return true;
@@ -422,7 +672,7 @@ public final class SearchIndex {
             } else if (q.tooltipByDefault && t.match(s.tooltip())) {
                return true;
             } else {
-               return !q.modByDefault || !t.match(s.namespace()) && !t.match(s.modName()) ? q.tagsByDefault && tagMatch(t, s.stack()) : true;
+               return q.modByDefault && (t.match(s.namespace()) || t.match(s.modName())) || q.tagsByDefault && tagMatch(t, s.stack());
             }
       }
    }
@@ -608,7 +858,11 @@ public final class SearchIndex {
       DEFAULT,
       MOD,
       TOOLTIP,
-      TAG;
+      TAG,
+      /** &: only the stack's id. */
+      ID,
+      /** %: the names of the creative tabs it is in. */
+      CREATIVE_TAB;
    }
 
    public static final class Query {
@@ -616,6 +870,7 @@ public final class SearchIndex {
       final boolean tooltipByDefault;
       final boolean modByDefault;
       final boolean tagsByDefault;
+      final boolean modAliases;
       final boolean needsTooltips;
 
       private Query(List<List<SearchIndex.Term>> alternatives) {
@@ -623,6 +878,7 @@ public final class SearchIndex {
          this.tooltipByDefault = SearchIndex.option(0);
          this.modByDefault = SearchIndex.option(1);
          this.tagsByDefault = SearchIndex.option(2);
+         this.modAliases = SearchIndex.modAliasesOn();
          boolean tips = false;
 
          for (List<SearchIndex.Term> l : alternatives) {

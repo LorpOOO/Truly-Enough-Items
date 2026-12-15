@@ -1,6 +1,12 @@
 package dev.lorp.tei.mixin;
 
 import dev.lorp.tei.client.ModIngredientStacks;
+import dev.lorp.tei.client.ScreenTooltips;
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import org.spongepowered.asm.mixin.Shadow;
 import dev.lorp.tei.client.gui.DisplayRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.LivingEntity;
@@ -15,7 +21,22 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin({GuiGraphics.class})
-public abstract class GuiGraphicsMixin {
+public abstract class GuiGraphicsMixin implements ScreenTooltips.TooltipInvoker {
+   @Shadow
+   private void renderTooltipInternal(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner) {
+      throw new AssertionError();
+   }
+
+   @Override
+   public void tei$renderTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner) {
+      this.renderTooltipInternal(font, lines, x, y, positioner);
+   }
+
+   @Inject(method = {"renderTooltipInternal"}, at = {@At("HEAD")}, require = 0)
+   private void tei$captureTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner, CallbackInfo ci) {
+      ScreenTooltips.captured((GuiGraphics)(Object)this, font, lines, x, y, positioner);
+   }
+
    @Unique
    private static boolean tei$mapping;
 

@@ -159,7 +159,7 @@ public class LootClientRegistry
       // The decoded tooltip node graph and the pending TEI request belong to the server being left.
       this.getTooltipCache().clear();
       GenericUtils.forgetRequest();
-      dev.lorp.tei.lootview.emi.compatibility.EmiCompatibility.clearCache();
+      dev.lorp.tei.lootview.display.LootRecipePlugin.clearCache();
    }
 
    public synchronized void doneLootData() {

@@ -58,6 +58,8 @@ public final class TeiConfigSpec {
             }
          } catch (Exception var6) {
             LOG.warn("[TEI] Could not read {} ({}); using defaults for what could not be read", path, var6.toString());
+            // Keep a copy of the unreadable file before save() rewrites it.
+            dev.lorp.tei.client.ConfigIO.backupCorrupt(path);
          }
       }
 
@@ -334,7 +336,15 @@ public final class TeiConfigSpec {
             }
 
             if (def instanceof Enum<?> e) {
-               return Enum.valueOf(e.getDeclaringClass(), unquote(text));
+               String name = unquote(text);
+               // Case-insensitive, so an option that was a boolean (true/false) keeps its value as an enum with TRUE/FALSE.
+               for (Enum<?> c : e.getDeclaringClass().getEnumConstants()) {
+                  if (c.name().equalsIgnoreCase(name)) {
+                     return c;
+                  }
+               }
+
+               return null;
             }
 
             if (def instanceof List) {

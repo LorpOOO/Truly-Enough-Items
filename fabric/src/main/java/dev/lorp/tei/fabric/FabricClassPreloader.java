@@ -47,7 +47,7 @@ final class FabricClassPreloader {
          }
 
          try {
-            dev.lorp.tei.plugin.jei.JeiProxy.prewarm();
+            dev.lorp.tei.plugin.external.CatalogProxy.prewarm();
          } catch (Throwable ignored) {
          }
       }, "TEI-Preload");

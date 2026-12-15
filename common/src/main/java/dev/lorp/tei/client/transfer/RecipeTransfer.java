@@ -6,8 +6,8 @@ import dev.lorp.tei.client.History;
 import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.client.gui.RecipeScreen;
 import dev.lorp.tei.client.gui.RecipeTreeScreen;
-import dev.lorp.tei.plugin.emi.EmiTransfer;
-import dev.lorp.tei.plugin.jei.JeiTransfer;
+import dev.lorp.tei.plugin.external.WidgetTransfer;
+import dev.lorp.tei.plugin.external.CatalogTransfer;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
@@ -200,8 +200,8 @@ public final class RecipeTransfer {
    }
 
    static {
-      HANDLERS.add(new EmiTransfer());
-      HANDLERS.add(new JeiTransfer());
+      HANDLERS.add(new WidgetTransfer());
+      HANDLERS.add(new CatalogTransfer());
       HANDLERS.add(new GridTransfer());
    }
 

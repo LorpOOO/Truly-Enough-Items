@@ -71,16 +71,95 @@ public final class Cheats {
          } else {
             if (player.hasPermissions(2) && mc.level != null) {
                String item = new ItemInput(is.getItemHolder(), is.getComponentsPatch()).serialize(mc.level.registryAccess());
-               String command = "give @s " + item + " " + amount;
-               if (command.length() < 256) {
-                  player.connection.sendCommand(command);
-                  return true;
-               }
+               return runCommand(TeiConfig.GIVE_COMMAND.get(), "{item_identifier}", item, "{count}", String.valueOf(amount));
             }
 
             return false;
          }
       }
+   }
+
+   /**
+    * Gives {@code amount} of the stack into hotbar slot {@code slot} (0-8), replacing what is there (JEI's cheat to
+    * hotbar). TEI's server handler takes it as mode 2 + slot; an older one just adds it to the inventory.
+    */
+   public static boolean giveToHotbar(ItemStack stack, int amount, int slot) {
+      Minecraft mc = Minecraft.getInstance();
+      LocalPlayer player = mc.player;
+      if (player == null || slot < 0 || slot > 8) {
+         return false;
+      }
+
+      if (ModIngredientStacks.isCarrier(stack)) {
+         stack = bucketOf(stack);
+         amount = Math.min(amount, stack.getMaxStackSize());
+      }
+
+      if (stack.isEmpty() || amount <= 0 || ModIngredientStacks.isCarrier(stack)) {
+         return false;
+      }
+
+      ItemStack is = stack.copyWithCount(amount);
+      if (hasServer()) {
+         Net.sendToServer(new CheatNetwork.CreateItemPayload(2 + slot, is));
+         return true;
+      } else if (player.isCreative() && mc.gameMode != null) {
+         player.getInventory().setItem(slot, is);
+         mc.gameMode.handleCreativeModeItemAdd(is, 36 + slot);
+         return true;
+      } else if (player.hasPermissions(2) && mc.level != null) {
+         String item = new ItemInput(is.getItemHolder(), is.getComponentsPatch()).serialize(mc.level.registryAccess());
+         String command = "item replace entity @s hotbar." + slot + " with " + item + " " + amount;
+         if (command.length() < 256) {
+            player.connection.sendCommand(command);
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Runs the configured gamemode command; {@code mode} is a vanilla name such as "creative" or "survival". */
+   public static boolean runGamemodeCommand(String mode) {
+      return runCommand(TeiConfig.GAMEMODE_COMMAND.get(), "{gamemode}", mode);
+   }
+
+   /** Runs the configured time command; {@code time} is anything /time set takes ("day", "night", "6000"). */
+   public static boolean runTimeCommand(String time) {
+      return runCommand(TeiConfig.TIME_COMMAND.get(), "{time}", time);
+   }
+
+   /** Runs the configured weather command; {@code weather} is "clear", "rain" or "thunder". */
+   public static boolean runWeatherCommand(String weather) {
+      return runCommand(TeiConfig.WEATHER_COMMAND.get(), "{weather}", weather);
+   }
+
+   /**
+    * Fills a command template ({player_name} plus the given placeholder/value pairs) and sends it. False when there is no
+    * player, the template is blank or the command is too long for the chat packet.
+    */
+   public static boolean runCommand(String template, String... placeholders) {
+      LocalPlayer player = Minecraft.getInstance().player;
+      if (player == null || template == null || template.isBlank()) {
+         return false;
+      }
+
+      String command = template.trim().replace("{player_name}", player.getGameProfile().getName());
+      for (int i = 0; i + 1 < placeholders.length; i += 2) {
+         command = command.replace(placeholders[i], placeholders[i + 1]);
+      }
+
+      // REI's templates start with a slash; sendCommand takes the command without it.
+      if (command.startsWith("/")) {
+         command = command.substring(1);
+      }
+
+      if (command.isEmpty() || command.length() >= 256) {
+         return false;
+      }
+
+      player.connection.sendCommand(command);
+      return true;
    }
 
    private static ItemStack bucketOf(ItemStack carrier) {

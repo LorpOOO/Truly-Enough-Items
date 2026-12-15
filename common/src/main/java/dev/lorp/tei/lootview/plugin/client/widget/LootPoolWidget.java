@@ -5,7 +5,6 @@ import dev.lorp.tei.lootview.core.api.RelativeRect;
 import dev.lorp.tei.lootview.api.IDataNode;
 import dev.lorp.tei.lootview.api.IWidgetUtils;
 import dev.lorp.tei.lootview.api.ListWidget;
-import dev.lorp.tei.lootview.plugin.client.WidgetUtils;
 
 public class LootPoolWidget extends ListWidget {
    public LootPoolWidget(IWidgetUtils utils, IDataNode entry, RelativeRect rect, int maxWidth) {
@@ -14,6 +13,7 @@ public class LootPoolWidget extends ListWidget {
 
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      return WidgetUtils.getRandomWidget(rect, entry);
+      // No "?" in front of a pool: what it picks and how often is already on its items.
+      return null;
    }
 }

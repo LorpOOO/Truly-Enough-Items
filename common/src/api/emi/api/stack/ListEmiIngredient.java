@@ -80,7 +80,7 @@ public class ListEmiIngredient implements EmiIngredient {
 
    @Override
    public void render(GuiGraphics draw, int x, int y, float delta, int flags) {
-      int item = (int)(System.currentTimeMillis() / 1000L % (long)this.ingredients.size());
+      int item = (int)(dev.lorp.tei.client.CycleClock.seconds() % (long)this.ingredients.size());
       EmiIngredient current = this.ingredients.get(item);
       if ((flags & 1) != 0) {
          current.render(draw, x, y, delta, -3);
@@ -100,7 +100,7 @@ public class ListEmiIngredient implements EmiIngredient {
       List<ClientTooltipComponent> tooltip = Lists.newArrayList();
       tooltip.add(new EmiTextTooltipWrapper(this, EmiPort.ordered(Component.translatableWithFallback("tooltip.emi.accepts", "Accepts:"))));
       tooltip.add(new IngredientTooltipComponent(this.ingredients));
-      int item = (int)(System.currentTimeMillis() / 1000L % (long)this.ingredients.size());
+      int item = (int)(dev.lorp.tei.client.CycleClock.seconds() % (long)this.ingredients.size());
       tooltip.addAll(this.ingredients.get(item).copy().setAmount(this.amount).getTooltip());
       return tooltip;
    }

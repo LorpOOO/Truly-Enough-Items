@@ -8,11 +8,16 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.client.TeiConfig;
+import dev.lorp.tei.api.TeiCategory;
 import java.io.File;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -30,20 +35,75 @@ public final class RecipeScreenshot {
    public static void take(TeiDisplay d) {
       ResourceLocation id = d.id();
       String path = id == null ? "unknown-recipe" : id.getNamespace() + "/" + id.getPath().replace("/", "_");
-      int width = d.width() + 8;
-      int height = d.height() + 8;
-      save("tei/recipes/" + path, width, height, g -> DisplayRenderer.render(g, d, 4, 4, -1000, -1000, System.currentTimeMillis() / 50L));
+      save("tei/recipes/" + path, d, true);
+   }
+
+   private static void save(String path, TeiDisplay d, boolean announce) {
+      int[] b = d.bounds();
+      // The visible box (bounds) plus its frame; recipes drawn left/above their origin stay inside the image.
+      int width = b[2] + 8 + Math.max(0, d.overflowRight());
+      int height = b[3] + 8;
+      long tick = dev.lorp.tei.client.CycleClock.tick();
+      Consumer<GuiGraphics> renderer = g -> DisplayRenderer.render(g, d, 4 - b[0], 4 - b[1], -1000, -1000, tick);
+      if (!RenderSystem.isOnRenderThread()) {
+         RenderSystem.recordRenderCall(() -> saveInner(path, width, height, renderer, announce));
+      } else {
+         saveInner(path, width, height, renderer, announce);
+      }
+   }
+
+   /** Images per frame while exporting a category: enough to finish quickly, few enough to keep the game responsive. */
+   private static final int EXPORT_PER_FRAME = 4;
+   private static boolean exporting;
+
+   /** Saves every recipe of a category under screenshots/tei/categories/<category>/, a few per frame. */
+   public static void takeAll(TeiCategory category, List<TeiDisplay> displays) {
+      if (exporting || displays.isEmpty()) {
+         return;
+      }
+
+      exporting = true;
+      String dir = "tei/categories/" + category.id().getNamespace() + "/" + category.id().getPath().replace("/", "_");
+      Deque<TeiDisplay> queue = new ArrayDeque<>(displays);
+      int total = displays.size();
+      RenderSystem.recordRenderCall(() -> exportStep(dir, queue, total));
+   }
+
+   private static void exportStep(String dir, Deque<TeiDisplay> queue, int total) {
+      for (int i = 0; i < EXPORT_PER_FRAME && !queue.isEmpty(); i++) {
+         TeiDisplay d = queue.poll();
+         ResourceLocation id = d.id();
+         String name = id == null ? "recipe" : (id.getNamespace() + "_" + id.getPath()).replace("/", "_");
+         try {
+            save(dir + "/" + name, d, false);
+         } catch (Throwable e) {
+            TrulyEnoughItems.LOGGER.error("[TEI] Failed to export recipe {}", id, e);
+         }
+      }
+
+      if (!queue.isEmpty()) {
+         RenderSystem.recordRenderCall(() -> exportStep(dir, queue, total));
+      } else {
+         exporting = false;
+         Minecraft mc = Minecraft.getInstance();
+         File folder = new File(new File(mc.gameDirectory, SCREENSHOTS_DIRNAME), dir);
+         Component link = Component.literal(dir)
+            .withStyle(Style.EMPTY.withUnderlined(true).withClickEvent(new ClickEvent(Action.OPEN_FILE, folder.getAbsolutePath())));
+         Component msg = Component.translatable("tei.recipes.export_category.done", total, link);
+         mc.gui.getChat().addMessage(msg);
+         SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("tei.recipes.export_category.toast"), Component.literal(String.valueOf(total)));
+      }
    }
 
    public static void save(String path, int width, int height, Consumer<GuiGraphics> renderer) {
       if (!RenderSystem.isOnRenderThread()) {
-         RenderSystem.recordRenderCall(() -> saveInner(path, width, height, renderer));
+         RenderSystem.recordRenderCall(() -> saveInner(path, width, height, renderer, true));
       } else {
-         saveInner(path, width, height, renderer);
+         saveInner(path, width, height, renderer, true);
       }
    }
 
-   private static void saveInner(String path, int width, int height, Consumer<GuiGraphics> renderer) {
+   private static void saveInner(String path, int width, int height, Consumer<GuiGraphics> renderer, boolean announce) {
       Minecraft mc = Minecraft.getInstance();
       int configured = TeiConfig.RECIPE_SCREENSHOT_SCALE.get();
       int scale = configured < 1 ? Math.max(1, (int)mc.getWindow().getGuiScale()) : configured;
@@ -118,7 +178,9 @@ public final class RecipeScreenshot {
                }
 
                Component m = message;
-               mc.execute(() -> mc.gui.getChat().addMessage(m));
+               if (announce) {
+                  mc.execute(() -> mc.gui.getChat().addMessage(m));
+               }
             }
          );
       } catch (Throwable var20) {

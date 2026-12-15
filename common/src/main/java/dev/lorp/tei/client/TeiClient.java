@@ -17,11 +17,11 @@ import dev.lorp.tei.core.SearchIndex;
 import dev.lorp.tei.effect.EffectData;
 import dev.lorp.tei.loot.LootData;
 import dev.lorp.tei.platform.Services;
-import dev.lorp.tei.plugin.emi.EmiAdapterPlugin;
-import dev.lorp.tei.plugin.emi.EmiTooltipImage;
-import dev.lorp.tei.plugin.jei.JeiAdapterPlugin;
-import dev.lorp.tei.plugin.jei.JeiRuntime;
-import dev.lorp.tei.plugin.jei.JeiScreens;
+import dev.lorp.tei.plugin.external.WidgetPlugin;
+import dev.lorp.tei.plugin.external.WidgetTooltipImage;
+import dev.lorp.tei.plugin.external.CatalogPlugin;
+import dev.lorp.tei.plugin.external.CatalogRuntime;
+import dev.lorp.tei.plugin.external.CatalogScreens;
 import dev.lorp.tei.structure.StructureData;
 import dev.lorp.tei.worldgen.OreData;
 import java.util.List;
@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class TeiClient {
    public static final List<Class<? extends TooltipComponent>> TOOLTIP_TYPES = List.of(
-      TagTooltip.class, RecipeTooltip.class, CostTooltip.class, EmiTooltipImage.class
+      TagTooltip.class, RecipeTooltip.class, CostTooltip.class, WidgetTooltipImage.class
    );
 
    private TeiClient() {
@@ -56,13 +56,13 @@ public final class TeiClient {
       OreData.onChange = IndexManager::markDirty;
       IndexManager.onSwap(TeiClient::onIndexSwap);
       IndexManager.onSwap(RecipeTreeScreen::onIndexSwap);
-      IndexManager.onSwap(JeiRuntime::onIndexSwap);
+      IndexManager.onSwap(CatalogRuntime::onIndexSwap);
       FtbQuestsCompat.init();
       FtbLibraryCompat.init();
    }
 
    public static void onLoadComplete() {
-      JeiAdapterPlugin.jeiMods();
+      CatalogPlugin.viewerPluginMods();
    }
 
    @Nullable
@@ -74,7 +74,7 @@ public final class TeiClient {
       } else if (data instanceof CostTooltip t) {
          return new CostTooltip.Client(t);
       } else {
-         return data instanceof EmiTooltipImage t ? t.client() : null;
+         return data instanceof WidgetTooltipImage t ? t.client() : null;
       }
    }
 
@@ -83,7 +83,8 @@ public final class TeiClient {
          (ResourceManagerReloadListener)rm -> IndexManager.get().search().refreshNames(),
          new TeiTags.ExclusionsLoader(),
          new TeiAliases.Loader(),
-         new TeiGroups.Loader()
+         new TeiGroups.Loader(),
+         new PackData.Loader()
       );
    }
 
@@ -108,6 +109,7 @@ public final class TeiClient {
    public static void onClientTickEnd() {
       IndexManager.tick();
       DevAutoTest.tick();
+      RecipeSyncWarning.tick();
       TeiBenchmark.tick();
       FtbQuestsCompat.tick();
       FtbLibraryCompat.tick();
@@ -120,6 +122,7 @@ public final class TeiClient {
    }
 
    public static void onRenderFrameStart() {
+      ScreenTooltips.reset();
       if (TeiBenchmark.ENABLED) {
          TeiBenchmark.onFrameStart();
       }
@@ -129,6 +132,7 @@ public final class TeiClient {
 
    public static void onLoggingOut() {
       IndexManager.clear();
+      RecipeSyncWarning.onLeave();
       LootData.clear();
       OreData.clear();
       EffectData.clear();
@@ -153,6 +157,7 @@ public final class TeiClient {
 
    public static void onLoggingIn() {
       IndexManager.onJoin();
+      RecipeSyncWarning.onJoin();
    }
 
    public static void onScreenRenderLast(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
@@ -163,7 +168,11 @@ public final class TeiClient {
                ItemListOverlay.INSTANCE.redrawTooltip();
             }
          });
+         // The screen's own tooltip (a slot, a button) goes back on top of TEI's windows.
+         ScreenTooltips.replay(graphics, (ScreenTooltips.TooltipInvoker)(Object)graphics);
       }
+
+      ScreenTooltips.reset();
    }
 
    /**
@@ -228,6 +237,7 @@ public final class TeiClient {
       Minecraft mc = Minecraft.getInstance();
       if (mc.level != null) {
          Favorites.ensureLoaded(mc.level.registryAccess());
+         History.ensureLoaded(mc.level.registryAccess());
       }
 
       TeiTags.logNonTagIngredients(IndexManager.get().displays());
@@ -245,6 +255,7 @@ public final class TeiClient {
    }
 
    public static void onScreenRender(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      ScreenTooltips.overlayStarts();
       inScreenSpace(graphics, () -> renderOverlay(screen, graphics, mouseX, mouseY, partialTick));
    }
 
@@ -262,9 +273,22 @@ public final class TeiClient {
          }
       }
 
+      if (TeiConfig.DEV_MODE.get() && ItemListOverlay.supports(screen)) {
+         // Dev mode, as in EMI: a label in the corner, with how many recipes failed to draw.
+         int failed = dev.lorp.tei.client.gui.DisplayRenderer.failedCount();
+         Component label = failed > 0
+            ? Component.translatable("tei.dev_mode.label_errors", failed).withStyle(net.minecraft.ChatFormatting.RED)
+            : Component.translatable("tei.dev_mode.label").withStyle(net.minecraft.ChatFormatting.GRAY);
+         graphics.drawString(Minecraft.getInstance().font, label, 2, screen.height - 10, -1, true);
+      }
+
       TeiDraw.renderTruncatedTooltip(graphics, mouseX, mouseY);
       if (screen instanceof AbstractContainerScreen<?> acs && acs.hoveredSlot == null && acs.getMenu().getCarried().isEmpty()) {
-         List<Component> lines = JeiScreens.clickAreaTooltip(acs, (double)mouseX, (double)mouseY);
+         List<Component> lines = CatalogScreens.clickAreaTooltip(acs, (double)mouseX, (double)mouseY);
+         if (lines.isEmpty()) {
+            lines = VanillaClickAreas.tooltip(acs, (double)mouseX, (double)mouseY);
+         }
+
          if (!lines.isEmpty()) {
             graphics.renderComponentTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY);
          }
@@ -279,7 +303,7 @@ public final class TeiClient {
       } else if (EffectScreens.onClick(screen, mouseX, mouseY, button)) {
          return true;
       } else {
-         if (button == 0 && screen instanceof AbstractContainerScreen<?> acs && acs.hoveredSlot == null && JeiScreens.clickArea(acs, mouseX, mouseY)) {
+         if (button == 0 && screen instanceof AbstractContainerScreen<?> acs && acs.hoveredSlot == null && (CatalogScreens.clickArea(acs, mouseX, mouseY) || VanillaClickAreas.click(acs, mouseX, mouseY))) {
             return true;
          }
 
@@ -433,9 +457,9 @@ public final class TeiClient {
          double my = mc.mouseHandler.ypos() * (double)mc.getWindow().getGuiScaledHeight() / (double)mc.getWindow().getScreenHeight();
          // Mods' own providers first, as EMI asks them: an AE2 terminal's slot holds a wrapped stand-in item for a
          // fluid, while its provider hands out the fluid itself (so it is bookmarked and looked up as that fluid).
-         ItemStack clickable = JeiScreens.ingredientAt(screen, mx, my);
+         ItemStack clickable = CatalogScreens.ingredientAt(screen, mx, my);
          if (clickable == null || clickable.isEmpty()) {
-            clickable = EmiAdapterPlugin.providedStack(screen, (int)mx, (int)my);
+            clickable = WidgetPlugin.providedStack(screen, (int)mx, (int)my);
          }
 
          if (clickable != null && !clickable.isEmpty()) {

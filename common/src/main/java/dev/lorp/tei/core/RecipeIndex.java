@@ -206,10 +206,10 @@ public final class RecipeIndex {
 
       Predicate<TeiDisplay> removed = removalFilter;
       // Same order as before, but each display's sort key is built once instead of on every comparison (stable sort).
+      java.util.concurrent.atomic.AtomicInteger broken = new java.util.concurrent.atomic.AtomicInteger();
       List<TeiDisplay> displays = out.parallelStream()
-         .filter(d -> order.containsKey(d.category().id()))
-         .filter(d -> removed == null || !isRemoved(removed, d))
-         .map(d -> new RecipeIndex.SortKeyed(d, order.get(d.category().id()), namespaceRank(d), sortKey(d)))
+         .map(d -> safeKeyed(d, order, removed, broken))
+         .filter(java.util.Objects::nonNull)
          .sorted(
             Comparator.comparingInt(RecipeIndex.SortKeyed::category)
                .thenComparingInt(RecipeIndex.SortKeyed::rank)
@@ -224,6 +224,34 @@ public final class RecipeIndex {
             new Object[]{displays.size(), categories.size(), itemList.size(), (System.nanoTime() - start) / 1000000L}
          );
       return index;
+   }
+
+   /**
+    * Builds the sort entry for one display, touching everything the later passes (grouping, trees) will read. A display
+    * that throws anywhere is dropped (counted, logged once per build) instead of failing the whole index.
+    */
+   private static RecipeIndex.SortKeyed safeKeyed(
+      TeiDisplay d, Map<ResourceLocation, Integer> order, Predicate<TeiDisplay> removed, java.util.concurrent.atomic.AtomicInteger broken
+   ) {
+      try {
+         Integer cat = order.get(d.category().id());
+         if (cat == null || removed != null && isRemoved(removed, d)) {
+            return null;
+         }
+
+         for (TeiSlot slot : d.slots()) {
+            slot.role();
+            slot.stacks();
+         }
+
+         return new RecipeIndex.SortKeyed(d, cat, namespaceRank(d), sortKey(d));
+      } catch (Throwable var6) {
+         if (broken.getAndIncrement() == 0) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Dropping a display that threw while indexing (further ones counted silently)", var6);
+         }
+
+         return null;
+      }
    }
 
    private static record SortKeyed(TeiDisplay display, int category, int rank, String key) {
@@ -272,6 +300,49 @@ public final class RecipeIndex {
    }
 
    public List<TeiCategory> categories() {
+      // Resource-pack order (category/properties) is the base; the player's own order goes on top of it.
+      return this.userOrdered(dev.lorp.tei.client.PackData.orderCategories(this.categoriesInOwnOrder()));
+   }
+
+   private record Ordered(List<TeiCategory> base, List<? extends String> order, List<TeiCategory> result) {
+   }
+
+   /** One immutable record, so a reader on another thread never pairs one base with another's result. */
+   private volatile RecipeIndex.Ordered ordered;
+
+   /** The player's category order (pack settings) on top of the plugins' own; cached until either changes. */
+   private List<TeiCategory> userOrdered(List<TeiCategory> base) {
+      List<? extends String> order;
+      try {
+         order = dev.lorp.tei.client.TeiConfig.CATEGORY_ORDER.get();
+      } catch (Throwable t) {
+         return base;
+      }
+
+      if (order.isEmpty()) {
+         return base;
+      }
+
+      RecipeIndex.Ordered cached = this.ordered;
+      if (cached != null && cached.base() == base && cached.order() == order) {
+         return cached.result();
+      } else {
+         Map<String, Integer> rank = new HashMap<>();
+
+         for (int i = 0; i < order.size(); i++) {
+            rank.putIfAbsent(order.get(i), i);
+         }
+
+         List<TeiCategory> out = new ArrayList<>(base);
+         // Stable: categories the list doesn't name stay in their own order, after the named ones.
+         out.sort(Comparator.comparingInt(c -> rank.getOrDefault(c.id().toString(), Integer.MAX_VALUE)));
+         List<TeiCategory> result = List.copyOf(out);
+         this.ordered = new RecipeIndex.Ordered(base, order, result);
+         return result;
+      }
+   }
+
+   private List<TeiCategory> categoriesInOwnOrder() {
       List<TeiCategory> extra = this.addedCategories;
       if (extra.isEmpty() && !RecipeVisibility.anyCategoryHidden()) {
          return this.categories;

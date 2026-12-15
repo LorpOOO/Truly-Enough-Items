@@ -68,6 +68,7 @@ public abstract class AbstractServer {
 
    /** The encoded loot payload of the last server; dropped when that server stops. */
    public void clearChunks() {
+      this.lastSync.clear();
       this.chunks.clear();
    }
 
@@ -75,7 +76,27 @@ public abstract class AbstractServer {
       return this.fakeLootDataManager;
    }
 
+   /**
+    * Reads and encodes every loot table. A failure is logged and leaves the previous data in place instead of escaping into
+    * the server start / reload path, and the per-run state is always cleaned up.
+    */
    public final void readLootTables(Holder manager) {
+      try {
+         this.doReadLootTables(manager);
+      } catch (Throwable var6) {
+         LOGGER.error("Reading loot info failed; clients keep the previous loot data", var6);
+      } finally {
+         try {
+            this.fakeLootDataManager.clearLootTables();
+            PluginManager.getInstance().serverRegistry.clearLootTables();
+            PluginManager.getInstance().serverRegistry.getTooltipCache().clear();
+         } catch (Throwable var5) {
+            LOGGER.warn("Could not clean up after reading loot info", var5);
+         }
+      }
+   }
+
+   private void doReadLootTables(Holder manager) {
       LOGGER.info("Started reading loot info");
       long startTime = System.currentTimeMillis();
       LootViewConfig config = PluginManager.getInstance().commonRegistry.getConfiguration();
@@ -130,8 +151,19 @@ public abstract class AbstractServer {
       serverRegistry.getTooltipCache().clear();
    }
 
+   /** Last time each player was sent the loot data; a request is cheap but the response is megabytes. */
+   private final java.util.Map<java.util.UUID, Long> lastSync = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final long SYNC_COOLDOWN_MS = 2000L;
+
    public final void syncLootTables(Player player) {
       if (player instanceof ServerPlayer serverPlayer) {
+         long now = System.currentTimeMillis();
+         Long last = this.lastSync.put(serverPlayer.getUUID(), now);
+         if (last != null && now - last < SYNC_COOLDOWN_MS) {
+            this.lastSync.put(serverPlayer.getUUID(), last);
+            return;
+         }
+
          LOGGER.info("Started syncing loot info to {}", player.getScoreboardName());
          this.sendStartMessage(serverPlayer, new StartMessage(this.chunks.size()));
 

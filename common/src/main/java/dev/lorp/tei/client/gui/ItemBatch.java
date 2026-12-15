@@ -37,6 +37,13 @@ public final class ItemBatch {
       this.count = n + 1;
    }
 
+   /** Drops everything queued without drawing it (a display threw halfway through its slots). */
+   public void discard() {
+      Arrays.fill(this.stacks, 0, this.count, null);
+      Arrays.fill(this.models, 0, this.count, null);
+      this.count = 0;
+   }
+
    public boolean isEmpty() {
       return this.count == 0;
    }

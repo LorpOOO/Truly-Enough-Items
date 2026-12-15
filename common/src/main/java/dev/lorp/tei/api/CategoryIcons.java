@@ -20,7 +20,16 @@ public final class CategoryIcons {
       ICONS.put(category, renderer);
    }
 
+   /** A resource pack's icon (category/properties), over the plugin's own; null when the pack sets none. */
+   public static volatile java.util.function.Function<ResourceLocation, CategoryIcons.Renderer> override = id -> null;
+
    public static void draw(GuiGraphics g, TeiCategory c, int x, int y) {
+      CategoryIcons.Renderer o = override.apply(c.id());
+      if (o != null) {
+         o.draw(g, x, y);
+         return;
+      }
+
       CategoryIcons.Renderer r = ICONS.get(c.id());
       if (r != null) {
          try {

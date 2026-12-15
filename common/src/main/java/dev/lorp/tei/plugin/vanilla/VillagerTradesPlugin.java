@@ -201,6 +201,15 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
    @Override
    public void register(TeiRegistry registry) {
       registry.addCategory(TRADES);
+      // The villager head from widgets.png (8x11 at 68,131) drawn 1.25x (10x13.75): centred across, 1px below centre.
+      ResourceLocation widgets = TrulyEnoughItems.id("textures/gui/widgets.png");
+      dev.lorp.tei.api.CategoryIcons.register(TRADES.id(), (g, x, y) -> {
+         g.pose().pushPose();
+         g.pose().translate(x + 3.0F, y + 2.0F, 0.0F);
+         g.pose().scale(1.25F, 1.25F, 1.0F);
+         g.blit(widgets, 0, 0, 68.0F, 131.0F, 8, 11, 256, 256);
+         g.pose().popPose();
+      });
 
       for (VillagerTradesPlugin.Profession p : this.prepared) {
          registry.addDisplay(new VillagerTradesPlugin.ProfessionDisplay(p));

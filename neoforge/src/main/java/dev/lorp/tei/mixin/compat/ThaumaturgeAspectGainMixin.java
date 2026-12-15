@@ -1,6 +1,6 @@
 package dev.lorp.tei.mixin.compat;
 
-import dev.lorp.tei.plugin.jei.JeiRuntime;
+import dev.lorp.tei.plugin.external.CatalogRuntime;
 import net.neoforged.fml.ModList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -24,7 +24,7 @@ public abstract class ThaumaturgeAspectGainMixin {
       )
    )
    private static boolean tei$jeiLoaded(ModList list, String modId) {
-      return "jei".equals(modId) ? JeiRuntime.get() != null : list.isLoaded(modId);
+      return "jei".equals(modId) ? CatalogRuntime.get() != null : list.isLoaded(modId);
    }
 
    @Redirect(
@@ -38,6 +38,6 @@ public abstract class ThaumaturgeAspectGainMixin {
       )
    )
    private static void tei$syncDiscovered() {
-      JeiRuntime.callStatic("com.leclowndu93150.thaumaturge.compat.jei.AspectJeiSync", "syncDiscovered");
+      CatalogRuntime.callStatic("com.leclowndu93150.thaumaturge.compat.jei.AspectJeiSync", "syncDiscovered");
    }
 }

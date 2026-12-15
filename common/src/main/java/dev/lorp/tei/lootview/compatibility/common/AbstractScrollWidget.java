@@ -3,7 +3,6 @@ package dev.lorp.tei.lootview.compatibility.common;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
 import dev.lorp.tei.lootview.core.api.Rect;
-import dev.lorp.tei.lootview.plugin.client.WidgetUtils;
 import dev.lorp.tei.client.gui.DisplayRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -32,26 +31,14 @@ public abstract class AbstractScrollWidget {
    public abstract void renderWidgets(GuiGraphics var1, double var2, double var4);
 
    public void render(GuiGraphics guiGraphics, double mouseX, double mouseY) {
-      WidgetUtils.blitNineSliced(
-         guiGraphics,
-         WidgetUtils.TEXTURE_LOC,
-         this.scrollRect.x(),
-         this.scrollRect.y(),
-         this.scrollRect.width(),
-         this.scrollRect.height(),
-         2,
-         2,
-         2,
-         2,
-         16,
-         16,
-         2,
-         2
-      );
-      Rect markerArea = this.calculateScrollbarMarkerArea();
-      WidgetUtils.blitNineSliced(
-         guiGraphics, WidgetUtils.TEXTURE_LOC, markerArea.x(), markerArea.y(), markerArea.width(), markerArea.height(), 2, 2, 2, 1, 12, 17, 18, 0
-      );
+      // TEI's scrollbar, as in its other scrolling recipes: a thin dark track with a white thumb, only when needed.
+      if (this.getHiddenAmount() > 0) {
+         Rect marker = this.calculateScrollbarMarkerArea();
+         int right = this.scrollRect.x() + this.scrollRect.width();
+         guiGraphics.fill(right - 2, this.scrollRect.y(), right, this.scrollRect.y() + this.scrollRect.height(), 1426063360);
+         guiGraphics.fill(right - 2, marker.y(), right, marker.y() + marker.height(), -1);
+      }
+
       this.drawContents(guiGraphics, mouseX, mouseY);
    }
 
@@ -165,7 +152,7 @@ public abstract class AbstractScrollWidget {
    }
 
    public static int getScrollbarExtraWidth() {
-      return 10;
+      return 6;
    }
 
    @NotNull
@@ -181,6 +168,6 @@ public abstract class AbstractScrollWidget {
 
    @NotNull
    private static Rect calculateScrollArea(int width, int height) {
-      return new Rect(width - 8, 0, 8, height);
+      return new Rect(width - 6, 0, 6, height);
    }
 }

@@ -217,11 +217,14 @@ public final class TeiConfigScreen extends Screen {
       this.enumRow("general.cheat_mode", TeiConfig.CHEAT_MODE);
       this.enumRow("general.help_level", TeiConfig.HELP_LEVEL);
       this.enumRow("general.index_source", TeiConfig.INDEX_SOURCE);
+      this.bool("general.recipe_sync_warning", TeiConfig.RECIPE_SYNC_WARNING);
       this.sub("general.search");
       this.enumRow("general.search_sidebar", TeiConfig.SEARCH_SIDEBAR);
-      this.bool("general.search_tooltip_by_default", TeiConfig.SEARCH_TOOLTIP_BY_DEFAULT);
-      this.bool("general.search_mod_name_by_default", TeiConfig.SEARCH_MOD_NAME_BY_DEFAULT);
-      this.bool("general.search_tags_by_default", TeiConfig.SEARCH_TAGS_BY_DEFAULT);
+      this.enumRow("general.search_tooltip_by_default", TeiConfig.SEARCH_TOOLTIP_BY_DEFAULT);
+      this.enumRow("general.search_mod_name_by_default", TeiConfig.SEARCH_MOD_NAME_BY_DEFAULT);
+      this.enumRow("general.search_tags_by_default", TeiConfig.SEARCH_TAGS_BY_DEFAULT);
+      this.bool("general.search_autocomplete", TeiConfig.SEARCH_AUTOCOMPLETE);
+      this.bool("general.search_mod_aliases", TeiConfig.SEARCH_MOD_ALIASES);
       this.endSub();
       this.group("ui");
       this.enumRow("ui.recipe_book_action", TeiConfig.RECIPE_BOOK_ACTION);
@@ -233,7 +236,6 @@ public final class TeiConfigScreen extends Screen {
       this.endSub();
       this.bool("ui.miscraft_prevention", TeiConfig.MISCRAFT_PREVENTION);
       this.enumRow("ui.fluid_unit", TeiConfig.FLUID_UNIT);
-      this.bool("ui.use_batched_renderer", TeiConfig.USE_BATCHED_RENDERER);
       this.bool("ui.center_search_bar", TeiConfig.CENTER_SEARCH_BAR);
       this.enumRow("ui.search_sidebar_focus", TeiConfig.SEARCH_SIDEBAR_FOCUS, t -> t != TeiConfig.SidebarType.CHESS);
       this.enumRow("ui.empty_search_sidebar_focus", TeiConfig.EMPTY_SEARCH_SIDEBAR_FOCUS, t -> t != TeiConfig.SidebarType.CHESS);
@@ -243,10 +245,17 @@ public final class TeiConfigScreen extends Screen {
       this.intRow("ui.maximum_recipe_screen_height", TeiConfig.MAXIMUM_RECIPE_SCREEN_HEIGHT, 0, 100000);
       this.enumRow("ui.recipe_page_mode", TeiConfig.RECIPE_PAGE_MODE);
       this.intRow("ui.minimum_recipe_screen_width", TeiConfig.MINIMUM_RECIPE_SCREEN_WIDTH, 0, 100000);
+      this.intRow("ui.recipe_columns", TeiConfig.RECIPE_COLUMNS, 1, 4);
       this.intRow("ui.vertical_margin", TeiConfig.VERTICAL_MARGIN, 0, 100000);
       this.enumRow("ui.workstation_location", TeiConfig.WORKSTATION_LOCATION, s -> s != TeiConfig.SidebarSide.TOP);
+      this.bool("ui.lookup_fluid_contents", TeiConfig.LOOKUP_FLUID_CONTENTS);
+      this.bool("ui.hide_recipes_with_hidden_items", TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS);
+      this.bool("ui.merge_identical_recipes", TeiConfig.MERGE_IDENTICAL_RECIPES);
+      this.bool("ui.bookmarked_recipes_first", TeiConfig.BOOKMARKED_RECIPES_FIRST);
+      this.bool("ui.craftable_recipes_first", TeiConfig.CRAFTABLE_RECIPES_FIRST);
+      this.bool("ui.ingredients_summary", TeiConfig.INGREDIENTS_SUMMARY);
+      this.bool("ui.cycle_ingredients", TeiConfig.CYCLE_INGREDIENTS);
       this.endSub();
-      this.bool("ui.show_cost_per_batch", TeiConfig.SHOW_COST_PER_BATCH);
       this.sub("ui.recipe_buttons");
       this.bool("ui.recipe_default_button", TeiConfig.RECIPE_DEFAULT_BUTTON);
       this.bool("ui.recipe_tree_button", TeiConfig.RECIPE_TREE_BUTTON);
@@ -287,7 +296,15 @@ public final class TeiConfigScreen extends Screen {
       this.bool("ui.left_click_shows_recipes", TeiConfig.LEFT_CLICK_SHOWS_RECIPES);
       this.bool("ui.show_raw_materials", TeiConfig.SHOW_RAW_MATERIALS);
       this.enumRow("ui.item_list_sort", TeiConfig.ITEM_LIST_SORT);
+      this.bool("ui.item_list_sort_descending", TeiConfig.ITEM_LIST_SORT_DESCENDING);
       this.bool("ui.item_list_scrolling", TeiConfig.ITEM_LIST_SCROLLING);
+      this.bool("ui.smooth_scrolling", TeiConfig.SMOOTH_SCROLLING);
+      this.intRow("ui.smooth_scroll_rate", TeiConfig.SMOOTH_SCROLL_RATE, 1, 90);
+      this.enumRow("ui.bookmark_add_position", TeiConfig.BOOKMARK_ADD_POSITION);
+      this.add(new TeiConfigScreen.IdListRow(name("ui.craftables_categories"), tip("ui.craftables_categories"), TeiConfig.CRAFTABLES_CATEGORIES));
+      this.bool("ui.cheat_to_hotbar", TeiConfig.CHEAT_TO_HOTBAR);
+      this.bool("ui.show_search_aliases", TeiConfig.SHOW_SEARCH_ALIASES);
+      this.bool("ui.show_creative_tab_names", TeiConfig.SHOW_CREATIVE_TAB_NAMES);
       this.curGroup = null;
       this.curSub = null;
    }
@@ -1273,6 +1290,59 @@ public final class TeiConfigScreen extends Screen {
       @Override
       void unfocus() {
          this.edits.forEach(TeiConfigScreen.IntEdit::unfocus);
+      }
+   }
+
+   /** A list of ids edited as one comma-separated line; invalid ids are dropped. */
+   private final class IdListRow extends TeiConfigScreen.Row {
+      final EditBox box;
+
+      IdListRow(Component name, @Nullable Component tooltip, TeiConfigSpec.ConfigValue<List<? extends String>> value) {
+         super(name, tooltip);
+         this.box = new EditBox(TeiConfigScreen.this.font, 0, 0, 148, 18, Component.empty());
+         this.box.setMaxLength(2048);
+         this.box.setValue(String.join(", ", value.get()));
+         this.box.setResponder(text -> {
+            List<String> ids = new ArrayList<>();
+
+            for (String part : text.split(",")) {
+               String id = part.strip();
+               if (!id.isEmpty() && net.minecraft.resources.ResourceLocation.tryParse(id) != null && !ids.contains(id)) {
+                  ids.add(id);
+               }
+            }
+
+            value.set(ids);
+         });
+      }
+
+      @Override
+      void render(GuiGraphics g, int x, int y, int w, int mx, int my, float pt) {
+         this.frame(g, x, y, w);
+         this.box.setPosition(this.right() - 149, y + 1);
+         this.box.render(g, mx, my, pt);
+      }
+
+      @Override
+      boolean mouseClicked(double mx, double my, int b) {
+         boolean over = this.box.isMouseOver(mx, my);
+         this.box.setFocused(over);
+         return over && this.box.mouseClicked(mx, my, b);
+      }
+
+      @Override
+      boolean keyPressed(int key, int scan, int mods) {
+         return this.box.isFocused() && this.box.keyPressed(key, scan, mods);
+      }
+
+      @Override
+      boolean charTyped(char c, int mods) {
+         return this.box.isFocused() && this.box.charTyped(c, mods);
+      }
+
+      @Override
+      void unfocus() {
+         this.box.setFocused(false);
       }
    }
 

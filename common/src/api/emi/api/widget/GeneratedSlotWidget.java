@@ -38,7 +38,7 @@ public class GeneratedSlotWidget extends SlotWidget {
 
    @Override
    public EmiIngredient getStack() {
-      long time = System.currentTimeMillis() / 1000L;
+      long time = dev.lorp.tei.client.CycleClock.seconds();
       if (this.stack == null || time > this.lastGenerate) {
          this.lastGenerate = time;
          this.stack = this.stackSupplier.apply(this.getRandom(time));

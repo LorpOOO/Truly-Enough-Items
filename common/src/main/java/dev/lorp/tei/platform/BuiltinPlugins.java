@@ -16,12 +16,11 @@ public final class BuiltinPlugins {
       "dev.lorp.tei.plugin.structure.StructurePlugin",
       "dev.lorp.tei.plugin.worldgen.OreGenPlugin",
       "dev.lorp.tei.plugin.generic.GenericRecipePlugin",
-      "dev.lorp.tei.plugin.jei.JeiAdapterPlugin",
-      "dev.lorp.tei.plugin.emi.EmiAdapterPlugin",
+      "dev.lorp.tei.plugin.external.ExternalViewerPlugin",
       "dev.lorp.tei.compat.ftbquests.FtbQuestsPlugin"
    );
    private static final List<String> JEI = List.of("dev.lorp.tei.compat.ae2.integration.modules.jei.JEIPlugin");
-   private static final List<String> EMI = List.of("dev.lorp.tei.lootview.emi.compatibility.EmiCompatibility");
+   private static final List<String> EMI = List.of("dev.lorp.tei.lootview.display.LootRecipePlugin");
 
    private BuiltinPlugins() {
    }

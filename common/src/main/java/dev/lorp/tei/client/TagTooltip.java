@@ -112,7 +112,7 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
    }
 
    public static TagTooltip.Entry current(List<TagTooltip.Entry> entries) {
-      return entries.get((int)(System.currentTimeMillis() / 1000L % (long)entries.size()));
+      return entries.get((int)(CycleClock.seconds() % (long)entries.size()));
    }
 
    @Nullable

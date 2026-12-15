@@ -1,17 +1,41 @@
 package dev.lorp.tei.client;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import dev.lorp.tei.TrulyEnoughItems;
+import dev.lorp.tei.platform.Services;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 
+/**
+ * Lookup and craft history. Kept in config/tei/history.json across game sessions (as JEI keeps its lookup history),
+ * read once the world's registries are known, like favorites.
+ */
 public final class History {
    private static final int LIMIT = 108;
+   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
    private static final List<ItemStack> LOOKUP = new ArrayList<>();
    private static final List<ItemStack> CRAFT = new ArrayList<>();
    private static int version;
+   private static Provider registries;
 
    private History() {
+   }
+
+   private static Path file() {
+      return Services.PLATFORM.configDir().resolve("tei").resolve("history.json");
    }
 
    public static int version() {
@@ -31,11 +55,12 @@ public final class History {
          list.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack));
          list.addFirst(stack.copyWithCount(1));
 
-         while (list.size() > 108) {
+         while (list.size() > LIMIT) {
             list.removeLast();
          }
 
          version++;
+         save();
       }
    }
 
@@ -50,12 +75,78 @@ public final class History {
    public static void remove(ItemStack stack) {
       if (LOOKUP.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack)) | CRAFT.removeIf(s -> dev.lorp.tei.core.StackIdentity.same(s, stack))) {
          version++;
+         save();
       }
    }
 
+   /** Leaving a world: forget the stacks (they hold its registries) without touching the file. */
    public static void clear() {
+      registries = null;
       LOOKUP.clear();
       CRAFT.clear();
       version++;
+   }
+
+   /** Reads the saved history with this world's registries (stacks of mods no longer present are dropped). */
+   public static void ensureLoaded(Provider provider) {
+      if (provider != registries) {
+         registries = provider;
+         LOOKUP.clear();
+         CRAFT.clear();
+         version++;
+         Path f = file();
+         if (Files.exists(f)) {
+            try {
+               JsonObject o = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+               RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, provider);
+               read(o.getAsJsonArray("lookups"), LOOKUP, ops);
+               read(o.getAsJsonArray("crafts"), CRAFT, ops);
+            } catch (Exception e) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] Could not read {}: {}", f, e.toString());
+            }
+         }
+      }
+   }
+
+   private static void read(JsonArray arr, List<ItemStack> into, RegistryOps<JsonElement> ops) {
+      if (arr != null) {
+         for (JsonElement e : arr) {
+            try {
+               ItemStack.CODEC.parse(ops, e).result().filter(s -> !s.isEmpty()).ifPresent(into::add);
+            } catch (Exception ignored) {
+            }
+
+            if (into.size() >= LIMIT) {
+               break;
+            }
+         }
+      }
+   }
+
+   private static void save() {
+      if (registries != null) {
+         try {
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
+            JsonObject o = new JsonObject();
+            o.add("lookups", write(LOOKUP, ops));
+            o.add("crafts", write(CRAFT, ops));
+            ConfigIO.writeAtomic(file(), GSON.toJson(o));
+         } catch (Exception e) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Could not save history: {}", e.toString());
+         }
+      }
+   }
+
+   private static JsonArray write(List<ItemStack> list, RegistryOps<JsonElement> ops) {
+      JsonArray arr = new JsonArray();
+
+      for (ItemStack s : list) {
+         try {
+            ItemStack.CODEC.encodeStart(ops, s).result().ifPresent(arr::add);
+         } catch (Exception ignored) {
+         }
+      }
+
+      return arr;
    }
 }

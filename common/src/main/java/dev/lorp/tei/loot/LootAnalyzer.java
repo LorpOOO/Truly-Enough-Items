@@ -75,33 +75,15 @@ public final class LootAnalyzer {
          try {
             LootTable table = regs.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
             if (table != LootTable.EMPTY) {
-               List<LootInfo.Drop> drops = drops(regs, table, 0);
-               if (!drops.isEmpty()) {
-                  String path = id.getPath();
-                  Optional<ResourceLocation> source = Optional.empty();
-                  LootInfo.Kind kind;
-                  if (blockOf.containsKey(id)) {
-                     kind = LootInfo.Kind.BLOCK;
-                     source = Optional.of(blockOf.get(id));
-                  } else if (entityOf.containsKey(id)) {
-                     kind = LootInfo.Kind.ENTITY;
-                     source = Optional.of(entityOf.get(id));
-                  } else if (path.startsWith("entities/")) {
-                     kind = LootInfo.Kind.ENTITY;
-                     String name = path.substring("entities/".length()).split("/")[0];
-                     ResourceLocation guess = ResourceLocation.fromNamespaceAndPath(id.getNamespace(), name);
-                     if (BuiltInRegistries.ENTITY_TYPE.containsKey(guess)) {
-                        source = Optional.of(guess);
-                     }
-                  } else if (path.startsWith("blocks/")) {
-                     kind = LootInfo.Kind.BLOCK;
-                  } else if (path.startsWith("chests/")) {
-                     kind = LootInfo.Kind.CHEST;
-                  } else {
-                     kind = LootInfo.Kind.GAMEPLAY;
+               // Only structure loot (chests and other non-block, non-entity tables) is read on the client, by the
+               // Structures tab. Block and entity drops are already synced by the loot viewer: skip them here.
+               String path = id.getPath();
+               if (!blockOf.containsKey(id) && !entityOf.containsKey(id) && !path.startsWith("entities/") && !path.startsWith("blocks/")) {
+                  List<LootInfo.Drop> drops = drops(regs, table, 0);
+                  if (!drops.isEmpty()) {
+                     LootInfo.Kind kind = path.startsWith("chests/") ? LootInfo.Kind.CHEST : LootInfo.Kind.GAMEPLAY;
+                     out.add(new LootInfo(id, kind, Optional.empty(), drops));
                   }
-
-                  out.add(new LootInfo(id, kind, source, drops));
                }
             }
          } catch (Throwable var16) {

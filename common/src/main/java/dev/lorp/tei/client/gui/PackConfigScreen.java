@@ -73,7 +73,6 @@ public final class PackConfigScreen extends Screen {
       TeiConfig.HIDDEN_CATEGORIES,
       TeiConfig.DISABLED_TEI_RECIPES,
       TeiConfig.DEV_MODE,
-      TeiConfig.EDIT_MODE,
       TeiConfig.LOG_UNTRANSLATED_TAGS,
       TeiConfig.LOG_NON_TAG_INGREDIENTS,
       TeiConfig.SHOW_RECIPE_IDS,
@@ -84,7 +83,8 @@ public final class PackConfigScreen extends Screen {
    private final List<Object> ownedOriginals = new ArrayList<>();
    private PackConfigScreen.Tab tab = lastTab;
    private final List<PackConfigScreen.Entry> entries = new ArrayList<>();
-   private final Set<String> collapsedIds = new HashSet<>();
+   // The category order list is long: folded until opened.
+   private final Set<String> collapsedIds = new HashSet<>(Set.of("category_order"));
    @Nullable
    private AbstractWidget focusedWidget;
    @Nullable
@@ -526,6 +526,36 @@ public final class PackConfigScreen extends Screen {
                teiLast.endGroup = true;
             }
 
+            // The order of the recipe screen's tabs, as the player wants it (JEI/REI category order).
+            PackConfigScreen.Header orderHead = new PackConfigScreen.Header(
+               "category_order", Component.translatable("tei.pack.category_order"), true, Component.translatable("tei.pack.category_order.tip")
+            );
+            this.entries.add(orderHead);
+            List<TeiCategory> current = IndexManager.get().categories();
+            List<net.minecraft.resources.ResourceLocation> currentIds = current.stream().map(TeiCategory::id).toList();
+            PackConfigScreen.Entry orderLast = null;
+
+            for (int i = 0; i < current.size(); i++) {
+               PackConfigScreen.OrderRow row = new PackConfigScreen.OrderRow(current.get(i), currentIds, i > 0, i < current.size() - 1);
+               row.connector = true;
+               this.add(row, orderHead);
+               orderLast = row;
+            }
+
+            if (!TeiConfig.CATEGORY_ORDER.get().isEmpty()) {
+               PackConfigScreen.ButtonRow reset = new PackConfigScreen.ButtonRow(Component.translatable("tei.pack.category_order.reset"), () -> {
+                  TeiConfig.resetCategoryOrder();
+                  this.rebuild();
+               });
+               reset.connector = true;
+               this.add(reset, orderHead);
+               orderLast = reset;
+            }
+
+            if (orderLast != null) {
+               orderLast.endGroup = true;
+            }
+
             TreeMap<String, List<TeiCategory>> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
             for (TeiCategory c : IndexManager.get().categories()) {
@@ -561,7 +591,6 @@ public final class PackConfigScreen extends Screen {
             break;
          case DEV:
             this.dev("dev.dev_mode", TeiConfig.DEV_MODE);
-            this.dev("dev.edit_mode", TeiConfig.EDIT_MODE);
             this.dev("dev.log_untranslated_tags", TeiConfig.LOG_UNTRANSLATED_TAGS);
             this.dev("dev.log_non_tag_ingredients", TeiConfig.LOG_NON_TAG_INGREDIENTS);
             this.dev("dev.show_recipe_ids", TeiConfig.SHOW_RECIPE_IDS);
@@ -926,6 +955,47 @@ public final class PackConfigScreen extends Screen {
       @Override
       Component tooltip(int mx, int my) {
          return this.tip;
+      }
+   }
+
+   /** A recipe category with up/down buttons that move it in the recipe screen's tab order. */
+   private final class OrderRow extends PackConfigScreen.Entry {
+      final TeiCategory category;
+      final Button up;
+      final Button down;
+
+      OrderRow(TeiCategory category, List<net.minecraft.resources.ResourceLocation> order, boolean canUp, boolean canDown) {
+         this.category = category;
+         this.up = Button.builder(Component.literal("\u25b2"), b -> this.move(order, -1)).size(20, 20).build();
+         this.down = Button.builder(Component.literal("\u25bc"), b -> this.move(order, 1)).size(20, 20).build();
+         this.up.active = canUp;
+         this.down.active = canDown;
+      }
+
+      private void move(List<net.minecraft.resources.ResourceLocation> order, int delta) {
+         TeiConfig.moveCategory(order, this.category.id(), delta);
+         PackConfigScreen.this.rebuild();
+      }
+
+      @Override
+      void render(GuiGraphics g, int x, int y, int w, int mx, int my, float pt) {
+         int cx = this.frame(g, x, y, w);
+         TeiDraw.fit(g, PackConfigScreen.this.font, this.category.title(), cx + 6, y + 6, x + w - cx - 44 - 12, -1, false);
+         this.up.setPosition(x + w - 42, y);
+         this.down.setPosition(x + w - 20, y);
+         this.up.render(g, mx, my, pt);
+         this.down.render(g, mx, my, pt);
+      }
+
+      @Override
+      List<AbstractWidget> widgets() {
+         return List.of(this.up, this.down);
+      }
+
+      @Nullable
+      @Override
+      Component tooltip(int mx, int my) {
+         return Component.literal(this.category.id().toString());
       }
    }
 

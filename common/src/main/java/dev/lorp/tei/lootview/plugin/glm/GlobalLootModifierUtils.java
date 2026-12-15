@@ -214,8 +214,11 @@ public class GlobalLootModifierUtils {
       return modifier.isLootModifier() ? getLootModifier(modifier.getConditions(), conditions -> {
          try {
             TooltipBuilder tooltip = utils.getValueTooltip(utils, modifier.getName());
-            tooltip.add(TooltipUtils.getJsonTooltip(utils, modifier.serialize()));
-            return List.of(new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltip.build(CoreLang.Utils.AUTO_DETECTED))));
+            com.google.gson.JsonElement json = modifier.serialize();
+            tooltip.add(TooltipUtils.getJsonTooltip(utils, json));
+            return List.of(
+               new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltip.build(CoreLang.Utils.AUTO_DETECTED), itemsIn(json)))
+            );
          } catch (Throwable var5) {
             if (utils.getConfiguration().logMoreStatistics) {
                LOGGER.warn("Failed to get GLM info from serialized data for {}", modifier.getName(), var5);
@@ -230,5 +233,39 @@ public class GlobalLootModifierUtils {
             return List.of(new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltipx.build())));
          }
       }, predicate) : Optional.empty();
+   }
+
+   /**
+    * Items a rule names in its own data (outside its conditions, which only say where it applies): what it adds, shown
+    * as items instead of a bare marker. Every string that is a registered item id counts, as mods name the field freely.
+    */
+   static List<net.minecraft.world.item.Item> itemsIn(com.google.gson.JsonElement json) {
+      java.util.LinkedHashSet<net.minecraft.world.item.Item> out = new java.util.LinkedHashSet<>();
+      collectItems(json, out, 0);
+      return List.copyOf(out).subList(0, Math.min(out.size(), 27));
+   }
+
+   private static void collectItems(com.google.gson.JsonElement e, java.util.Set<net.minecraft.world.item.Item> out, int depth) {
+      if (e == null || depth > 16) {
+         return;
+      }
+
+      if (e.isJsonObject()) {
+         for (java.util.Map.Entry<String, com.google.gson.JsonElement> en : e.getAsJsonObject().entrySet()) {
+            String k = en.getKey();
+            if (!k.equals("conditions") && !k.equals("type") && !k.endsWith("predicate") && !k.endsWith("predicates")) {
+               collectItems(en.getValue(), out, depth + 1);
+            }
+         }
+      } else if (e.isJsonArray()) {
+         for (com.google.gson.JsonElement c : e.getAsJsonArray()) {
+            collectItems(c, out, depth + 1);
+         }
+      } else if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+         ResourceLocation id = ResourceLocation.tryParse(e.getAsString());
+         if (id != null) {
+            net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(i -> i != net.minecraft.world.item.Items.AIR).ifPresent(out::add);
+         }
+      }
    }
 }

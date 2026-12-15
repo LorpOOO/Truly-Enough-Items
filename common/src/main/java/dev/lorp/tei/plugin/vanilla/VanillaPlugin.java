@@ -11,7 +11,7 @@ import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.TeiTags;
 import dev.lorp.tei.client.gui.TeiDraw;
 import dev.lorp.tei.platform.Services;
-import dev.lorp.tei.plugin.jei.JeiAdapterPlugin;
+import dev.lorp.tei.plugin.external.CatalogPlugin;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -98,7 +98,7 @@ public final class VanillaPlugin implements ITeiPlugin {
          r.recipeManager()
             .getAllRecipesFor(RecipeType.CRAFTING)
             .parallelStream()
-            .map(h -> crafting((RecipeHolder<CraftingRecipe>)h, access))
+            .map(h -> guard(h, () -> crafting((RecipeHolder<CraftingRecipe>)h, access)))
             .filter(Objects::nonNull)
             .toList()
       );
@@ -110,7 +110,7 @@ public final class VanillaPlugin implements ITeiPlugin {
          r.recipeManager()
             .getAllRecipesFor(RecipeType.STONECUTTING)
             .parallelStream()
-            .map(h -> stonecutting((RecipeHolder<StonecutterRecipe>)h, access))
+            .map(h -> guard(h, () -> stonecutting((RecipeHolder<StonecutterRecipe>)h, access)))
             .filter(Objects::nonNull)
             .toList()
       );
@@ -118,7 +118,7 @@ public final class VanillaPlugin implements ITeiPlugin {
          r.recipeManager()
             .getAllRecipesFor(RecipeType.SMITHING)
             .parallelStream()
-            .map(h -> smithing((RecipeHolder<SmithingRecipe>)h, access))
+            .map(h -> guard(h, () -> smithing((RecipeHolder<SmithingRecipe>)h, access)))
             .filter(Objects::nonNull)
             .toList()
       );
@@ -154,6 +154,50 @@ public final class VanillaPlugin implements ITeiPlugin {
                out.add(new VanillaPlugin.InfoDisplay(b));
             }
          }
+      }
+
+      // Block tags (as JEI shows them), unless an item tag of the same name already lists them: their blocks' items.
+      java.util.Set<ResourceLocation> itemTagIds = new java.util.HashSet<>();
+
+      for (TagKey<Item> key : TeiTags.itemTags()) {
+         itemTagIds.add(key.location());
+      }
+
+      try {
+         for (TagKey<net.minecraft.world.level.block.Block> bkey : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTagNames().toList()) {
+            ResourceLocation tag = bkey.location();
+            if (!itemTagIds.contains(tag)) {
+               java.util.LinkedHashSet<Item> seen = new java.util.LinkedHashSet<>();
+               net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTag(bkey).ifPresent(set -> set.forEach(h -> {
+                  Item item = h.value().asItem();
+                  if (item != net.minecraft.world.item.Items.AIR) {
+                     seen.add(item);
+                  }
+               }));
+               List<ItemStack> items = seen.stream().map(ItemStack::new).toList();
+               if (items.size() >= 2) {
+                  Component note = Component.translatable("tei.tag.block", "#" + tag);
+
+                  for (int start = 0; start < items.size(); start += perPage) {
+                     List<ItemStack> chunk = items.subList(start, Math.min(items.size(), start + perPage));
+                     int rows = (chunk.size() - 1) / 8 + 1;
+                     SimpleDisplay.Builder b = SimpleDisplay.builder(
+                           TAGS, TrulyEnoughItems.id("tag_block/" + tag.getNamespace() + "/" + tag.getPath() + (start == 0 ? "" : "/" + start / perPage))
+                        )
+                        .size(144, rows * 18 + 24)
+                        .slot(TeiSlot.input(63, 0, items).withNote(note));
+
+                     for (int i = 0; i < chunk.size(); i++) {
+                        b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(chunk.get(i))).withNote(note));
+                     }
+
+                     out.add(new VanillaPlugin.InfoDisplay(b));
+                  }
+               }
+            }
+         }
+      } catch (Throwable t) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not list block tags: {}", t.toString());
       }
 
       for (TagKey<Fluid> keyx : TeiTags.fluidTags()) {
@@ -212,7 +256,7 @@ public final class VanillaPlugin implements ITeiPlugin {
    }
 
    private static SimpleDisplay crafting(RecipeHolder<CraftingRecipe> holder, RegistryAccess access) {
-      if (JeiAdapterPlugin.craftingExtensionRecipes.contains(holder.id())) {
+      if (CatalogPlugin.craftingExtensionRecipes.contains(holder.id())) {
          return null;
       } else {
          CraftingRecipe recipe = (CraftingRecipe)holder.value();
@@ -247,6 +291,21 @@ public final class VanillaPlugin implements ITeiPlugin {
 
             return b.build();
          }
+      }
+   }
+
+   private static final java.util.concurrent.atomic.AtomicInteger RECIPE_FAILURES = new java.util.concurrent.atomic.AtomicInteger();
+
+   /** One broken modded recipe must not take the whole recipe type down with it. */
+   private static <T> T guard(RecipeHolder<?> holder, java.util.function.Supplier<T> build) {
+      try {
+         return build.get();
+      } catch (Throwable var3) {
+         if (RECIPE_FAILURES.getAndIncrement() < 10) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Skipping recipe {}: {}", holder.id(), var3.toString());
+         }
+
+         return null;
       }
    }
 

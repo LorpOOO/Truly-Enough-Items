@@ -11,7 +11,7 @@ import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.client.TeiTags;
 import dev.lorp.tei.client.TooltipHandler;
 import dev.lorp.tei.platform.Services;
-import dev.lorp.tei.plugin.emi.EmiTooltipImage;
+import dev.lorp.tei.plugin.external.WidgetTooltipImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +40,35 @@ public final class DisplayRenderer {
    private DisplayRenderer() {
    }
 
+   /** 1234 -> "1.2K", 53298 -> "53K", 2000000 -> "2M": a slot is 18px wide, a 5-digit count overlaps its neighbours. */
+   private static String compactAmount(int amount) {
+      String[] suffix = new String[]{"K", "M", "G"};
+      double v = (double)amount;
+      int i = -1;
+
+      while (v >= 1000.0 && i < suffix.length - 1) {
+         v /= 1000.0;
+         i++;
+      }
+
+      String num = v < 10.0 && Math.floor(v) != v ? String.format(java.util.Locale.ROOT, "%.1f", Math.floor(v * 10.0) / 10.0) : String.valueOf((long)v);
+      return num + suffix[i];
+   }
+
+   /** A count label at 0.75 scale, right-aligned in the slot's bottom corner and drawn over the item. */
+   private static void smallCount(GuiGraphics g, net.minecraft.client.gui.Font font, String text, int x, int y) {
+      float scale = 0.75F;
+      g.pose().pushPose();
+      g.pose().translate((float)(x + 17) - font.width(text) * scale, (float)y + 16.0F - 7.0F * scale, 200.0F);
+      g.pose().scale(scale, scale, 1.0F);
+      g.drawString(font, text, 0, 0, -1, true);
+      g.pose().popPose();
+   }
+
    private static String amountText(int amount) {
-      if (amount >= AMOUNT_TEXT.length) {
+      if (amount >= 1000) {
+         return compactAmount(amount);
+      } else if (amount >= AMOUNT_TEXT.length) {
          return String.valueOf(amount);
       } else {
          String t = AMOUNT_TEXT[amount];
@@ -174,7 +201,14 @@ public final class DisplayRenderer {
             boolean own = d.drawsSlotItself(sx);
             if (!st.isEmpty() && !own) {
                String label = d.amountLabel(sx, st);
-               g.renderItemDecorations(font, st, sxx, sy, label != null ? label : (sx.amount() > 0 ? amountText(sx.amount()) : null));
+               String text = label != null ? label : (sx.amount() > 0 ? amountText(sx.amount()) : (st.getCount() >= 1000 ? compactAmount(st.getCount()) : null));
+               if (text != null && font.width(text) > 16) {
+                  // Too wide for the slot at full size ("10K", "6.8K"): bars as usual, the count drawn smaller.
+                  g.renderItemDecorations(font, st, sxx, sy, "");
+                  smallCount(g, font, text, sxx, sy);
+               } else {
+                  g.renderItemDecorations(font, st, sxx, sy, text);
+               }
             }
 
             if (!own) {
@@ -196,6 +230,10 @@ public final class DisplayRenderer {
                hover = new DisplayRenderer.Hover(null, null, extra, d.tooltipImage(mx - x, my - y));
             }
          }
+      } catch (Throwable t) {
+         // A recipe that throws while drawing (a mod's broken category) is marked, not allowed to take the screen down.
+         BATCH.discard();
+         hover = failed(g, d, t, x, y, mx, my);
       } finally {
          if (clip) {
             g.disableScissor();
@@ -205,6 +243,43 @@ public final class DisplayRenderer {
       }
 
       return hover;
+   }
+
+   private static final java.util.Set<TeiDisplay> FAILED = java.util.Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+
+   /** How many recipes failed to draw since the last resource reload (shown by dev mode). */
+   public static int failedCount() {
+      return FAILED.size();
+   }
+
+   @Nullable
+   private static DisplayRenderer.Hover failed(GuiGraphics g, TeiDisplay d, Throwable t, int x, int y, int mx, int my) {
+      if (FAILED.add(d)) {
+         dev.lorp.tei.TrulyEnoughItems.LOGGER.warn("[TEI] Recipe {} ({}) failed to draw", d.id(), d.category().id(), t);
+      }
+
+      int[] b = d.bounds();
+      int x0 = x + b[0];
+      int y0 = y + b[1];
+      g.pose().pushPose();
+      g.pose().translate(0.0F, 0.0F, 300.0F);
+      g.fill(x0, y0, x0 + b[2], y0 + b[3], 0x60FF0000);
+      g.renderOutline(x0, y0, b[2], b[3], 0xFFFF5555);
+      g.pose().popPose();
+      if (mx >= x0 && mx < x0 + b[2] && my >= y0 && my < y0 + b[3]) {
+         List<Component> lines = new ArrayList<>();
+         lines.add(Component.translatable("tei.recipes.draw_error").withStyle(ChatFormatting.RED));
+         if (TeiConfig.DEV_MODE.get()) {
+            lines.add(Component.literal(String.valueOf(t)).withStyle(ChatFormatting.GRAY));
+            if (d.id() != null) {
+               lines.add(Component.translatable("tei.recipes.id", new Object[]{d.id().toString()}).withStyle(ChatFormatting.DARK_GRAY));
+            }
+         }
+
+         return new DisplayRenderer.Hover(null, null, lines);
+      } else {
+         return null;
+      }
    }
 
    private static void slotIcons(GuiGraphics g, TeiSlot s, int sx, int sy, DisplayRenderer.SlotInfo info) {
@@ -316,13 +391,13 @@ public final class DisplayRenderer {
          List<ClientTooltipComponent> parts = new ArrayList<>(entry.tooltip());
          parts.removeFirst();
          extras(parts, d, s);
-         return new DisplayRenderer.Hover(st, s, List.of(TagTooltip.name(tag)), Optional.of(new EmiTooltipImage(parts)));
+         return new DisplayRenderer.Hover(st, s, List.of(TagTooltip.name(tag)), Optional.of(new WidgetTooltipImage(parts)));
       } else if (list != null) {
          List<ClientTooltipComponent> parts = new ArrayList<>(TagTooltip.listTooltip(list));
          extras(parts, d, s);
          // An output that cycles several stacks is "one of these" (e.g. a choice reward), not "accepts"
          Component head = s.role() == TeiSlot.Role.OUTPUT ? Component.translatable("tei.tooltip.one_of") : TagTooltip.accepts();
-         return new DisplayRenderer.Hover(st, s, List.of(head), Optional.of(new EmiTooltipImage(parts)));
+         return new DisplayRenderer.Hover(st, s, List.of(head), Optional.of(new WidgetTooltipImage(parts)));
       } else {
          return new DisplayRenderer.Hover(st, s, slotTooltip(mc, d, s, st));
       }
@@ -330,6 +405,10 @@ public final class DisplayRenderer {
 
    private static void extras(List<ClientTooltipComponent> parts, TeiDisplay d, TeiSlot s) {
       for (Component c : d.slotTooltip(s)) {
+         parts.add(TagTooltip.text(c));
+      }
+
+      for (Component c : chanceAndRemainder(d, s, null)) {
          parts.add(TagTooltip.text(c));
       }
 
@@ -345,6 +424,7 @@ public final class DisplayRenderer {
             : Screen.getTooltipFromItem(mc, st)
       );
       lines.addAll(d.slotTooltip(s));
+      lines.addAll(chanceAndRemainder(d, s, st));
       if (s.note() != null) {
          lines.add(s.note().copy().withStyle(ChatFormatting.DARK_GREEN));
       }
@@ -353,11 +433,56 @@ public final class DisplayRenderer {
          lines.add(Component.translatable("tei.recipes.alternatives", new Object[]{s.stacks().size()}).withStyle(ChatFormatting.DARK_GRAY));
       }
 
-      if (s.role() == TeiSlot.Role.OUTPUT && d.id() != null && (TeiConfig.SHOW_RECIPE_IDS.get() || mc.options.advancedItemTooltips)) {
+      if (s.role() == TeiSlot.Role.OUTPUT && d.id() != null && (TeiConfig.SHOW_RECIPE_IDS.get() || TeiConfig.DEV_MODE.get() || mc.options.advancedItemTooltips)) {
          lines.add(Component.translatable("tei.recipes.id", new Object[]{d.id().toString()}).withStyle(ChatFormatting.DARK_GRAY));
       }
 
       return lines;
+   }
+
+   /**
+    * The lines behind the slot's corner marks, like EMI's: the chance a slot is produced/consumed when the recipe doesn't
+    * already say it in the slot tooltip (TEI's own recipes), and what an input leaves behind in the grid.
+    */
+   private static List<Component> chanceAndRemainder(TeiDisplay d, TeiSlot s, @Nullable ItemStack shown) {
+      List<Component> out = new ArrayList<>(1);
+      try {
+         DisplayRenderer.SlotInfo info = info(d, s);
+         if (info.chance() && s.role() != TeiSlot.Role.CATALYST && !saysPercent(d, s)) {
+            float c = d.chance(s);
+            String pct = String.format(java.util.Locale.ROOT, "%.1f", c * 100.0F);
+            if (pct.endsWith(".0")) {
+               pct = pct.substring(0, pct.length() - 2);
+            }
+
+            String key = s.role() == TeiSlot.Role.OUTPUT ? "tei.tooltip.chance.produce" : "tei.tooltip.chance.consume";
+            out.add(Component.translatable(key, pct + "%").withStyle(ChatFormatting.GOLD));
+         }
+
+         if (s.role() == TeiSlot.Role.INPUT && info.remainderU() >= 0 && !info.notConsumed()) {
+            ItemStack rem = shown == null ? ItemStack.EMPTY : Services.PLATFORM.craftingRemainder(shown);
+            for (int i = 0; rem.isEmpty() && i < s.stacks().size(); i++) {
+               rem = Services.PLATFORM.craftingRemainder(s.stacks().get(i));
+            }
+
+            if (!rem.isEmpty()) {
+               out.add(Component.translatable("tei.tooltip.leaves", rem.getHoverName()).withStyle(ChatFormatting.GRAY));
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+
+      return out;
+   }
+
+   private static boolean saysPercent(TeiDisplay d, TeiSlot s) {
+      for (Component line : d.slotTooltip(s)) {
+         if (TeiDisplay.PERCENT.matcher(line.getString()).find()) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public static record Hover(@Nullable ItemStack stack, @Nullable TeiSlot slot, List<Component> tooltip, Optional<TooltipComponent> extraImage) {

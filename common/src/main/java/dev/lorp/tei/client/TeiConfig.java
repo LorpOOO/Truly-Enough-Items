@@ -27,23 +27,44 @@ public final class TeiConfig {
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> HIDDEN_CATEGORIES;
    /** TEI's own recipe sources (plugin ids) that are switched off: not built at all. */
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> DISABLED_TEI_RECIPES;
+   /** Recipe categories in the order the player set (pack settings); categories not listed keep their own order after. */
+   public static final TeiConfigSpec.ConfigValue<List<? extends String>> CATEGORY_ORDER;
+   /** Looking up a filled bucket also lists its fluid's recipes/uses (JEI lookupFluidContentsEnabled). */
+   public static final TeiConfigSpec.BooleanValue LOOKUP_FLUID_CONTENTS;
+   /** Recipes needing or making only hidden items are left out (REI shouldFilterDisplays). */
+   public static final TeiConfigSpec.BooleanValue HIDE_RECIPES_WITH_HIDDEN_ITEMS;
+   /** Recipes with the same slots in one category are shown once (REI mergeDisplayUnderOne). */
+   public static final TeiConfigSpec.BooleanValue MERGE_IDENTICAL_RECIPES;
+   public static final TeiConfigSpec.BooleanValue CRAFTABLE_RECIPES_FIRST;
+   public static final TeiConfigSpec.BooleanValue BOOKMARKED_RECIPES_FIRST;
+   /** Total ingredients of the hovered recipe under the recipe screen (JEI enableRecipesGuiIngredientsSummary). */
+   public static final TeiConfigSpec.BooleanValue INGREDIENTS_SUMMARY;
+   /** Slots with several stacks cycle through them (JEI recipeSlotCyclingEnabled). */
+   public static final TeiConfigSpec.BooleanValue CYCLE_INGREDIENTS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.RecipeBookAction> RECIPE_BOOK_ACTION;
    public static final TeiConfigSpec.EnumValue<TeiConfig.ItemListSort> ITEM_LIST_SORT;
    public static final TeiConfigSpec.BooleanValue ITEM_LIST_SCROLLING;
+   public static final TeiConfigSpec.BooleanValue ITEM_LIST_SORT_DESCENDING;
    public static final TeiConfigSpec.EnumValue<TeiConfig.CheatMode> CHEAT_MODE;
+   /** Chat warning on joining a server that sent no recipes (JEI's recipeSyncWarningEnabled). */
+   public static final TeiConfigSpec.BooleanValue RECIPE_SYNC_WARNING;
+   /** Command templates for cheating without TEI on the server (REI's advanced.commands); see {@link Cheats}. */
+   public static final TeiConfigSpec.ConfigValue<String> GIVE_COMMAND;
+   public static final TeiConfigSpec.ConfigValue<String> GAMEMODE_COMMAND;
+   public static final TeiConfigSpec.ConfigValue<String> TIME_COMMAND;
+   public static final TeiConfigSpec.ConfigValue<String> WEATHER_COMMAND;
    public static final TeiConfigSpec.EnumValue<TeiConfig.HelpLevel> HELP_LEVEL;
    public static final TeiConfigSpec.EnumValue<TeiConfig.IndexSource> INDEX_SOURCE;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarSide> SEARCH_SIDEBAR;
-   public static final TeiConfigSpec.BooleanValue SEARCH_TOOLTIP_BY_DEFAULT;
-   public static final TeiConfigSpec.BooleanValue SEARCH_MOD_NAME_BY_DEFAULT;
-   public static final TeiConfigSpec.BooleanValue SEARCH_TAGS_BY_DEFAULT;
+   public static final TeiConfigSpec.EnumValue<TeiConfig.SearchMode> SEARCH_TOOLTIP_BY_DEFAULT;
+   public static final TeiConfigSpec.EnumValue<TeiConfig.SearchMode> SEARCH_MOD_NAME_BY_DEFAULT;
+   public static final TeiConfigSpec.EnumValue<TeiConfig.SearchMode> SEARCH_TAGS_BY_DEFAULT;
    public static final TeiConfigSpec.EnumValue<TeiConfig.EffectLocation> EFFECT_LOCATION;
    public static final TeiConfigSpec.BooleanValue SHOW_HOVER_OVERLAY;
    public static final TeiConfigSpec.BooleanValue APPEND_MOD_ID;
    public static final TeiConfigSpec.BooleanValue APPEND_ITEM_MOD_ID;
    public static final TeiConfigSpec.BooleanValue MISCRAFT_PREVENTION;
    public static final TeiConfigSpec.EnumValue<TeiConfig.FluidUnit> FLUID_UNIT;
-   public static final TeiConfigSpec.BooleanValue USE_BATCHED_RENDERER;
    public static final TeiConfigSpec.BooleanValue CENTER_SEARCH_BAR;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarType> SEARCH_SIDEBAR_FOCUS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarType> EMPTY_SEARCH_SIDEBAR_FOCUS;
@@ -52,9 +73,9 @@ public final class TeiConfig {
    public static final TeiConfigSpec.IntValue MAXIMUM_RECIPE_SCREEN_HEIGHT;
    public static final TeiConfigSpec.EnumValue<TeiConfig.RecipePageMode> RECIPE_PAGE_MODE;
    public static final TeiConfigSpec.IntValue MINIMUM_RECIPE_SCREEN_WIDTH;
+   public static final TeiConfigSpec.IntValue RECIPE_COLUMNS;
    public static final TeiConfigSpec.IntValue VERTICAL_MARGIN;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarSide> WORKSTATION_LOCATION;
-   public static final TeiConfigSpec.BooleanValue SHOW_COST_PER_BATCH;
    public static final TeiConfigSpec.BooleanValue RECIPE_DEFAULT_BUTTON;
    public static final TeiConfigSpec.BooleanValue RECIPE_TREE_BUTTON;
    public static final TeiConfigSpec.BooleanValue RECIPE_FILL_BUTTON;
@@ -65,12 +86,25 @@ public final class TeiConfig {
    public static final TeiConfig.Sidebar TOP_SIDEBAR;
    public static final TeiConfig.Sidebar BOTTOM_SIDEBAR;
    public static final TeiConfigSpec.BooleanValue DEV_MODE;
-   public static final TeiConfigSpec.BooleanValue EDIT_MODE;
    public static final TeiConfigSpec.BooleanValue LOG_UNTRANSLATED_TAGS;
    public static final TeiConfigSpec.BooleanValue LOG_NON_TAG_INGREDIENTS;
    public static final TeiConfigSpec.BooleanValue SHOW_RECIPE_DECORATORS;
    public static final TeiConfigSpec.BooleanValue HIGHLIGHT_DEFAULTED;
    public static final TeiConfigSpec.BooleanValue HIGHLIGHT_EXCLUSION_AREAS;
+   /** Where a new bookmark goes in the favorites list (JEI bookmarkAddPosition). */
+   public static final TeiConfigSpec.EnumValue<TeiConfig.BookmarkPosition> BOOKMARK_ADD_POSITION;
+   /** Scrolling sidebars move by pixels instead of whole rows (JEI smoothScrollingEnabled). */
+   public static final TeiConfigSpec.BooleanValue SMOOTH_SCROLLING;
+   public static final TeiConfigSpec.IntValue SMOOTH_SCROLL_RATE;
+   /** Recipe categories the craftables sidebar checks (REI filteringQuickCraftCategories). */
+   public static final TeiConfigSpec.ConfigValue<List<? extends String>> CRAFTABLES_CATEGORIES;
+   /** Cheat mode: hotbar number keys over a TEI stack give it into that hotbar slot. */
+   public static final TeiConfigSpec.BooleanValue CHEAT_TO_HOTBAR;
+   public static final TeiConfigSpec.BooleanValue SHOW_SEARCH_ALIASES;
+   public static final TeiConfigSpec.BooleanValue SHOW_CREATIVE_TAB_NAMES;
+   public static final TeiConfigSpec.BooleanValue SEARCH_AUTOCOMPLETE;
+   /** @ also matches a mod's initials and its name without spaces (JEI searchModAliases / searchShortModNames). */
+   public static final TeiConfigSpec.BooleanValue SEARCH_MOD_ALIASES;
    private static TeiConfig.Snapshot startup;
 
    private TeiConfig() {
@@ -157,6 +191,28 @@ public final class TeiConfig {
       dev.lorp.tei.core.IndexManager.markDirty();
    }
 
+   /** Moves a category one place up (delta -1) or down (+1) in the given current order, and keeps that whole order. */
+   public static void moveCategory(List<ResourceLocation> current, ResourceLocation id, int delta) {
+      List<String> ids = new ArrayList<>();
+
+      for (ResourceLocation c : current) {
+         ids.add(c.toString());
+      }
+
+      int i = ids.indexOf(id.toString());
+      int j = i + delta;
+      if (i >= 0 && j >= 0 && j < ids.size()) {
+         Collections.swap(ids, i, j);
+         CATEGORY_ORDER.set(ids);
+         SPEC.save();
+      }
+   }
+
+   public static void resetCategoryOrder() {
+      CATEGORY_ORDER.set(List.of());
+      SPEC.save();
+   }
+
    public static void setHidden(ResourceLocation category, boolean hidden) {
       List<String> list = new ArrayList<>(HIDDEN_CATEGORIES.get());
       list.remove(category.toString());
@@ -241,10 +297,21 @@ public final class TeiConfig {
       RECIPE_BOOK_ACTION = enumValue(b, "recipeBookAction", TeiConfig.RecipeBookAction.TOGGLE_CRAFTABLES);
       ITEM_LIST_SORT = enumValue(b, "sort", TeiConfig.ItemListSort.CREATIVE);
       ITEM_LIST_SCROLLING = bool(b, "scrolling", false);
+      ITEM_LIST_SORT_DESCENDING = bool(b, "sortDescending", false);
+      BOOKMARK_ADD_POSITION = enumValue(b, "bookmarkAddPosition", TeiConfig.BookmarkPosition.END);
+      SMOOTH_SCROLLING = bool(b, "smoothScrolling", false);
+      SMOOTH_SCROLL_RATE = integer(b, "smoothScrollRate", 9, 1, 90);
+      CRAFTABLES_CATEGORIES = b.defineListAllowEmpty(
+         "craftablesCategories", List.of("minecraft:crafting"), () -> "minecraft:crafting", o -> o instanceof String s && ResourceLocation.tryParse(s) != null
+      );
+      track(CRAFTABLES_CATEGORIES, () -> CRAFTABLES_CATEGORIES.set(List.of("minecraft:crafting")));
+      CHEAT_TO_HOTBAR = bool(b, "cheatToHotbar", true);
       b.pop();
       b.push("tooltips");
       SHOW_RAW_MATERIALS = bool(b, "showRawMaterials", true);
       SHOW_RECIPE_IDS = bool(b, "showRecipeIds", false);
+      SHOW_SEARCH_ALIASES = bool(b, "showSearchAliases", true);
+      SHOW_CREATIVE_TAB_NAMES = bool(b, "showCreativeTabNames", false);
       b.pop();
       b.push("recipes");
       HIDDEN_CATEGORIES = b.defineListAllowEmpty("hiddenCategories", List.of(), () -> "minecraft:composting", o -> {
@@ -263,15 +330,39 @@ public final class TeiConfig {
          return false;
       });
       track(DISABLED_TEI_RECIPES, () -> DISABLED_TEI_RECIPES.set(List.of()));
+      CATEGORY_ORDER = b.defineListAllowEmpty("categoryOrder", List.of(), () -> "minecraft:crafting", o -> o instanceof String s && ResourceLocation.tryParse(s) != null);
+      track(CATEGORY_ORDER, () -> CATEGORY_ORDER.set(List.of()));
+      LOOKUP_FLUID_CONTENTS = bool(b, "lookupFluidContents", true);
+      HIDE_RECIPES_WITH_HIDDEN_ITEMS = bool(b, "hideRecipesWithHiddenItems", true);
+      MERGE_IDENTICAL_RECIPES = bool(b, "mergeIdenticalRecipes", false);
+      CRAFTABLE_RECIPES_FIRST = bool(b, "craftableRecipesFirst", true);
+      BOOKMARKED_RECIPES_FIRST = bool(b, "bookmarkedRecipesFirst", true);
+      INGREDIENTS_SUMMARY = bool(b, "ingredientsSummary", false);
+      CYCLE_INGREDIENTS = bool(b, "cycleIngredients", true);
       b.pop();
       b.comment("Options ported from EMI's config (emi.css), same names and defaults.").push("general");
       CHEAT_MODE = enumValue(b, "cheatMode", TeiConfig.CheatMode.CREATIVE);
       HELP_LEVEL = enumValue(b, "helpLevel", TeiConfig.HelpLevel.NORMAL);
       INDEX_SOURCE = enumValue(b, "indexSource", TeiConfig.IndexSource.CREATIVE);
       SEARCH_SIDEBAR = enumValue(b, "searchSidebar", TeiConfig.SidebarSide.RIGHT);
-      SEARCH_TOOLTIP_BY_DEFAULT = bool(b, "searchTooltipByDefault", true);
-      SEARCH_MOD_NAME_BY_DEFAULT = bool(b, "searchModNameByDefault", false);
-      SEARCH_TAGS_BY_DEFAULT = bool(b, "searchTagsByDefault", false);
+      SEARCH_TOOLTIP_BY_DEFAULT = enumValue(b, "searchTooltipByDefault", TeiConfig.SearchMode.TRUE);
+      SEARCH_MOD_NAME_BY_DEFAULT = enumValue(b, "searchModNameByDefault", TeiConfig.SearchMode.FALSE);
+      SEARCH_TAGS_BY_DEFAULT = enumValue(b, "searchTagsByDefault", TeiConfig.SearchMode.FALSE);
+      SEARCH_AUTOCOMPLETE = bool(b, "searchAutocomplete", true);
+      SEARCH_MOD_ALIASES = bool(b, "searchModAliases", true);
+      b.pop();
+      b.push("server");
+      RECIPE_SYNC_WARNING = bool(b, "recipeSyncWarning", true);
+      b.pop();
+      b.comment(
+            "Commands TEI sends when it cheats without TEI on the server. {player_name} is the player, {item_identifier} the item"
+               + " with its components, {count} the amount, {gamemode} / {time} / {weather} the requested value."
+         )
+         .push("commands");
+      GIVE_COMMAND = string(b, "give", "/give {player_name} {item_identifier} {count}");
+      GAMEMODE_COMMAND = string(b, "gamemode", "/gamemode {gamemode}");
+      TIME_COMMAND = string(b, "time", "/time set {time}");
+      WEATHER_COMMAND = string(b, "weather", "/weather {weather}");
       b.pop();
       b.push("ui");
       EFFECT_LOCATION = enumValue(b, "effectLocation", TeiConfig.EffectLocation.TOP);
@@ -280,7 +371,6 @@ public final class TeiConfig {
       APPEND_ITEM_MOD_ID = bool(b, "appendItemModId", true);
       MISCRAFT_PREVENTION = bool(b, "miscraftPrevention", true);
       FLUID_UNIT = enumValue(b, "fluidUnit", TeiConfig.FluidUnit.MILLIBUCKETS);
-      USE_BATCHED_RENDERER = bool(b, "useBatchedRenderer", true);
       CENTER_SEARCH_BAR = bool(b, "centerSearchBar", true);
       SEARCH_SIDEBAR_FOCUS = enumValue(b, "searchSidebarFocus", TeiConfig.SidebarType.INDEX);
       EMPTY_SEARCH_SIDEBAR_FOCUS = enumValue(b, "emptySearchSidebarFocus", TeiConfig.SidebarType.NONE);
@@ -289,9 +379,9 @@ public final class TeiConfig {
       MAXIMUM_RECIPE_SCREEN_HEIGHT = integer(b, "maximumRecipeScreenHeight", 256, 0, 100000);
       RECIPE_PAGE_MODE = enumValue(b, "recipePageMode", TeiConfig.RecipePageMode.MULTIPLE);
       MINIMUM_RECIPE_SCREEN_WIDTH = integer(b, "minimumRecipeScreenWidth", 176, 0, 100000);
+      RECIPE_COLUMNS = integer(b, "recipeColumns", 1, 1, 4);
       VERTICAL_MARGIN = integer(b, "verticalMargin", 20, 0, 100000);
       WORKSTATION_LOCATION = enumValue(b, "workstationLocation", TeiConfig.SidebarSide.BOTTOM);
-      SHOW_COST_PER_BATCH = bool(b, "showCostPerBatch", true);
       RECIPE_DEFAULT_BUTTON = bool(b, "recipeDefaultButton", true);
       RECIPE_TREE_BUTTON = bool(b, "recipeTreeButton", true);
       RECIPE_FILL_BUTTON = bool(b, "recipeFillButton", true);
@@ -316,7 +406,6 @@ public final class TeiConfig {
       b.push("dev");
       boolean devEnv = Services.PLATFORM.isDevelopment();
       DEV_MODE = bool(b, "devMode", devEnv);
-      EDIT_MODE = bool(b, "editMode", false);
       LOG_UNTRANSLATED_TAGS = bool(b, "logUntranslatedTags", devEnv);
       LOG_NON_TAG_INGREDIENTS = bool(b, "logNonTagIngredients", false);
       SHOW_RECIPE_DECORATORS = bool(b, "showRecipeDecorators", devEnv);
@@ -381,6 +470,21 @@ public final class TeiConfig {
       MOD,
       NAME,
       ID;
+   }
+
+   /**
+    * How a kind of search (tooltip, mod name, tags) is used: TRUE = plain words search it too, FALSE = only with its
+    * prefix ($, @, #), NEVER = not at all. Named like the booleans these options used to be, so old configs still read.
+    */
+   public static enum SearchMode {
+      TRUE,
+      FALSE,
+      NEVER;
+   }
+
+   public static enum BookmarkPosition {
+      END,
+      FRONT;
    }
 
    public static enum RecipeBookAction {

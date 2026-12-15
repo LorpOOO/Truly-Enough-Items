@@ -29,7 +29,7 @@ public record RecipeTooltip(TeiDisplay display) implements TooltipComponent {
          g.flush();
          g.pose().pushPose();
          g.pose().translate(0.0F, 0.0F, 100.0F);
-         DisplayRenderer.render(g, this.d, x + 4, y + 4, -1000, -1000, System.currentTimeMillis() / 50L);
+         DisplayRenderer.render(g, this.d, x + 4, y + 4, -1000, -1000, CycleClock.tick());
          g.pose().popPose();
       }
    }

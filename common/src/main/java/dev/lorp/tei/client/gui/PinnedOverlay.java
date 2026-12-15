@@ -51,7 +51,7 @@ public final class PinnedOverlay {
       this.hovered = null;
       List<PinnedRecipes.Pin> pins = PinnedRecipes.pins();
       if (!pins.isEmpty()) {
-         long tick = System.currentTimeMillis() / 50L;
+         long tick = dev.lorp.tei.client.CycleClock.tick();
          List<Component> tooltip = null;
          DisplayRenderer.Hover tipHover = null;
          g.flush();

@@ -22,7 +22,12 @@ import java.util.Set;
 import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import org.jetbrains.annotations.Nullable;
 
 public final class Favorites {
@@ -112,7 +117,12 @@ public final class Favorites {
 
    public static void toggle(Favorites.Entry entry) {
       if (!ENTRIES.removeIf(e -> e.same(entry))) {
-         ENTRIES.add(new Favorites.Entry(entry.stack.copyWithCount(1), entry.recipe, entry.display));
+         Favorites.Entry added = new Favorites.Entry(entry.stack.copyWithCount(1), entry.recipe, entry.display);
+         if (TeiConfig.BOOKMARK_ADD_POSITION.get() == TeiConfig.BookmarkPosition.FRONT) {
+            ENTRIES.addFirst(added);
+         } else {
+            ENTRIES.add(added);
+         }
       }
 
       save();
@@ -135,6 +145,16 @@ public final class Favorites {
    }
 
    public static void clear() {
+      // "Unpin all" is one click: keep the previous list as favorites.json.cleared.bak so it can be restored by hand.
+      try {
+         Path f = file();
+         if (Files.isRegularFile(f)) {
+            Files.copy(f, f.resolveSibling(f.getFileName() + ".cleared.bak"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+         }
+      } catch (Exception var1) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not back up favorites before clearing", var1);
+      }
+
       ENTRIES.clear();
       UNDECODED.clear();
       save();
@@ -194,6 +214,83 @@ public final class Favorites {
             TrulyEnoughItems.LOGGER.warn("[TEI] Could not save favorites", var9);
          }
       }
+   }
+
+   /**
+    * Time / weather / game mode entries (like REI's TimeFavoriteEntry): an icon item carrying the command in its custom
+    * data, so they are saved, compared and moved like any other favorite.
+    */
+   public static final List<String> SPECIAL_ACTIONS = List.of(
+      "time:day", "time:noon", "time:night", "time:midnight",
+      "weather:clear", "weather:rain", "weather:thunder",
+      "gamemode:survival", "gamemode:creative", "gamemode:adventure", "gamemode:spectator"
+   );
+   private static final String ACTION_KEY = "tei_action";
+
+   public static ItemStack special(String action) {
+      ItemStack stack = new ItemStack(switch (action) {
+         case "time:day" -> Items.SUNFLOWER;
+         case "time:noon" -> Items.CLOCK;
+         case "time:night" -> Items.RED_BED;
+         case "time:midnight" -> Items.BLACK_BED;
+         case "weather:clear" -> Items.LIGHT_BLUE_STAINED_GLASS;
+         case "weather:rain" -> Items.WATER_BUCKET;
+         case "weather:thunder" -> Items.LIGHTNING_ROD;
+         case "gamemode:survival" -> Items.IRON_SWORD;
+         case "gamemode:creative" -> Items.GRASS_BLOCK;
+         case "gamemode:adventure" -> Items.MAP;
+         default -> Items.ENDER_EYE;
+      });
+      CompoundTag tag = new CompoundTag();
+      tag.putString(ACTION_KEY, action);
+      stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+      stack.set(DataComponents.ITEM_NAME, specialName(action));
+      return stack;
+   }
+
+   public static Component specialName(String action) {
+      return Component.translatable("tei.favorites.special." + action.replace(':', '.'));
+   }
+
+   /** The action of a time/weather/game mode entry, or null for an ordinary stack. */
+   @Nullable
+   public static String actionOf(ItemStack stack) {
+      CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+      if (data == null) {
+         return null;
+      }
+
+      CompoundTag tag = data.getUnsafe();
+      return tag.contains(ACTION_KEY, 8) ? tag.getString(ACTION_KEY) : null;
+   }
+
+   /** For tooltips; running goes through Cheats' configurable command templates. */
+   public static String commandOf(String action) {
+      String[] p = action.split(":", 2);
+      return switch (p[0]) {
+         case "time" -> "time set " + p[1];
+         case "weather" -> "weather " + p[1];
+         default -> "gamemode " + p[1];
+      };
+   }
+
+   public static boolean canRunSpecial() {
+      net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+      return player != null && player.hasPermissions(2) && Cheats.isCheatMode();
+   }
+
+   public static boolean runSpecial(String action) {
+      net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+      if (player == null || !canRunSpecial()) {
+         return false;
+      }
+
+      String[] p = action.split(":", 2);
+      return switch (p[0]) {
+         case "time" -> Cheats.runTimeCommand(p[1]);
+         case "weather" -> Cheats.runWeatherCommand(p[1]);
+         default -> Cheats.runGamemodeCommand(p[1]);
+      };
    }
 
    public static record Entry(ItemStack stack, @Nullable ResourceLocation recipe, boolean display) {

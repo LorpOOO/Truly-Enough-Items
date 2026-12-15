@@ -27,19 +27,31 @@ public final class TransferNetwork {
       Net.toServer(TransferNetwork.FillPayload.TYPE, TransferNetwork.FillPayload.CODEC, "1", (payload, ctx) -> ctx.enqueueWork(() -> apply(payload, ctx)));
    }
 
+   /** Game tick of each player's last accepted fill, so a client cannot queue more than one per tick. */
+   private static final java.util.Map<java.util.UUID, Long> LAST_FILL = new java.util.concurrent.ConcurrentHashMap<>();
+
    private static void apply(TransferNetwork.FillPayload p, Net.Context ctx) {
       if (ctx.player() instanceof ServerPlayer player && !player.isSpectator()) {
+         long now = player.serverLevel().getGameTime();
+         Long last = LAST_FILL.put(player.getUUID(), now);
+         if (last != null && last == now) {
+            return;
+         }
+
          AbstractContainerMenu menu = player.containerMenu;
          if (menu != null && menu.containerId == p.containerId() && menu.stillValid(player)) {
             List<Slot> slots = new ArrayList<>();
             List<Slot> crafting = new ArrayList<>();
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
 
             for (int i : p.slots()) {
                if (i < 0 || i >= menu.slots.size()) {
                   return;
                }
 
-               slots.add((Slot)menu.slots.get(i));
+               if (seen.add(i)) {
+                  slots.add((Slot)menu.slots.get(i));
+               }
             }
 
             for (int i : p.crafting()) {
@@ -139,6 +151,8 @@ public final class TransferNetwork {
    private static int grabMatching(Player player, List<Slot> slots, List<ItemStack> rubble, List<Slot> crafting, ItemStack stack) {
       int amount = stack.getCount();
       int grabbed = 0;
+      java.util.Set<Slot> craftingSet = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+      craftingSet.addAll(crafting);
 
       for (int i = 0; i < rubble.size(); i++) {
          if (grabbed >= amount) {
@@ -164,21 +178,24 @@ public final class TransferNetwork {
             return grabbed;
          }
 
-         if (!crafting.contains(s) && s.mayPickup(player)) {
+         if (!craftingSet.contains(s) && s.mayPickup(player)) {
             ItemStack st = s.getItem();
             if (ItemStack.isSameItemSameComponents(stack, st)) {
                int wanted = amount - grabbed;
-               ItemStack taken = st.copy();
+               ItemStack taken;
                if (st.getCount() <= wanted) {
-                  grabbed += st.getCount();
+                  taken = st.copy();
+                  grabbed += taken.getCount();
                   s.set(ItemStack.EMPTY);
                } else {
-                  grabbed = amount;
-                  st.setCount(st.getCount() - wanted);
-                  s.setChanged();
+                  // Slot.remove goes through the container (extractItem for item handlers); never mutate getItem() in place.
+                  taken = s.remove(wanted);
+                  grabbed += taken.getCount();
                }
 
-               s.onTake(player, taken);
+               if (!taken.isEmpty()) {
+                  s.onTake(player, taken);
+               }
             }
          }
       }

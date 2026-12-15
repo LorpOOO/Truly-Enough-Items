@@ -36,7 +36,11 @@ public class EmiApi {
    }
 
    public static boolean isCheatMode() {
-      return false;
+      try {
+         return dev.lorp.tei.client.Cheats.isCheatMode();
+      } catch (Throwable t) {
+         return false;
+      }
    }
 
    // The search box is TEI's item list search: AE2's "synchronise with EMI search" and the like read and write it here.
@@ -68,30 +72,83 @@ public class EmiApi {
    }
 
    public static EmiStackInteraction getHoveredStack(int mouseX, int mouseY, boolean includeStandard) {
-      return getHoveredStack(includeStandard);
+      try {
+         return hovered(mouseX, mouseY, includeStandard);
+      } catch (Throwable t) {
+         return EmiStackInteraction.EMPTY;
+      }
    }
 
    public static EmiStackInteraction getHoveredStack(boolean includeStandard) {
-      try {
-         if (client.screen instanceof RecipeScreen rs) {
-            ItemStack st = rs.hoveredStack();
-            if (st != null && !st.isEmpty()) {
-               return new EmiStackInteraction(EmiStack.of(st));
-            }
-         } else if (includeStandard && client.screen instanceof AbstractContainerScreen<?> hs) {
-            Slot slot = hs.hoveredSlot;
-            if (slot != null && slot.hasItem()) {
-               return new EmiStackInteraction(EmiStack.of(slot.getItem()), null, false);
-            }
+      double mx = client.mouseHandler.xpos() * (double)client.getWindow().getGuiScaledWidth() / (double)client.getWindow().getScreenWidth();
+      double my = client.mouseHandler.ypos() * (double)client.getWindow().getGuiScaledHeight() / (double)client.getWindow().getScreenHeight();
+      return getHoveredStack((int)mx, (int)my, includeStandard);
+   }
+
+   /**
+    * What is under the cursor, in EMI's order: TEI's own panels (item list, bookmarks, pinned windows, the recipe
+    * screen), then mods' stack providers, then (with includeStandard) the screen's hovered slot. Fluids are handed out
+    * as fluid stacks, a recipe result together with its recipe.
+    */
+   private static EmiStackInteraction hovered(int mx, int my, boolean includeStandard) {
+      ItemStack pinned = dev.lorp.tei.client.gui.PinnedOverlay.INSTANCE.hoveredStack();
+      if (pinned != null && !pinned.isEmpty()) {
+         return new EmiStackInteraction(emi(pinned));
+      }
+
+      dev.lorp.tei.client.Favorites.Entry entry = dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.hovered(mx, my);
+      if (entry != null && !entry.stack().isEmpty()) {
+         return new EmiStackInteraction(emi(entry.stack()));
+      }
+
+      ItemStack open = dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.openRecipeHover();
+      if (open != null && !open.isEmpty()) {
+         return new EmiStackInteraction(emi(open));
+      }
+
+      if (client.screen instanceof RecipeScreen rs) {
+         ItemStack st = rs.hoveredStack();
+         if (st != null && !st.isEmpty()) {
+            EmiRecipe context = dev.lorp.tei.plugin.external.WidgetPlugin.emiRecipeOf(rs.hoveredOutputRecipe());
+            return new EmiStackInteraction(emi(st), context, false);
          }
-      } catch (Throwable var4) {
+
+         return EmiStackInteraction.EMPTY;
+      }
+
+      if (client.screen != null) {
+         ItemStack provided = dev.lorp.tei.plugin.external.WidgetPlugin.providedStack(client.screen, mx, my);
+         if (provided == null || provided.isEmpty()) {
+            provided = dev.lorp.tei.plugin.external.CatalogScreens.ingredientAt(client.screen, mx, my);
+         }
+
+         if (provided != null && !provided.isEmpty()) {
+            return new EmiStackInteraction(emi(provided));
+         }
+      }
+
+      if (includeStandard && client.screen instanceof AbstractContainerScreen<?> hs) {
+         Slot slot = hs.hoveredSlot;
+         if (slot != null && slot.hasItem()) {
+            return new EmiStackInteraction(EmiStack.of(slot.getItem()), null, false);
+         }
       }
 
       return EmiStackInteraction.EMPTY;
    }
 
+   /** A TEI stack as EMI sees it: fluids as fluid stacks. */
+   private static EmiStack emi(ItemStack stack) {
+      EmiStack s = dev.lorp.tei.plugin.external.WidgetPlugin.indexStack(stack);
+      return s != null ? s : EmiStack.of(stack);
+   }
+
    @Nullable
    public static EmiRecipe getRecipeContext(EmiIngredient stack) {
+      if (client.screen instanceof RecipeScreen rs) {
+         return dev.lorp.tei.plugin.external.WidgetPlugin.emiRecipeOf(rs.hoveredOutputRecipe());
+      }
+
       return null;
    }
 
@@ -144,9 +201,13 @@ public class EmiApi {
    }
 
    public static void viewRecipeTree() {
+      client.setScreen(new dev.lorp.tei.client.gui.RecipeTreeScreen(client.screen));
    }
 
    public static void focusRecipe(EmiRecipe recipe) {
+      if (recipe != null) {
+         displayRecipe(recipe);
+      }
    }
 
    private static ItemStack firstItem(EmiIngredient stack) {
@@ -154,6 +215,11 @@ public class EmiApi {
          return ItemStack.EMPTY;
       } else {
          for (EmiStack s : stack.getEmiStacks()) {
+            // Fluids open TEI's fluid entry, like EMI shows recipes and uses of a fluid.
+            if (s.getKey() instanceof net.minecraft.world.level.material.Fluid f && f != net.minecraft.world.level.material.Fluids.EMPTY) {
+               return dev.lorp.tei.client.FluidIngredients.stack(f);
+            }
+
             ItemStack is = s.getItemStack();
             if (!is.isEmpty()) {
                return is;

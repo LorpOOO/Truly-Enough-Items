@@ -40,7 +40,9 @@ public abstract class ListWidget implements IWidget {
       }
 
       if (entry instanceof ListNode listNode) {
-         RelativeRect subRect = new RelativeRect(this.groupWidgetWidth, 0, rect.getWidth() - this.groupWidgetWidth, 0, rect);
+         int gap = hasGroupWidget ? 2 : 0;
+         int offset = this.groupWidgetWidth + gap;
+         RelativeRect subRect = new RelativeRect(offset, 0, rect.getWidth() - offset, 0, rect);
          List<IDataNode> nodes = listNode.nodes();
          if (!nodes.isEmpty()) {
             List<IWidget> widgetList = utils.createWidgets(utils, nodes, subRect, maxWidth);
@@ -50,9 +52,9 @@ public abstract class ListWidget implements IWidget {
                children = new ArrayList<>(widgetList);
             }
 
-            this.bounds.setDimensions(subRect.getWidth() + this.groupWidgetWidth, subRect.getHeight());
+            this.bounds.setDimensions(subRect.getWidth() + offset, subRect.getHeight());
          } else {
-            this.bounds.setDimensions(subRect.getWidth() + this.groupWidgetWidth, 18);
+            this.bounds.setDimensions(subRect.getWidth() + offset, 18);
          }
       } else {
          this.bounds.setDimensions(7, 18);
@@ -89,6 +91,11 @@ public abstract class ListWidget implements IWidget {
          }
 
          lastDirection = direction;
+      }
+
+      if (this.groupWidgetWidth <= 0) {
+         // No group marker (pools): its entries hang straight off the parent's line.
+         return;
       }
 
       int top = this.bounds.getY() + 18;

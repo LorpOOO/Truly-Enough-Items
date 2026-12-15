@@ -56,29 +56,17 @@ public class WidgetUtils {
    }
 
    @NotNull
-   public static IWidget getSequentialWidget(RelativeRect rect, IDataNode node) {
+   public static IWidget getAlternativesWidget(RelativeRect rect, IDataNode node) {
       TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 7, 18, rect), 14, 18);
       widget.tooltipText(node.getTooltip());
       return widget;
    }
 
    @NotNull
-   public static IWidget getAlternativesWidget(RelativeRect rect, IDataNode node) {
+   public static IWidget getDynamicWidget(RelativeRect rect, IDataNode node) {
       TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 7, 18, rect), 21, 18);
       widget.tooltipText(node.getTooltip());
       return widget;
-   }
-
-   @NotNull
-   public static IWidget getDynamicWidget(RelativeRect rect, IDataNode node) {
-      TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 7, 18, rect), 28, 18);
-      widget.tooltipText(node.getTooltip());
-      return widget;
-   }
-
-   @NotNull
-   public static IWidget getUnknownWidget(RelativeRect rect) {
-      return new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 18, 18, rect), 30, 0);
    }
 
    @NotNull
@@ -89,47 +77,22 @@ public class WidgetUtils {
    @NotNull
    public static IWidget getEmptyWidget(RelativeRect rect, IDataNode node) {
       TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 18, 18, rect), 66, 0);
+      // "Nothing drops": an open, empty chest with the red sign.
       widget.tooltipText(node.getTooltip());
       return widget;
    }
 
    @NotNull
    public static IWidget getArrowWidget(RelativeRect rect, IDataNode node) {
-      TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 24, 18, rect), 53, 18);
-      widget.tooltipText(node.getTooltip());
-      return widget;
-   }
-
-   @NotNull
-   public static IWidget getLevelWidget(RelativeRect rect, final IDataNode node, int level) {
-      final RelativeRect r = new RelativeRect(0, 0, 18, 18, rect);
-      final String txt = Integer.toString(level);
-      final int txtWidth = Minecraft.getInstance().font.width(txt);
-      return new IWidget() {
-         @NotNull
+      // TEI's own recipe arrow, not a second copy of it.
+      TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 24, 18, rect), 0, 0) {
          @Override
-         public RelativeRect getRect() {
-            return r;
-         }
-
-         @NotNull
-         @Override
-         public WidgetDirection getDirection() {
-            return WidgetDirection.VERTICAL;
-         }
-
-         @NotNull
-         @Override
-         public List<Component> getTooltipComponents(int mouseX, int mouseY) {
-            return WidgetUtils.tooltipLines(node.getTooltip());
-         }
-
-         @Override
-         public void render(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-            WidgetUtils.blitNineSliced(guiGraphics, WidgetUtils.TEXTURE_LOC, r.getX(), r.getY(), r.getWidth(), r.getHeight(), 2, 2, 2, 2, 18, 18, 35, 18);
-            guiGraphics.drawString(Minecraft.getInstance().font, txt, r.getX() + (r.getWidth() - txtWidth) / 2, r.getY() + 9, 0, false);
+         public void render(GuiGraphics draw, int mouseX, int mouseY) {
+            dev.lorp.tei.client.gui.TeiDraw.emptyArrow(draw, this.rect.getX(), this.rect.getY());
          }
       };
+      widget.tooltipText(node.getTooltip());
+      return widget;
    }
 
    public static void blitRepeating(
