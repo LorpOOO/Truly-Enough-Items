@@ -47,7 +47,6 @@ public final class HiddenStacks {
    private static int version;
    @Nullable
    private static volatile Predicate<ItemStack> CONFIG_HIDDEN;
-   /** Stacks a resource pack removes from the list (emi/index/stacks, tei/index/stacks); see {@link PackData}. */
    private static volatile Predicate<ItemStack> PACK_HIDDEN;
 
    private HiddenStacks() {
@@ -68,7 +67,6 @@ public final class HiddenStacks {
    }
 
    public static void reset() {
-      // save() is a no-op until ensureLoaded() runs again, so dropping the decoded stacks cannot touch the file.
       loadedWith = null;
       STACKS.clear();
       ITEMS.clear();
@@ -282,7 +280,6 @@ public final class HiddenStacks {
       }
    }
 
-   /** Why a stack is left out of the item list, for /tei why: one line per reason, empty when shown. */
    public static List<String> reasons(ItemStack stack) {
       List<String> out = new java.util.ArrayList<>();
       if (!RUNTIME.isEmpty() && RUNTIME.containsKey(new HiddenStacks.Key(stack))) {
@@ -306,7 +303,6 @@ public final class HiddenStacks {
          } catch (Throwable ignored) {
          }
       }
-
 
       return out;
    }

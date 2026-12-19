@@ -309,7 +309,6 @@ public final class TeiBenchmark {
       }
    }
 
-   // --- A real server /reload: the server sends new tags and recipes, the client handles them and TEI rebuilds. ---
    private static final List<long[]> RELOAD_GAPS = new ArrayList<>();
    private static boolean reloadWatch;
    private static long reloadFrameAt;
@@ -319,7 +318,6 @@ public final class TeiBenchmark {
    private static boolean reloadSawWork;
    private static final List<String> reloadReport = new ArrayList<>();
 
-   /** Every client frame while a reload is being watched: the gap since the last one is how long the game froze. */
    public static void onFrameStart() {
       if (reloadWatch) {
          long now = System.nanoTime();
@@ -639,7 +637,6 @@ public final class TeiBenchmark {
       mc.options.framerateLimit().set(savedFps);
       mc.options.enableVsync().set(savedVsync);
       mc.getWindow().updateVsync(savedVsync);
-      // Leave the game running: close the last benchmark screen and return to the world
       mc.setScreen(null);
       TrulyEnoughItems.LOGGER.info("[TEI-BENCH] done, report written to {}", file);
    }

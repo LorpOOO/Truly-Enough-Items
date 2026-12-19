@@ -51,7 +51,6 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
    private volatile FtbQuestsEntries.Snapshot data = FtbQuestsEntries.EMPTY;
    @Nullable
    private static volatile FtbQuestsPlugin instance;
-   /** The quest/crate displays currently live in the index, by entry key, with the signature they were built from. */
    private final Map<String, FtbQuestsPlugin.Live> live = new ConcurrentHashMap<>();
 
    public FtbQuestsPlugin() {
@@ -82,15 +81,6 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
       this.live.clear();
    }
 
-   /**
-    * FTB Quests asks recipe viewers to refresh on every quest/task completion and every editor change. Rebuilding the
-    * whole index for that (tens of thousands of displays, seconds of work partly on the render thread) dropped the
-    * frame rate each time a task completed. Instead re-read the quest book and swap only the quest/crate pages that
-    * changed, through the index's runtime add/hide (the same path JEI's runtime recipe edits use).
-    *
-    * @return false while an index build is running (retry after it); true otherwise. With no index yet there is
-    *         nothing to patch: the coming build reads the quest book itself.
-    */
    static boolean refresh() {
       FtbQuestsPlugin self = instance;
       RecipeIndex index = IndexManager.get();
@@ -139,7 +129,6 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
       }
    }
 
-   /** What a page shows: id, title, task and reward stacks (item, count, components). Equal signature, same page. */
    private static String signature(Object entry) {
       StringBuilder sb = new StringBuilder();
       if (entry instanceof FtbQuestsEntries.QuestEntry q) {
@@ -404,7 +393,6 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
       public String amountLabel(TeiSlot slot, ItemStack shown) {
          FtbQuestsEntries.RewardSlot r = this.rewardOf.get(slot);
          if (r != null) {
-            // The renderer may show a grouped icon rather than the exact stack: match by item and components too
             for (int pass = 0; pass < 2; pass++) {
                for (int i = 0; i < r.stacks().size(); i++) {
                   ItemStack st = r.stacks().get(i);

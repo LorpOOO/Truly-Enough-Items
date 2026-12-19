@@ -101,13 +101,10 @@ public final class TeiGroups {
       return r.contains(DEFAULTS) || r.contains(id);
    }
 
-   /** Resolved matchers of every group by id, filled while {@link #resolve()} runs; group references read it lazily. */
    private static volatile Map<ResourceLocation, Predicate<ItemStack>> refTargets = Map.of();
-   /** Groups that take part in a reference cycle; references into them are skipped. */
    private static Set<ResourceLocation> refCyclic = Set.of();
    private static final Set<String> WARNED_REFS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-   /** The group id an entry refers to ({"group": id} or {"type": "tei:group", "id": id}), else null. */
    @Nullable
    private static ResourceLocation groupRef(JsonElement el) {
       if (!el.isJsonObject()) {
@@ -142,7 +139,6 @@ public final class TeiGroups {
       return refs;
    }
 
-   /** Every group that can reach itself through references. */
    private static Set<ResourceLocation> cyclic(Map<ResourceLocation, Set<ResourceLocation>> refs) {
       Set<ResourceLocation> out = new java.util.HashSet<>();
 
@@ -166,7 +162,6 @@ public final class TeiGroups {
       return out;
    }
 
-   /** How many reference levels a group sits above plain groups; composites must match before their parts. */
    private static int depth(ResourceLocation id, Map<ResourceLocation, Set<ResourceLocation>> refs, Set<ResourceLocation> cyclic, Map<ResourceLocation, Integer> memo) {
       Integer m = memo.get(id);
       if (m != null) {
@@ -229,7 +224,6 @@ public final class TeiGroups {
          });
       }
 
-      // References see removed groups too, so a pack can fold several groups into one and drop the originals.
       all.forEach((id, g) -> targets.put(id, g.matcher));
       List<TeiGroups.Group> merged = new ArrayList<>();
 
@@ -254,8 +248,6 @@ public final class TeiGroups {
    private static TeiGroups.Group resolve(TeiGroups.DataGroup g, net.minecraft.core.HolderLookup.Provider regs) {
       Component name = parseName(g.name, g.id, regs);
       List<Predicate<ItemStack>> parts = new ArrayList<>();
-      // Plain item ids (the bulk of e.g. tei:variants) go into a set: one hash lookup per stack instead of a
-      // predicate call per entry, which made grouping thousands of items O(items x entries) on the render thread.
       Set<Item> plain = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
 
       for (JsonElement el : g.entries) {
@@ -310,7 +302,6 @@ public final class TeiGroups {
       }
    }
 
-   /** The item of an entry that is just an item id (no tag, wildcard or components), else null. */
    @Nullable
    private static Item plainItem(JsonElement el) {
       String id;
@@ -350,7 +341,6 @@ public final class TeiGroups {
                return null;
             }
 
-            // Read at test time: hidden.json is parsed before resolve() builds the targets of this reload.
             return s -> {
                Predicate<ItemStack> p = refTargets.get(ref);
                if (p == null) {
@@ -524,8 +514,6 @@ public final class TeiGroups {
       HiddenStacks.migrateLegacy();
 
       try {
-         // hidden.json can hide whole groups ({"group": "<id>"}); build the group targets now, even with
-         // item list grouping turned off, which never calls resolve() otherwise.
          resolve();
       } catch (Throwable e) {
          TrulyEnoughItems.LOGGER.warn("[TEI] Could not resolve item list groups for {}", file, e);
@@ -689,7 +677,6 @@ public final class TeiGroups {
       try {
          JsonObject existing = null;
          if (Files.exists(file)) {
-            // A file already found final is not re-read and re-parsed on every index swap while it stays untouched.
             long stamp = Files.getLastModifiedTime(file).toMillis() * 31L + Files.size(file);
             if (file.equals(defaultFileFinal) && stamp == defaultFileFinalStamp) {
                return;
@@ -822,10 +809,6 @@ public final class TeiGroups {
       }
    }
 
-   /**
-    * A disabled sample of composite groups next to default.json. The ".example" suffix keeps it from loading;
-    * renaming it to .json turns it on.
-    */
    private static void writeExample() {
       Path file = configDir().resolve("composite_groups.json.example");
       if (Files.exists(file)) {
@@ -962,10 +945,6 @@ public final class TeiGroups {
    private static record DefaultGroup(String id, String name, Predicate<ItemStack> matcher) {
    }
 
-   /**
-    * An item list group. A group with {@code subgroups} is a container: its own entries (usually none) plus the listed
-    * groups fold into one stack, and expanding it shows those groups, each still collapsed on its own.
-    */
    public static record Group(
       ResourceLocation id, Component name, Predicate<ItemStack> matcher, @Nullable Predicate<ItemStack> icon, boolean perItem, List<ResourceLocation> subgroups
    ) {

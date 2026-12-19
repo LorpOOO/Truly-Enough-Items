@@ -3,14 +3,10 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
-// Same file name as before the split, so the modpack keeps pointing at the same jar.
 base.archivesName = "truly-enough-items-${minecraft_version}"
 
 def common = project(':common')
 sourceSets.main.java.srcDir common.file('src/main/java')
-sourceSets.main.java.srcDirs common.file('src/api/jei'), common.file('src/api/emi')
-// The JEI and EMI APIs keep their own package names (other mods' plugins call them), so they live in their own folder.
-sourceSets.main.java.srcDirs 'src/api/jei', 'src/api/emi'
 sourceSets.main.resources.srcDir common.file('src/main/resources')
 
 neoForge {
@@ -23,7 +19,6 @@ neoForge {
             gameDirectory = rootProject.file('run')
             programArguments.addAll '--username', 'Dev'
             jvmArguments.add '-Xmx4G'
-            // Enable the built-in benchmark with: ./gradlew :neoforge:runClient -Ptei.benchmark
             if (project.hasProperty('tei.benchmark')) {
                 systemProperty 'tei.benchmark', 'true'
                 programArguments.addAll '--quickPlaySingleplayer', (project.findProperty('tei.world') ?: 'New World').toString()
@@ -38,9 +33,25 @@ neoForge {
     }
 }
 
+configurations {
+    jeiApi
+}
+
+def unpackJeiApi = tasks.register('unpackJeiApi', Sync) {
+    from({ configurations.jeiApi.collect { zipTree(it) } }) {
+        exclude 'META-INF/**'
+    }
+    into layout.buildDirectory.dir('jeiApi')
+}
+
+sourceSets.main.output.dir(layout.buildDirectory.dir('jeiApi'), builtBy: unpackJeiApi)
+
 dependencies {
-    // Optional compat targets: compiled against, never shipped or forced at runtime.
-    compileOnly rootProject.files('libs/appliedenergistics2-19.2.17.jar')
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    jeiApi("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
+    jeiApi("mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}") { transitive = false }
+    compileOnly('org.appliedenergistics:appliedenergistics2:19.2.17') { transitive = false }
     compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }
     compileOnly("dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}") { transitive = false }
     compileOnly('curse.maven:kubejs-238086:7143884') { transitive = false }

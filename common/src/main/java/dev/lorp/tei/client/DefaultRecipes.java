@@ -28,15 +28,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public final class DefaultRecipes {
-   /** Keyed by {@link TreeKey}: an Item, or a Fluid (saved as "fluid@id"). */
    private static final Map<Object, ResourceLocation> DEFAULTS = new LinkedHashMap<>();
    private static final Map<String, String> UNKNOWN = new LinkedHashMap<>();
    private static boolean loaded;
    private static boolean readOnly;
    private static final Map<TeiDisplay, Object[]> OUTPUTS = new MapMaker().weakKeys().makeMap();
-   /** Saved for a key whose pack default the player switched off: the player's choice wins over the pack's. */
    private static final ResourceLocation NONE = ResourceLocation.fromNamespaceAndPath("tei", "none");
-   /** Defaults shipped by resource packs ({@link PackData}), baked against one index. */
    private static Map<Object, ResourceLocation> packDefaults = Map.of();
    private static RecipeIndex packIndex;
    private static int packVersion = -1;
@@ -62,7 +59,6 @@ public final class DefaultRecipes {
       }
    }
 
-   /** What a resource pack makes the default for {@code key}, ignoring the player's choices. */
    @org.jetbrains.annotations.Nullable
    public static ResourceLocation packDefault(Object key) {
       return key == null ? null : pack().get(key);
@@ -103,7 +99,6 @@ public final class DefaultRecipes {
       return out;
    }
 
-   /** Sets the player's default for {@code key}; when the pack already says the same, the player entry is dropped. */
    private static void setUser(Object key, @org.jetbrains.annotations.Nullable ResourceLocation recipe) {
       ResourceLocation packed = pack().get(key);
       if (recipe == null) {

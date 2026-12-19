@@ -16,7 +16,6 @@ public final class CatalogGhost {
    private CatalogGhost() {
    }
 
-   /** The ingredient a JEI handler gets for a TEI entry: fluids as the platform fluid, mod ingredients as themselves. */
    private static Object ingredient(ItemStack stack) {
       net.minecraft.world.level.material.Fluid fluid = dev.lorp.tei.client.FluidIngredients.fluidOf(stack);
       if (fluid != null) {
@@ -56,7 +55,6 @@ public final class CatalogGhost {
       });
    }
 
-   /** Into the first target a handler offers for the stack (shift-click quick move). */
    @SuppressWarnings({"rawtypes", "unchecked"})
    public static boolean dropFirst(Screen screen, ItemStack stack) {
       return ScreenHandlers.any(CatalogHandlers.ghost, screen, (IGhostIngredientHandler<?> hh) -> {

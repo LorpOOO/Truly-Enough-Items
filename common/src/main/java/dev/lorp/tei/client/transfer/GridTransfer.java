@@ -78,7 +78,6 @@ public final class GridTransfer implements TransferHandler {
       } else if (c == VanillaPlugin.SMITHING) {
          return menu instanceof SmithingMenu ? fixed(screen, menu, d, 3, (Slot)menu.slots.get(SmithingMenu.RESULT_SLOT)) : null;
       } else if (c == VanillaPlugin.STONECUTTING) {
-         // The cut itself is picked on the stonecutter's own list: only its input is filled.
          return menu instanceof StonecutterMenu ? fixed(screen, menu, d, 1, null) : null;
       } else {
          RecipeBookType book = c == VanillaPlugin.SMELTING
@@ -100,7 +99,6 @@ public final class GridTransfer implements TransferHandler {
       }
    }
 
-   /** A menu whose first {@code count} slots take the shown inputs in order, left to right (smithing table, stonecutter). */
    @Nullable
    private static Transfer fixed(AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d, int count, @Nullable Slot output) {
       List<TeiSlot> in = new ArrayList<>(inputs(d));
@@ -124,7 +122,6 @@ public final class GridTransfer implements TransferHandler {
       return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
    }
 
-   /** The grid filled from the recipe itself: a shaped pattern at its own place, anything else in order. */
    @Nullable
    private static Transfer fromRecipe(
       AbstractContainerScreen<?> screen, AbstractContainerMenu menu, TeiDisplay d, net.minecraft.world.item.crafting.CraftingRecipe recipe,
@@ -147,7 +144,6 @@ public final class GridTransfer implements TransferHandler {
          rw = shaped.getWidth();
          rh = shaped.getHeight();
       } else {
-         // Other shaped recipes (NeoForge's IShapedRecipe and look-alikes) expose the same two getters.
          try {
             rw = (Integer)recipe.getClass().getMethod("getWidth").invoke(recipe);
             rh = (Integer)recipe.getClass().getMethod("getHeight").invoke(recipe);
@@ -199,7 +195,6 @@ public final class GridTransfer implements TransferHandler {
       return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
    }
 
-   /** The shown input slot at a grid cell, for the "missing" highlight; null when the display is not laid out as a grid. */
    @Nullable
    private static TeiSlot slotAt(TeiDisplay d, int col, int row) {
       for (TeiSlot s : inputs(d)) {
@@ -211,7 +206,6 @@ public final class GridTransfer implements TransferHandler {
       return null;
    }
 
-   /** Fills {@code ingredients}/{@code slotOf} (w*h cells) from the shown inputs; false when they do not fit. */
    private static boolean place(TeiDisplay d, int w, int h, boolean byPosition, List<List<ItemStack>> ingredients, List<TeiSlot> slotOf) {
       ingredients.clear();
       slotOf.clear();
@@ -277,8 +271,6 @@ public final class GridTransfer implements TransferHandler {
             RecipeHolder<?> holder = holder(d);
             RecipeHolder<?> backing = d.backingRecipe();
             if (backing != null && backing.value() instanceof net.minecraft.world.item.crafting.CraftingRecipe cr) {
-               // EMI/JEI displays of mod recipes (Sophisticated Storage's and the like) can show generated or cycling
-               // slots that hold nothing usable: fill the grid from the game recipe they stand for.
                Transfer fromRecipe = fromRecipe(screen, menu, d, cr, w, h, gridSlots, output);
                if (fromRecipe != null) {
                   return fromRecipe;
@@ -289,15 +281,11 @@ public final class GridTransfer implements TransferHandler {
                holder = backing;
             }
 
-            // Known shapeless: in order. Known shaped (or no recipe at all): by the shown slot positions. A mod's own
-            // recipe class: positions when they fit the grid (that is how such displays lay a shaped recipe out),
-            // otherwise in order, as a shapeless recipe would take them.
             boolean shapeless = holder != null && holder.value() instanceof net.minecraft.world.item.crafting.ShapelessRecipe;
             boolean shaped = holder == null || holder.value() instanceof ShapedRecipe;
             List<List<ItemStack>> ingredients = new ArrayList<>();
             List<TeiSlot> slotOf = new ArrayList<>();
             if (!shapeless && place(d, w, h, true, ingredients, slotOf)) {
-               // laid out by position
             } else if (shaped || !place(d, w, h, false, ingredients, slotOf)) {
                return null;
             }

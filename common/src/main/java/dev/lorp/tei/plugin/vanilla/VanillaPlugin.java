@@ -102,10 +102,22 @@ public final class VanillaPlugin implements ITeiPlugin {
             .filter(Objects::nonNull)
             .toList()
       );
-      cooking(r, RecipeType.SMELTING, SMELTING, access, 1, false);
-      cooking(r, RecipeType.BLASTING, BLASTING, access, 2, false);
-      cooking(r, RecipeType.SMOKING, SMOKING, access, 2, false);
-      cooking(r, RecipeType.CAMPFIRE_COOKING, CAMPFIRE, access, 1, true);
+      if (!dev.lorp.tei.api.TeiMenus.replaced(SMELTING)) {
+         cooking(r, RecipeType.SMELTING, SMELTING, access, 1, false);
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(BLASTING)) {
+         cooking(r, RecipeType.BLASTING, BLASTING, access, 2, false);
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(SMOKING)) {
+         cooking(r, RecipeType.SMOKING, SMOKING, access, 2, false);
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(CAMPFIRE)) {
+         cooking(r, RecipeType.CAMPFIRE_COOKING, CAMPFIRE, access, 1, true);
+      }
+
       r.addDisplays(
          r.recipeManager()
             .getAllRecipesFor(RecipeType.STONECUTTING)
@@ -123,8 +135,12 @@ public final class VanillaPlugin implements ITeiPlugin {
             .toList()
       );
       enchantments(r, access);
-      fuel(r);
-      composting(r);
+      if (!dev.lorp.tei.api.TeiMenus.replaced(FUEL)) {
+         fuel(r);
+      }
+      if (!dev.lorp.tei.api.TeiMenus.replaced(COMPOSTING)) {
+         composting(r);
+      }
       tags(r, access);
    }
 
@@ -156,7 +172,6 @@ public final class VanillaPlugin implements ITeiPlugin {
          }
       }
 
-      // Block tags (as JEI shows them), unless an item tag of the same name already lists them: their blocks' items.
       java.util.Set<ResourceLocation> itemTagIds = new java.util.HashSet<>();
 
       for (TagKey<Item> key : TeiTags.itemTags()) {
@@ -296,7 +311,6 @@ public final class VanillaPlugin implements ITeiPlugin {
 
    private static final java.util.concurrent.atomic.AtomicInteger RECIPE_FAILURES = new java.util.concurrent.atomic.AtomicInteger();
 
-   /** One broken modded recipe must not take the whole recipe type down with it. */
    private static <T> T guard(RecipeHolder<?> holder, java.util.function.Supplier<T> build) {
       try {
          return build.get();

@@ -11,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** NeoForge's ScreenEvent.Opening and RenderFrameEvent.Pre, which Fabric API has no event for. */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
    @Shadow

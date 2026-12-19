@@ -19,10 +19,6 @@ import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Lookup and craft history. Kept in config/tei/history.json across game sessions (as JEI keeps its lookup history),
- * read once the world's registries are known, like favorites.
- */
 public final class History {
    private static final int LIMIT = 108;
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -79,7 +75,6 @@ public final class History {
       }
    }
 
-   /** Leaving a world: forget the stacks (they hold its registries) without touching the file. */
    public static void clear() {
       registries = null;
       LOOKUP.clear();
@@ -87,7 +82,6 @@ public final class History {
       version++;
    }
 
-   /** Reads the saved history with this world's registries (stacks of mods no longer present are dropped). */
    public static void ensureLoaded(Provider provider) {
       if (provider != registries) {
          registries = provider;

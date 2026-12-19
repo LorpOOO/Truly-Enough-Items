@@ -16,6 +16,7 @@ public final class BuiltinPlugins {
       "dev.lorp.tei.plugin.structure.StructurePlugin",
       "dev.lorp.tei.plugin.worldgen.OreGenPlugin",
       "dev.lorp.tei.plugin.generic.GenericRecipePlugin",
+      "dev.lorp.tei.plugin.data.DataMenuPlugin",
       "dev.lorp.tei.plugin.external.ExternalViewerPlugin",
       "dev.lorp.tei.compat.ftbquests.FtbQuestsPlugin"
    );

@@ -14,7 +14,6 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
-// Started by TEI (TeiNeoForge); not a separate mod.
 public class TeiLootMod {
    public static final Server SERVER = new Server();
    public static final Client CLIENT = new Client();

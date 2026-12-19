@@ -20,7 +20,6 @@ public final class GhostDrop {
       }
    }
 
-   /** Last click inside the screen itself (not on TEI): the ghost slot the player is working with, if it was one. */
    private static java.lang.ref.WeakReference<Screen> clickScreen = new java.lang.ref.WeakReference<>(null);
    private static int clickX;
    private static int clickY;
@@ -31,10 +30,6 @@ public final class GhostDrop {
       clickY = (int)my;
    }
 
-   /**
-    * Shift-click on a TEI stack: into the ghost slot last clicked in this screen, else the first ghost target a JEI
-    * handler offers (JEI's quick move onto ghost targets).
-    */
    public static boolean quickMove(Screen screen, ItemStack stack) {
       if (screen == null || stack == null || stack.isEmpty()) {
          return false;

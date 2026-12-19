@@ -39,7 +39,6 @@ final class WidgetDataLoaders {
       }
 
       for (ResourceLocation id : manager.listResources(path, i -> i.getPath().endsWith(".json")).keySet()) {
-         // EMI's paths, or the same under TEI's own namespace.
          if (id.getNamespace().equals("emi") || id.getNamespace().equals("tei")) {
             for (Resource resource : manager.getResourceStack(id)) {
                try (Reader reader = resource.openAsReader()) {

@@ -26,7 +26,6 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
 public final class NeoForgeClientPlatform implements ClientPlatform {
-   // Only resource locations (the modeled tag ids from config), so nothing world-bound is kept.
    private static final Map<ResourceLocation, ModelResourceLocation> STANDALONE = new ConcurrentHashMap<>();
 
    @Nullable

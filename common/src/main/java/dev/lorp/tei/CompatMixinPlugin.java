@@ -7,12 +7,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/**
- * Mixins into other mods ({@code compat.*}) apply only when that mod is in the pack. Without this the mixin system
- * still looked their targets up and logged "Error loading class" for every mod that is not installed.
- */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
-   /** Mixin class name prefix (in {@code compat}) to the mod id it needs. */
    private static final Map<String, String> MOD_OF = Map.of(
       "Thaumaturge", "thaumaturge",
       "LdLib2", "ldlib2",
@@ -42,7 +37,6 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       return true;
    }
 
-   /** Asked of the loader that is running, by reflection: this class is shared by the NeoForge and Fabric jars. */
    static boolean isModLoaded(String id) {
       try {
          Class<?> c = Class.forName("net.neoforged.fml.loading.LoadingModList");

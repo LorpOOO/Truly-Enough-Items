@@ -103,6 +103,7 @@
     "tei.villager.level":  "%s (рівень %s)",
     "tei.category.minecraft.anvil":  "Ремонт на ковадлі",
     "tei.category.tei.beacon_payment":  "Оплата маяка",
+    "tei.beacon.tier": "Рівень %s",
     "tei.category.tei.tags":  "Теги",
     "tei.villager.xp":  "Досвід селянина: %s",
     "tei.search.placeholder":  "Пошук...",

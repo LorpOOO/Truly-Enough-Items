@@ -28,13 +28,47 @@ public final class SlotFill {
    private SlotFill() {
    }
 
+   private static final java.util.Set<DataComponentType<?>> LENIENT = java.util.Set.of(
+      net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+      net.minecraft.core.component.DataComponents.ITEM_NAME,
+      net.minecraft.core.component.DataComponents.LORE,
+      net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE,
+      net.minecraft.core.component.DataComponents.HIDE_ADDITIONAL_TOOLTIP,
+      net.minecraft.core.component.DataComponents.HIDE_TOOLTIP,
+      net.minecraft.core.component.DataComponents.REPAIR_COST,
+      net.minecraft.core.component.DataComponents.RARITY,
+      net.minecraft.core.component.DataComponents.DAMAGE
+   );
+
+   public static boolean isDirty(ItemStack have, ItemStack want) {
+      if (have.isDamaged() && !want.isDamaged()) {
+         return true;
+      }
+
+      net.minecraft.world.item.enchantment.ItemEnchantments ench = have.get(net.minecraft.core.component.DataComponents.ENCHANTMENTS);
+      if (ench != null && !ench.isEmpty() && want.get(net.minecraft.core.component.DataComponents.ENCHANTMENTS) == null) {
+         return true;
+      }
+
+      return have.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) && !want.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+   }
+
    public static boolean matches(ItemStack have, ItemStack want) {
       if (!have.isEmpty() && !want.isEmpty() && have.is(want.getItem())) {
+         Object key = dev.lorp.tei.core.RecipeIndex.subtypeKey.apply(want);
+         if (key != null) {
+            return key.equals(dev.lorp.tei.core.RecipeIndex.subtypeKey.apply(have));
+         }
+
          DataComponentPatch patch = want.getComponentsPatch();
          if (patch.isEmpty()) {
             return true;
          } else {
             for (Entry<DataComponentType<?>, Optional<?>> e : patch.entrySet()) {
+               if (LENIENT.contains(e.getKey()) || e.getKey().isTransient()) {
+                  continue;
+               }
+
                Object mine = have.get(e.getKey());
                if (e.getValue().isPresent() ? !Objects.equals(mine, e.getValue().get()) : mine != null) {
                   return false;
@@ -153,11 +187,14 @@ public final class SlotFill {
          }
 
          if (have >= desired) {
-            for (int ix = 0; ix < inventory.size() && desired > 0L; ix++) {
-               if (matches(inventory.get(ix), alt)) {
-                  int t = (int)Math.min((long)left[ix], desired);
-                  left[ix] -= t;
-                  desired -= (long)t;
+            for (int pass = 0; pass < 2 && desired > 0L; pass++) {
+               for (int ix = 0; ix < inventory.size() && desired > 0L; ix++) {
+                  ItemStack inv = inventory.get(ix);
+                  if (matches(inv, alt) && isDirty(inv, alt) == (pass == 1)) {
+                     int t = (int)Math.min((long)left[ix], desired);
+                     left[ix] -= t;
+                     desired -= (long)t;
+                  }
                }
             }
 
@@ -208,6 +245,10 @@ public final class SlotFill {
             for (SlotFill.Discovered dix : d) {
                if (biggest == null) {
                   biggest = dix;
+               } else if (isDirty(biggest.stack, biggest.ingredient) != isDirty(dix.stack, dix.ingredient)) {
+                  if (isDirty(biggest.stack, biggest.ingredient)) {
+                     biggest = dix;
+                  }
                } else {
                   int a = dix.amount / (weightDivider.getOrDefault(dix.stack.getItem(), 0) + dix.consumed);
                   int ba = biggest.amount / (weightDivider.getOrDefault(biggest.stack.getItem(), 0) + biggest.consumed);
@@ -250,7 +291,12 @@ public final class SlotFill {
 
          for (SlotFill.Discovered uix : unique) {
             maxAmount = Math.min(maxAmount, uix.amount / uix.consumed);
-            maxAmount = Math.min(maxAmount, uix.max);
+         }
+
+         for (SlotFill.Discovered dx : discovered) {
+            if (dx != null) {
+               maxAmount = Math.min(maxAmount, Math.max(1, dx.max / Math.max(1, dx.consumed)));
+            }
          }
 
          long wanted = (long)amount + (long)batchesPresent(ingredients, crafting, output, expectedOutput);

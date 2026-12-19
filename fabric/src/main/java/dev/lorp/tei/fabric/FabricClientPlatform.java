@@ -58,7 +58,6 @@ public final class FabricClientPlatform implements ClientPlatform {
          out.add(ClientTooltipComponent.create(line.getVisualOrderText()));
       }
 
-      // Vanilla puts the image right under the name; Fabric's TooltipComponentCallback is consulted by create().
       stack.getTooltipImage().ifPresent(img -> out.add(Math.min(1, out.size()), ClientTooltipComponent.create(img)));
       return out;
    }
@@ -70,7 +69,6 @@ public final class FabricClientPlatform implements ClientPlatform {
 
    @Override
    public void updateCreativeSearch(SessionSearchTrees trees, RegistryAccess access, CreativeModeTab tab, List<ItemStack> items) {
-      // Vanilla has one search tree, fed by the search tab.
       if (tab.getType() == CreativeModeTab.Type.SEARCH) {
          trees.updateCreativeTooltips(access, items);
          trees.updateCreativeTags(items);

@@ -29,7 +29,6 @@ public interface ClientPlatform {
 
    BakedModel standaloneModel(ResourceLocation var1);
 
-   /** Feeds one creative tab's items to the creative search trees (NeoForge keeps a tree per searchable tab). */
    void updateCreativeSearch(
       net.minecraft.client.multiplayer.SessionSearchTrees trees,
       net.minecraft.core.RegistryAccess access,

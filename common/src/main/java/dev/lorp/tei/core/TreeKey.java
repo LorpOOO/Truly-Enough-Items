@@ -18,15 +18,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * What a recipe-tree node stands for: an {@link Item}, or a {@link Fluid} for TEI's fluid carrier stacks. Both are
- * registry singletons, so keys compare by identity. Other carrier ingredients (effects and the like) have no key and
- * stay out of the tree.
- */
 public final class TreeKey {
    private static final TagKey<Item> ORES = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "ores"));
    private static final String FLUID_PREFIX = "fluid@";
-   /** Fluid amount (mB) per slot, looked up once from the display that draws it. */
    private static final Map<TeiSlot, Long> FLUID_AMOUNTS = new MapMaker().weakKeys().concurrencyLevel(4).makeMap();
 
    private TreeKey() {
@@ -55,7 +49,6 @@ public final class TreeKey {
       return key instanceof Fluid;
    }
 
-   /** A number unique per key: item registry ids, and negative ones for fluids. */
    public static int id(Object key) {
       if (key instanceof Fluid f) {
          return -1 - BuiltInRegistries.FLUID.getId(f);
@@ -68,7 +61,6 @@ public final class TreeKey {
       return key instanceof Item i && i.builtInRegistryHolder().is(ORES);
    }
 
-   /** Amount text for a node or a cost entry: fluids in the configured unit, items as a plain count. */
    public static String amountText(Object key, long amount) {
       return key instanceof Fluid ? FluidAmounts.string(amount) : String.valueOf(amount);
    }
@@ -92,10 +84,6 @@ public final class TreeKey {
       }
    }
 
-   /**
-    * How much of {@code key} one craft of the slot moves. Fluid slots keep their amount with the display (the slot's
-    * own count is the carrier's 1), so it is asked from the display once and remembered; a bucket when unknown.
-    */
    public static long amount(TeiDisplay d, TeiSlot s, ItemStack shown, Object key) {
       if (s.amount() > 0) {
          return s.amount();

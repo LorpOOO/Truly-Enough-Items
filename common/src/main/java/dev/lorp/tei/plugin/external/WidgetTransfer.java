@@ -61,12 +61,6 @@ public final class WidgetTransfer implements TransferHandler {
       return asGrid(screen, display);
    }
 
-   /**
-    * A crafting recipe no EMI handler took as it is, offered again as a plain 3x3 crafting recipe. Mod grids that only
-    * an EMI handler can fill (Sophisticated Storage's crafting upgrade) accept crafting recipes EMI would put in a tree,
-    * and turned down Sophisticated's own barrel and chest recipes, which it marks as not for trees. Screens with a real
-    * crafting grid are left to GridTransfer.
-    */
    @Nullable
    private static Transfer asGrid(AbstractContainerScreen<?> screen, TeiDisplay display) {
       if (display.category() != dev.lorp.tei.plugin.vanilla.VanillaPlugin.CRAFTING || !display.usableForRecipeTree()) {
@@ -88,7 +82,6 @@ public final class WidgetTransfer implements TransferHandler {
       return handler == null ? null : new WidgetTransfer.Bound(screen, display, grid, handler);
    }
 
-   /** The shown recipe as EMI's crafting recipe: inputs at their grid cells (empty cells kept), the first output. */
    @Nullable
    private static EmiRecipe gridRecipe(TeiDisplay display) {
       List<dev.emi.emi.api.stack.EmiIngredient> cells = new ArrayList<>();
@@ -124,7 +117,6 @@ public final class WidgetTransfer implements TransferHandler {
          return null;
       }
 
-      // The game recipe's id where there is one: handlers that craft on the server look the recipe up by it.
       net.minecraft.resources.ResourceLocation id = null;
       try {
          net.minecraft.world.item.crafting.RecipeHolder<?> backing = display.backingRecipe();
@@ -234,7 +226,6 @@ public final class WidgetTransfer implements TransferHandler {
             g.pose().translate((float)x, (float)y, 0.0F);
 
             try {
-               // A recipe offered as a plain grid has no EMI widgets of its own to mark.
                this.handler.render(this.recipe, this.context, this.display instanceof WidgetDisplay ed ? ed.emiWidgets() : List.of(), g);
             } finally {
                g.pose().popPose();
@@ -253,19 +244,10 @@ public final class WidgetTransfer implements TransferHandler {
          return EmiRecipeFiller.performFill(this.recipe, this.screen, EmiCraftContext.Type.FILL_BUTTON, d, amount);
       }
 
-      /**
-       * Empties the recipe's input slots into the inventory first, as EMI's own grid fill does: handlers that move items
-       * themselves (Modern Industrialization's machines) only add to what is already there, so a machine kept the
-       * previous recipe's items next to the new ones.
-       */
       private void clearInputs() {
          WidgetTransfer.prepareFill(this.screen, this.recipe, this.handler);
       }
 
-      /**
-       * Modern Industrialization keeps the previous recipe's slot locks (it only adds locks for the new one): unlock
-       * them all first, as its own lock button does; its handler locks the new recipe's slots right after.
-       */
       static void unlockModernIndustrialization(EmiRecipeHandler<?> handler, net.minecraft.world.inventory.AbstractContainerMenu menu) {
          if (!handler.getClass().getName().startsWith("aztech.modern_industrialization.")) {
             return;
@@ -311,12 +293,6 @@ public final class WidgetTransfer implements TransferHandler {
       }
    }
 
-   /**
-    * Before a "+" fill: empty the recipe's input slots into the inventory, as EMI's own grid fill does. Handlers that
-    * move items themselves (Modern Industrialization's machines) only add to what is already there, so a machine kept
-    * the previous recipe's items (and slot locks) next to the new ones. Uses the screen's EMI standard handler for the
-    * input slots; without one nothing is touched. Also used for JEI transfers into the same screens.
-    */
    public static void prepareFill(AbstractContainerScreen<?> screen, @Nullable EmiRecipe recipe, @Nullable EmiRecipeHandler<?> handler) {
       net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
       net.minecraft.world.inventory.AbstractContainerMenu menu = screen.getMenu();

@@ -170,7 +170,6 @@ public final class EffectPlugin implements ITeiPlugin {
          pageSlots.add(List.copyOf(slots));
       }
 
-      // One display per effect: long effects page through their text and sources with the arrows by the title.
       SimpleDisplay.Builder b = SimpleDisplay.builder(CATEGORY, id).size(160, maxH);
       TeiSlot selfSlot = TeiSlot.output(71, 11, List.of(self));
       b.slot(selfSlot);

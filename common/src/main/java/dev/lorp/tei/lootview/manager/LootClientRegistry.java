@@ -62,8 +62,6 @@ public class LootClientRegistry
          this.currentDataReceiver.cancelOperation();
       }
 
-      // A second StartMessage (early request + server push, or a retry) would otherwise orphan the previous
-      // non-daemon executor, which then logs every second forever.
       this.stopLogging(true);
 
       this.currentDataReceiver = new LootClientRegistry.DataReceiver(totalMessages);
@@ -101,23 +99,17 @@ public class LootClientRegistry
          LOGGER.info("Reloading loot data");
          this.clearLootData();
          if (this.serverHasLootView) {
-            // The server pushes the new tables right after its reload: TEI's rebuild waits for them (a few seconds
-            // at most) instead of showing an index without loot categories and then building it a second time.
             CompletableFuture<byte[]> pending = this.activeDataPromise.get();
             long since = System.nanoTime();
             dev.lorp.tei.core.IndexManager.waitForData = () -> !pending.isDone()
                && pending == this.activeDataPromise.get()
                && System.nanoTime() - since < 5_000_000_000L;
-            // The server only sends the tables when asked; ask now (it answers once its reload is done) rather than
-            // when TEI's rebuild finds them missing.
             try {
                dev.lorp.tei.lootview.compatibility.common.GenericUtils.requestEarly();
             } catch (Throwable t) {
                LOGGER.warn("Could not request loot data after reload: {}", t.toString());
             }
          } else {
-            // A server without TEI never sends loot tables. Settle on empty data at once, as on login: waiting for
-            // them made TEI time out three times, 30 s apart, and rebuild the whole index after each.
             this.activeDataPromise.get().complete(new byte[0]);
          }
       }
@@ -156,7 +148,6 @@ public class LootClientRegistry
       this.clearLootData();
       this.loggedIn.set(false);
       this.stopLogging(true);
-      // The decoded tooltip node graph and the pending TEI request belong to the server being left.
       this.getTooltipCache().clear();
       GenericUtils.forgetRequest();
       dev.lorp.tei.lootview.display.LootRecipePlugin.clearCache();

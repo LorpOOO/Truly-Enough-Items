@@ -94,7 +94,6 @@ public abstract class ListWidget implements IWidget {
       }
 
       if (this.groupWidgetWidth <= 0) {
-         // No group marker (pools): its entries hang straight off the parent's line.
          return;
       }
 

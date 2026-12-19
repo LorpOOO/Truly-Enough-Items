@@ -16,6 +16,7 @@ public final class TeiNeoForge {
    public TeiNeoForge(IEventBus modBus, ModContainer container, Dist dist) {
       NeoForgeNetwork.init(modBus);
       LootNetwork.init();
+      dev.lorp.tei.menu.MenuNetwork.init();
       StructureNetwork.init();
       OreNetwork.init();
       EffectNetwork.init();

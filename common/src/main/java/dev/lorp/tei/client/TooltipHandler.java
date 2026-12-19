@@ -45,7 +45,6 @@ public final class TooltipHandler {
          tooltip.clear();
          tooltip.addAll(modTip);
          String name = modName(ModIngredientStacks.namespace(stack));
-         // appendModId: the mod's name on fluids and other non-item stacks (appendItemModId covers items).
          if (!TeiConfig.APPEND_MOD_ID.get() || hasLine(modTip, name)) {
             return;
          }
@@ -68,10 +67,6 @@ public final class TooltipHandler {
       }
    }
 
-   /**
-    * Search aliases (with advanced tooltips on, like other debug-ish lines) and the creative tabs the item is in. Added
-    * before the mod name, which stays the last line.
-    */
    private static void extraLines(ItemStack stack, List<Component> tooltip) {
       if (stack.isEmpty()) {
          return;
@@ -105,11 +100,6 @@ public final class TooltipHandler {
       }
    }
 
-   /**
-    * Whether a line already reads {@code text}. Runs on every frame a tooltip is shown, so it never resolves a line
-    * to a string: only plain-text lines are compared, piece by piece (a mod-name line is always plain text, and
-    * resolving translatable lines is what makes {@code getString()} expensive, e.g. with Text Animator installed).
-    */
    private static boolean hasLine(List<Component> lines, String text) {
       for (Component line : lines) {
          if (plainEquals(line, text)) {

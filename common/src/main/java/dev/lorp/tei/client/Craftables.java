@@ -37,7 +37,6 @@ public final class Craftables {
    private Craftables() {
    }
 
-   /** Forget the last result: it holds stacks of the world being left and the index it was computed from. */
    public static void reset() {
       cached = List.of();
       lastSignature = Long.MIN_VALUE;
@@ -95,7 +94,6 @@ public final class Craftables {
          }
 
          RecipeIndex index = IndexManager.get();
-         // The config list is replaced (not mutated) when it changes, so identity tells a change apart cheaply.
          List<? extends String> categories = TeiConfig.CRAFTABLES_CATEGORIES.get();
          if (sig == lastSignature && index == lastIndex && grid == lastGrid && categories == lastCategories) {
             return cached;
@@ -120,7 +118,6 @@ public final class Craftables {
             ResourceLocation rl = ResourceLocation.tryParse(id);
             TeiCategory category = rl == null ? null : index.category(rl);
             if (category != null) {
-               // Only the crafting table's grid size limits a recipe; other categories just need the ingredients.
                collect(index.inCategory(category), counts, rl.equals(VanillaPlugin.CRAFTING.id()) ? grid : 0, out, seen);
             }
          }
@@ -179,7 +176,6 @@ public final class Craftables {
          }
       }
 
-      // A display without inputs (info pages and such) is not something the inventory crafts.
       return any;
    }
 }

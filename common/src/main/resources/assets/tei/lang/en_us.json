@@ -103,6 +103,7 @@
     "tei.villager.level":  "%s (level %s)",
     "tei.category.minecraft.anvil":  "Anvil Repairing",
     "tei.category.tei.beacon_payment":  "Beacon Payment",
+    "tei.beacon.tier": "Tier %s",
     "tei.category.tei.tags":  "Tags",
     "tei.villager.xp":  "Villager XP: %s",
     "tei.search.placeholder":  "Search...",

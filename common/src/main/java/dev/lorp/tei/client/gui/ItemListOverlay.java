@@ -151,7 +151,6 @@ public final class ItemListOverlay {
    private Object[] groupKey = new Object[0];
    private RecipeIndex groupsFor;
    private static final Set<Object> EXPANDED = new HashSet<>();
-   /** Group id -> id of the container group it sits in (one level of nesting). */
    private final Map<Object, Object> parentOf = new HashMap<>();
    private int expandedVersion;
    private final Map<String, ItemListOverlay.IndexView> viewCache = new HashMap<>();
@@ -217,7 +216,6 @@ public final class ItemListOverlay {
    @Nullable
    private MobEffectInstance topHoveredEffect;
    private double scrollAcc;
-   /** Search completion popup (JEI's SearchCompletionOverlay): suggestions for the word at the cursor. */
    private List<SearchIndex.Completion> completions = List.of();
    private int completionSel;
    private int completionStart;
@@ -227,7 +225,6 @@ public final class ItemListOverlay {
    @Nullable
    private String completionDismissed;
    private int[] completionBox;
-   /** The "add time / weather / game mode" menu of the favorites header, or null when closed. */
    @Nullable
    private int[] specialMenu;
    @Nullable
@@ -285,9 +282,6 @@ public final class ItemListOverlay {
       if (provided != null) {
          return provided;
       } else {
-         // Like EMI: a container screen's own leftPos/imageWidth come first (LDLib2 sets them to its UI size), with the
-         // pieces sticking out reported as exclusion areas by the mod's EMI/JEI plugin. The LDLib2 layout walk is only
-         // a fallback for UIs that claim the whole screen; preferring it put TEI's panels over machine UIs.
          ExclusionAreas.Rect ldlib = sensibleContainer(screen) ? null : LdLib2Screens.bounds(screen);
          if (ldlib != null) {
             return ldlib;
@@ -313,7 +307,6 @@ public final class ItemListOverlay {
       }
    }
 
-   /** A container screen whose declared box leaves room beside it (not a full-screen UI). */
    private static boolean sensibleContainer(Screen screen) {
       return screen instanceof AbstractContainerScreen<?> s
          && s.imageWidth > 0
@@ -323,10 +316,6 @@ public final class ItemListOverlay {
          && s.leftPos + s.imageWidth <= screen.width;
    }
 
-   /**
-    * Drops everything that points into the world being left: the last screen (and through it the player, level and
-    * registries) and every per-index cache. All of it is rebuilt by the next {@link #init(Screen)} / frame.
-    */
    public void reset() {
       this.screen = null;
       this.active = false;
@@ -473,7 +462,6 @@ public final class ItemListOverlay {
          if (this.screen instanceof AbstractContainerScreen<?> acs) {
             List<Entry<Class<?>, IGuiContainerHandler<?>>> all = CatalogHandlers.containers;
             if (all != this.jeiMatchFor || acs.getClass() != this.jeiMatchClass) {
-               // The handler list is swapped as a whole, so (list, screen class) fully decides which handlers apply.
                List<IGuiContainerHandler<?>> match = new ArrayList<>();
 
                for (Entry<Class<?>, IGuiContainerHandler<?>> e : all) {
@@ -520,7 +508,6 @@ public final class ItemListOverlay {
    private void builtinExclusions(List<ExclusionAreas.Rect> list) {
       this.jeiExclusions(list);
       if (!sensibleContainer(this.screen)) {
-         // With a sane container box the LDLib2 EMI plugin already reports the parts outside it.
          list.addAll(LdLib2Screens.extraAreas(this.screen));
       }
       if (this.screen instanceof CreativeModeInventoryScreen cs) {
@@ -887,7 +874,6 @@ public final class ItemListOverlay {
          placeModIngredients(order, items);
          switch ((TeiConfig.ItemListSort)TeiConfig.ITEM_LIST_SORT.get()) {
             case NAME:
-               // Sort keys are computed once per stack (indexed by item position) instead of inside the comparator; List.sort stays stable.
                String[] names = new String[items.size()];
 
                for (int ixxx : order) {
@@ -1088,7 +1074,6 @@ public final class ItemListOverlay {
             }
          }
 
-
          label73:
          for (int i = 0; i < items.size(); i++) {
             if (collapse) {
@@ -1172,7 +1157,6 @@ public final class ItemListOverlay {
             f = out.toIntArray();
          }
 
-         // Only looked up by key (never iterated), and kept as primitive lists.
          Map<Object, IntArrayList> members = new HashMap<>();
          Map<Object, IntArrayList> parentMembers = new HashMap<>();
 
@@ -1198,7 +1182,6 @@ public final class ItemListOverlay {
             Object parent = key == null ? null : this.parentOf.get(key);
             IntArrayList pm = parent == null ? null : parentMembers.get(parent);
             if (pm != null && pm.size() >= 2 && !EXPANDED.contains(parent)) {
-               // Collapsed container: one stack for every subgroup inside it.
                if (done.add(parent)) {
                   int head = idxx;
                   Predicate<ItemStack> icon = this.groupIcons.get(parent);
@@ -1224,7 +1207,6 @@ public final class ItemListOverlay {
 
             IntArrayList m = key == null ? null : members.get(key);
             if (m != null && m.size() < 2 && pm != null) {
-               // A lone item of a subgroup inside an expanded container: shown as a member of the container.
                items.add(idxx);
                kinds.add((byte)2);
                sizes.add(pm.size());
@@ -1622,7 +1604,6 @@ public final class ItemListOverlay {
                } else if (p == '$') {
                   c = 16777045;
                } else if (p == '&') {
-                  // & item id, % creative tab
                   c = 16755455;
                } else if (p == '%') {
                   c = 5636095;
@@ -1831,7 +1812,6 @@ public final class ItemListOverlay {
                   int buttons = buttonCount == 0 ? 0 : 15;
                   int[] b = d.bounds();
                   float scale = Math.min(1.0F, (float)(width - 8 - buttons) / (float)(b[2] + 8));
-                  // The button column beside a short recipe reaches below its frame: keep the next row under both.
                   int h = Math.max((int)((float)(b[3] + 8) * scale), buttonColumnHeight(buttonCount));
                   if (y + h > limit && !cur.isEmpty()) {
                      break;
@@ -1864,22 +1844,16 @@ public final class ItemListOverlay {
       }
    }
 
-   /** In "one recipe per page" mode the bookmarked recipes have their own index, switched by the arrows beside the recipe. */
    private static int favRecipeIndex;
    private static int favRecipeCount;
    @Nullable
    private static java.util.Set<Favorites.Entry> favSeen;
 
-   /** Statics holding stacks of the world being left. */
    public static void resetStatics() {
       favSeen = null;
    }
    private static final int SINGLE_ARROW = 12;
 
-   /**
-    * One bookmarked recipe at a time: it stays on top of every page and the side arrows switch it, while the panel's
-    * own page arrows keep paging the favourite items below it.
-    */
    private List<ItemListOverlay.FavoritePage> buildSingleFavoritePages(ItemListOverlay.Space s, List<Favorites.Entry> displays, int itemCount, int width) {
       List<ItemListOverlay.FavoritePage> pages = new ArrayList<>();
       List<Favorites.Entry> valid = new ArrayList<>();
@@ -1894,7 +1868,6 @@ public final class ItemListOverlay {
       }
 
       favRecipeCount = valid.size();
-      // A recipe bookmarked since the last layout is shown right away.
       if (favSeen != null) {
          for (int k = valid.size() - 1; k >= 0; k--) {
             if (!favSeen.contains(valid.get(k))) {
@@ -1912,7 +1885,6 @@ public final class ItemListOverlay {
          TeiDisplay d = ds.get(i);
          boolean hasButtons = !this.pinnedButtons(d).isEmpty();
          boolean multi = valid.size() > 1;
-         // Room inside the panel for the arrows (left of the window, right of its buttons) and the "1/N" counter on top.
          int padL = multi ? SINGLE_ARROW + 3 : 0;
          int padR = (hasButtons ? 15 : 0) + (multi ? SINGLE_ARROW + 3 : 0);
          int padY = multi ? 11 : 0;
@@ -1944,7 +1916,6 @@ public final class ItemListOverlay {
       return pages;
    }
 
-   /** Left and right switch arrows {x, y} beside the single bookmarked recipe, or null when there is nothing to switch. */
    @Nullable
    private int[][] singleArrows() {
       if (favRecipeCount < 2 || this.openRecipes.size() != 1 || TeiConfig.RECIPE_PAGE_MODE.get() != TeiConfig.RecipePageMode.SINGLE) {
@@ -1957,13 +1928,11 @@ public final class ItemListOverlay {
       int h = r.bottom() - top;
       int size = SINGLE_ARROW;
       int right = this.pinnedButtons(r.display()).isEmpty() ? r.right() + 3 : pinButtonPos(r, 0)[0] + 15;
-      // Both arrows sit at the vertical centre of the recipe window itself.
       int ay = top + (h - size) / 2;
 
       return new int[][]{{Math.max(1, left - size - 3), ay}, {right, ay}};
    }
 
-   /** Height of the column of {@link #pinButtonPos} buttons: 12px buttons, 13px apart. */
    private static int buttonColumnHeight(int count) {
       return count <= 0 ? 0 : (count - 1) * 13 + 12;
    }
@@ -1972,10 +1941,6 @@ public final class ItemListOverlay {
       return new int[]{r.right() + 2, r.top() + i * 13};
    }
 
-   /**
-    * A bookmarked recipe whose frame (drawn around {@link TeiDisplay#bounds()}, which can be larger than the display's
-    * width and height, e.g. Ad Astra machines) starts at frameX, frameY.
-    */
    private static ItemListOverlay.OpenRecipe placed(Favorites.Entry e, TeiDisplay d, int frameX, int frameY, float scale) {
       int[] b = d.bounds();
       return new ItemListOverlay.OpenRecipe(
@@ -2017,11 +1982,9 @@ public final class ItemListOverlay {
             int ax = arrows[k][0];
             int ay = arrows[k][1];
             boolean over = mx >= ax && mx < ax + n && my >= ay && my < ay + n;
-            // The 12px page arrow, drawn a bit larger.
             TeiDraw.tex(g, TeiDraw.BUTTONS, ax, ay, n, n, k * 12, over ? 12 : 0, 12, 12);
          }
 
-         // Which bookmarked recipe this is, centred above the recipe window.
          ItemListOverlay.OpenRecipe r = this.openRecipes.getFirst();
          String num = (Math.floorMod(favRecipeIndex, favRecipeCount) + 1) + "/" + favRecipeCount;
          Font font = Minecraft.getInstance().font;
@@ -2085,15 +2048,9 @@ public final class ItemListOverlay {
       };
    }
 
-   /** The entry tooltip drawn this frame, so it can be drawn again above pinned recipe windows. */
    @Nullable
    private Runnable lastTooltip;
 
-   /**
-    * Pinned recipe windows are drawn after the item list (above the screen), which covered the item list's own tooltip:
-    * only the tooltip's frame edges showed around them, without the item name. Draw it again on top.
-    */
-   /** The recipe Show Craft displays for a stack: the player's default recipe, else the best craftable one, else the first. */
    @Nullable
    public TeiDisplay craftRecipe(ItemStack stack) {
       if (stack == null || stack.isEmpty() || Favorites.actionOf(stack) != null) {
@@ -2102,7 +2059,6 @@ public final class ItemListOverlay {
 
       RecipeIndex index = IndexManager.get();
       long now = System.currentTimeMillis();
-      // Asked every frame while the bind is held, and finding the craftable recipe asks every transfer handler.
       if (this.showCraftStack != null && this.showCraftIndex == index && now - this.showCraftAt < 500L && StackIdentity.same(this.showCraftStack, stack)) {
          return this.showCraftRecipe;
       }
@@ -2129,7 +2085,6 @@ public final class ItemListOverlay {
       return d;
    }
 
-   /** Show Craft over the screen's own slots: the recipe image ScreenTooltips adds to the replayed slot tooltip. */
    @Nullable
    public ClientTooltipComponent showCraftTooltip() {
       Screen current = Minecraft.getInstance().screen;
@@ -2237,7 +2192,6 @@ public final class ItemListOverlay {
                      Component text = TeiDraw.pageText(page + 1, pages, (main.tw - 3) * 18);
                      Component status = p.type() == TeiConfig.SidebarType.INDEX ? this.indexStatus() : null;
                      if (status != null && font.width(status) <= (main.tw - 3) * 18) {
-                        // A rebuild in progress shows in place of the page number while the old list stays usable.
                         text = status;
                      }
 
@@ -2314,8 +2268,6 @@ public final class ItemListOverlay {
                      );
                   }
                } else {
-                  // Bookmarked recipe windows: drawn now and again at the very end of the frame (see redrawTooltip), so
-                  // whatever other mods draw after the item list cannot cover the name.
                   Runnable openTip = null;
                   if (hovered == null && this.openButtonTip != null) {
                      List<Component> tip = this.openButtonTip;
@@ -2379,7 +2331,6 @@ public final class ItemListOverlay {
 
                      TeiDisplay recipe = e.recipe() != null ? IndexManager.get().byRecipeId(e.recipe()) : null;
                      if (recipe == null && !e.display() && TeiKeys.SHOW_CRAFT.isHeld()) {
-                        // Show Craft (EMI): the recipe crafting this stack would use.
                         recipe = this.craftRecipe(e.stack());
                      }
 
@@ -2450,7 +2401,6 @@ public final class ItemListOverlay {
       }
    }
 
-   /** What the index is doing, for the item list: loading, waiting for the server's data, or failed; null when ready. */
    @Nullable
    private Component indexStatus() {
       boolean waiting = false;
@@ -2466,7 +2416,6 @@ public final class ItemListOverlay {
       } else if (IndexManager.isBuilding() || IndexManager.isDirty()) {
          return Component.translatable("tei.loading").withStyle(ChatFormatting.GRAY);
       } else {
-         // Nothing building and nothing queued but still no index: the build threw (the log has why).
          return IndexManager.get() == RecipeIndex.EMPTY && Minecraft.getInstance().level != null
             ? Component.translatable("tei.loading.failed").withStyle(ChatFormatting.RED)
             : null;
@@ -2484,7 +2433,6 @@ public final class ItemListOverlay {
       return list;
    }
 
-   /** Cheat mode on or off right away (bind, or Shift + click on the config button), with a message saying which. */
    public static void toggleCheatMode() {
       boolean on = !Cheats.isCheatMode();
       TeiConfig.CHEAT_MODE.set(on ? TeiConfig.CheatMode.TRUE : TeiConfig.CheatMode.FALSE);
@@ -2492,7 +2440,6 @@ public final class ItemListOverlay {
       Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(on ? "tei.cheat.turned_on" : "tei.cheat.turned_off"), false);
    }
 
-   /** Next/previous page of the list under the mouse, or of the search list when the mouse is over none. */
    private boolean pageKey(int delta) {
       double[] m = mouse();
       ItemListOverlay.Space over = this.spaceAt(m[0], m[1]);
@@ -2729,9 +2676,6 @@ public final class ItemListOverlay {
 
    private void flushEntries(GuiGraphics g) {
       this.batch.flush(g);
-      // The batched items leave depth testing off, and the marks below (bookmark corners, chance dots) are immediate
-      // blits: without the test they were painted over a tooltip drawn earlier in the frame (z 400), which hides the
-      // items under it but not these marks. Test depth like the search box does.
       RenderSystem.enableDepthTest();
       try {
          this.flushOverlays(g);
@@ -2802,8 +2746,6 @@ public final class ItemListOverlay {
          }
 
          this.search.setTextColor(this.noResults ? -43691 : -2039584);
-         // The batched item draws before this leave depth testing off (vanilla RenderType clear state), so the box's
-         // immediate sprite blit would paint over the screen's tooltip (z 400). Test depth so tooltips stay on top.
          RenderSystem.enableDepthTest();
          this.search.render(g, mx, my, pt);
          g.flush();
@@ -2837,7 +2779,6 @@ public final class ItemListOverlay {
       }
    }
 
-   /** x, y, width, height of the time / weather / game mode menu, kept on screen. */
    private int[] specialMenuBox() {
       Font font = Minecraft.getInstance().font;
       int w = 0;
@@ -2883,7 +2824,6 @@ public final class ItemListOverlay {
       }
    }
 
-   /** Suggestions for the @ # & % word at the cursor; recomputed only when the text or the cursor moved. */
    private void updateCompletions() {
       if (this.search == null || !this.search.isFocused() || !TeiConfig.SEARCH_AUTOCOMPLETE.get()) {
          this.completions = List.of();
@@ -2933,7 +2873,6 @@ public final class ItemListOverlay {
 
       try {
          List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 8);
-         // Nothing left to suggest once the word already is the only match.
          if (list.size() == 1 && list.getFirst().insert().equalsIgnoreCase(value.substring(at + 1, end))) {
             return;
          }
@@ -3267,7 +3206,6 @@ public final class ItemListOverlay {
                this.click();
             }
 
-            // Any click closes the menu.
             return true;
          }
 
@@ -3431,7 +3369,6 @@ public final class ItemListOverlay {
             ItemListOverlay.Hit h = this.hit(mx, my);
             if (h == null) {
                if (!this.isOverSidebar(mx, my)) {
-                  // A click in the screen itself: remembered as the ghost slot shift-clicks go to.
                   GhostDrop.noteClick(screen, mx, my);
                }
 
@@ -3441,7 +3378,6 @@ public final class ItemListOverlay {
             } else if (this.stackInteraction(h, b -> TeiKeys.matchesMouse(b, button))) {
                return true;
             } else if (Favorites.actionOf(h.entry.stack()) != null) {
-               // Time / weather / game mode entries only run (on release, so they can still be dragged).
                if (button == 0) {
                   this.pressSpace = h.space;
                   this.pressIndex = h.index;
@@ -3486,7 +3422,6 @@ public final class ItemListOverlay {
             }
          }
 
-         // One-at-a-time bookmarked recipes: the wheel over the recipe (arrows and counter included) switches it.
          int[][] arrows = this.singleArrows();
          if (arrows != null) {
             ItemListOverlay.OpenRecipe r = this.openRecipes.getFirst();
@@ -3506,7 +3441,6 @@ public final class ItemListOverlay {
                }
 
                if (p.scrolling() && TeiConfig.SMOOTH_SCROLLING.get()) {
-                  // Smooth scrolling (JEI): a set number of pixels per wheel notch instead of whole rows.
                   p.scrollTarget = Math.max(0.0, Math.min((double)p.maxScroll(), p.scrollTarget - delta * (double)TeiConfig.SMOOTH_SCROLL_RATE.get()));
                   return true;
                }
@@ -3607,7 +3541,6 @@ public final class ItemListOverlay {
                this.completionSel = Math.floorMod(this.completionSel + (key == 265 ? -1 : 1), this.completions.size());
                return true;
             } else if (key == 256) {
-               // Escape closes the popup first; the next one leaves the search box.
                this.completionDismissed = this.completionFor;
                this.completions = List.of();
                return true;
@@ -3675,7 +3608,6 @@ public final class ItemListOverlay {
          }
 
          if (h != null && !h.entry.display() && Favorites.actionOf(h.entry.stack()) == null && Cheats.isCheatMode() && TeiConfig.CHEAT_TO_HOTBAR.get()) {
-            // Cheat to hotbar (JEI): a hotbar number key over a stack puts a full stack of it in that slot.
             KeyMapping[] hotbar = Minecraft.getInstance().options.keyHotbarSlots;
 
             for (int i = 0; i < hotbar.length; i++) {
@@ -3690,10 +3622,6 @@ public final class ItemListOverlay {
       }
    }
 
-   /**
-    * Share to chat (JEI): opens chat with the stack's name in brackets. Vanilla chat only carries plain text, so other
-    * players see the name, not a hoverable item.
-    */
    private static void shareToChat(ItemStack stack) {
       String name = ModIngredientStacks.hoverName(stack).getString();
       Minecraft mc = Minecraft.getInstance();

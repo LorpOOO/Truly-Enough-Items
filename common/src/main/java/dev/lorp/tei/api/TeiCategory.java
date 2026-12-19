@@ -17,8 +17,44 @@ public record TeiCategory(ResourceLocation id, Component title, ItemStack icon, 
       this.order = order;
    }
 
+   public Component title() {
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return m != null && m.title() != null ? m.title() : this.title;
+   }
+
+   public ItemStack icon() {
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return m != null && m.icon() != null ? m.icon() : this.icon;
+   }
+
+   public int width() {
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return m != null && m.width() != null ? m.width() : this.width;
+   }
+
+   public int height() {
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return m != null && m.height() != null ? m.height() : this.height;
+   }
+
+   public int order() {
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return m != null && m.order() != null ? m.order() : this.order;
+   }
+
    public List<ItemStack> workstations() {
-      return CategoryWorkstations.merge(this.id, this.workstations);
+      TeiMenus.Menu m = TeiMenus.get(this.id);
+      return CategoryWorkstations.merge(this.id, m != null && m.workstations() != null ? m.workstations() : this.workstations);
+   }
+
+   @Override
+   public boolean equals(Object o) {
+      return this == o || o instanceof TeiCategory c && this.id.equals(c.id);
+   }
+
+   @Override
+   public int hashCode() {
+      return this.id.hashCode();
    }
 
    public String translationKey() {

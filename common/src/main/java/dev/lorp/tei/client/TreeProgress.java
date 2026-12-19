@@ -15,18 +15,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * "Synthetic favorites" of the recipe tree's crafting mode: every step still left to craft and every
- * material still to gather, shown at the top of the favorites sidebar with its remaining amount.
- */
 public final class TreeProgress {
-   /** Nothing in the inventory can start this step. */
    public static final int NONE = 0;
-   /** The inventory covers at least one batch. */
    public static final int SOME = 1;
-   /** The inventory covers every remaining batch. */
    public static final int ALL = 2;
-   /** A raw material that still has to be gathered. */
    public static final int MATERIAL = -1;
    private static final long REFRESH_NANOS = 250_000_000L;
    private static List<Favorites.Entry> entries = List.of();
@@ -44,7 +36,6 @@ public final class TreeProgress {
       return entries;
    }
 
-   /** Changes whenever {@link #entries()} would return a different list. */
    public static int version() {
       refresh();
       return version;
@@ -87,7 +78,6 @@ public final class TreeProgress {
    private static void rebuild(Map<Object, Long> inv) {
       List<RecipeTreeScreen.Step> steps = RecipeTreeScreen.remainingSteps(inv);
       if (steps.isEmpty()) {
-         // Everything is crafted: leave crafting mode, as EMI does.
          RecipeTreeScreen.setCraftingMode(false);
          seenState = RecipeTreeScreen.stateVersion();
          entries = List.of();

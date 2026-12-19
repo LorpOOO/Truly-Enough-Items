@@ -21,7 +21,6 @@ public class NeoForgeCommonBusSubscriber {
    @SubscribeEvent
    public static void onServerStopping(ServerStoppingEvent event) {
       PluginManager.getInstance().deregisterServerEvent();
-      // Both pin the stopping server's registries and loot data until the next server starts.
       TeiLootMod.SERVER.clearChunks();
       dev.lorp.tei.lootview.neoforge.platform.NeoForgePlatformHelper.PROVIDER = null;
    }

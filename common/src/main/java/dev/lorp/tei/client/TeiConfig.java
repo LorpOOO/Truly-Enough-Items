@@ -25,30 +25,21 @@ public final class TeiConfig {
    public static final TeiConfigSpec.BooleanValue SHOW_RAW_MATERIALS;
    public static final TeiConfigSpec.BooleanValue SHOW_RECIPE_IDS;
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> HIDDEN_CATEGORIES;
-   /** TEI's own recipe sources (plugin ids) that are switched off: not built at all. */
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> DISABLED_TEI_RECIPES;
-   /** Recipe categories in the order the player set (pack settings); categories not listed keep their own order after. */
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> CATEGORY_ORDER;
-   /** Looking up a filled bucket also lists its fluid's recipes/uses (JEI lookupFluidContentsEnabled). */
    public static final TeiConfigSpec.BooleanValue LOOKUP_FLUID_CONTENTS;
-   /** Recipes needing or making only hidden items are left out (REI shouldFilterDisplays). */
    public static final TeiConfigSpec.BooleanValue HIDE_RECIPES_WITH_HIDDEN_ITEMS;
-   /** Recipes with the same slots in one category are shown once (REI mergeDisplayUnderOne). */
    public static final TeiConfigSpec.BooleanValue MERGE_IDENTICAL_RECIPES;
    public static final TeiConfigSpec.BooleanValue CRAFTABLE_RECIPES_FIRST;
    public static final TeiConfigSpec.BooleanValue BOOKMARKED_RECIPES_FIRST;
-   /** Total ingredients of the hovered recipe under the recipe screen (JEI enableRecipesGuiIngredientsSummary). */
    public static final TeiConfigSpec.BooleanValue INGREDIENTS_SUMMARY;
-   /** Slots with several stacks cycle through them (JEI recipeSlotCyclingEnabled). */
    public static final TeiConfigSpec.BooleanValue CYCLE_INGREDIENTS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.RecipeBookAction> RECIPE_BOOK_ACTION;
    public static final TeiConfigSpec.EnumValue<TeiConfig.ItemListSort> ITEM_LIST_SORT;
    public static final TeiConfigSpec.BooleanValue ITEM_LIST_SCROLLING;
    public static final TeiConfigSpec.BooleanValue ITEM_LIST_SORT_DESCENDING;
    public static final TeiConfigSpec.EnumValue<TeiConfig.CheatMode> CHEAT_MODE;
-   /** Chat warning on joining a server that sent no recipes (JEI's recipeSyncWarningEnabled). */
    public static final TeiConfigSpec.BooleanValue RECIPE_SYNC_WARNING;
-   /** Command templates for cheating without TEI on the server (REI's advanced.commands); see {@link Cheats}. */
    public static final TeiConfigSpec.ConfigValue<String> GIVE_COMMAND;
    public static final TeiConfigSpec.ConfigValue<String> GAMEMODE_COMMAND;
    public static final TeiConfigSpec.ConfigValue<String> TIME_COMMAND;
@@ -91,19 +82,14 @@ public final class TeiConfig {
    public static final TeiConfigSpec.BooleanValue SHOW_RECIPE_DECORATORS;
    public static final TeiConfigSpec.BooleanValue HIGHLIGHT_DEFAULTED;
    public static final TeiConfigSpec.BooleanValue HIGHLIGHT_EXCLUSION_AREAS;
-   /** Where a new bookmark goes in the favorites list (JEI bookmarkAddPosition). */
    public static final TeiConfigSpec.EnumValue<TeiConfig.BookmarkPosition> BOOKMARK_ADD_POSITION;
-   /** Scrolling sidebars move by pixels instead of whole rows (JEI smoothScrollingEnabled). */
    public static final TeiConfigSpec.BooleanValue SMOOTH_SCROLLING;
    public static final TeiConfigSpec.IntValue SMOOTH_SCROLL_RATE;
-   /** Recipe categories the craftables sidebar checks (REI filteringQuickCraftCategories). */
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> CRAFTABLES_CATEGORIES;
-   /** Cheat mode: hotbar number keys over a TEI stack give it into that hotbar slot. */
    public static final TeiConfigSpec.BooleanValue CHEAT_TO_HOTBAR;
    public static final TeiConfigSpec.BooleanValue SHOW_SEARCH_ALIASES;
    public static final TeiConfigSpec.BooleanValue SHOW_CREATIVE_TAB_NAMES;
    public static final TeiConfigSpec.BooleanValue SEARCH_AUTOCOMPLETE;
-   /** @ also matches a mod's initials and its name without spaces (JEI searchModAliases / searchShortModNames). */
    public static final TeiConfigSpec.BooleanValue SEARCH_MOD_ALIASES;
    private static TeiConfig.Snapshot startup;
 
@@ -169,7 +155,6 @@ public final class TeiConfig {
       return HIDDEN_CATEGORIES.get().contains(category.toString());
    }
 
-   /** TEI's own recipe sources that can be switched off, in the order the pack settings list them. */
    public static final List<String> TEI_RECIPE_SOURCES = List.of(
       "tei:vanilla_extra", "tei:villager_trades", "tei:ore_generation", "tei:structures", "tei:effects", "tei:multiblocks", "tei:ftbquests"
    );
@@ -187,11 +172,9 @@ public final class TeiConfig {
 
       DISABLED_TEI_RECIPES.set(list);
       SPEC.save();
-      // Switched-off sources are left out of the index build, so build it again.
       dev.lorp.tei.core.IndexManager.markDirty();
    }
 
-   /** Moves a category one place up (delta -1) or down (+1) in the given current order, and keeps that whole order. */
    public static void moveCategory(List<ResourceLocation> current, ResourceLocation id, int delta) {
       List<String> ids = new ArrayList<>();
 
@@ -472,10 +455,6 @@ public final class TeiConfig {
       ID;
    }
 
-   /**
-    * How a kind of search (tooltip, mod name, tags) is used: TRUE = plain words search it too, FALSE = only with its
-    * prefix ($, @, #), NEVER = not at all. Named like the booleans these options used to be, so old configs still read.
-    */
    public static enum SearchMode {
       TRUE,
       FALSE,
@@ -657,7 +636,6 @@ public final class TeiConfig {
       }
    }
 
-   /** How many recipes a page of the recipe screen holds: as many as fit, or one at a time. */
    public static enum RecipePageMode {
       MULTIPLE,
       SINGLE;

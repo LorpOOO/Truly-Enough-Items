@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
-/** The client half of FabricNetwork, kept apart so a dedicated server never loads client classes. */
 final class FabricClientNetwork {
    private FabricClientNetwork() {
    }
@@ -18,7 +17,6 @@ final class FabricClientNetwork {
       return ClientPlayNetworking.canSend(type);
    }
 
-   /** Client receivers; called from the client entry point. */
    static void init() {
       for (Net.Registration<?> r : Net.registrations()) {
          if (r.toClient()) {

@@ -47,11 +47,6 @@ public class LootRecipePlugin implements EmiPlugin {
       GenericUtils.register(emiRegistry, this::registerData);
    }
 
-   /**
-    * Index rebuilds call register again with the same server data. Decompressing it and creating an entity per type
-    * took 30-75 ms on the render thread every time, so the registry calls of the last run are recorded and replayed
-    * while the data, level and config are unchanged.
-    */
    private static byte[] cachedData;
    private static ClientLevel cachedLevel;
    private static LootViewConfig cachedConfig;
@@ -178,7 +173,6 @@ public class LootRecipePlugin implements EmiPlugin {
    }
 
    @NotNull
-   /** Hero of the Village gifts use the effect's own icon instead of an emerald; everything else keeps its item. */
    private static dev.emi.emi.api.render.EmiRenderable categoryIcon(LootCategory<?> category) {
       if (category.getKey().getPath().equals("hero_loot")) {
          return (g, x, y, delta) -> g.blit(

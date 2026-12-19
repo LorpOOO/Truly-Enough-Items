@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** NeoForge's ScreenEvent.MouseDragged.Pre: Fabric API has no drag event, so the screen's drag call is gated here. */
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerMixin {
    @Shadow

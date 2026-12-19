@@ -44,7 +44,6 @@ public final class Cheats {
       Minecraft mc = Minecraft.getInstance();
       LocalPlayer player = mc.player;
       if (player != null && !stack.isEmpty() && ModIngredientStacks.isCarrier(stack)) {
-         // A fluid can't be given directly: give its filled bucket instead, if the fluid has one
          ItemStack bucket = bucketOf(stack);
          if (bucket.isEmpty()) {
             return false;
@@ -79,10 +78,6 @@ public final class Cheats {
       }
    }
 
-   /**
-    * Gives {@code amount} of the stack into hotbar slot {@code slot} (0-8), replacing what is there (JEI's cheat to
-    * hotbar). TEI's server handler takes it as mode 2 + slot; an older one just adds it to the inventory.
-    */
    public static boolean giveToHotbar(ItemStack stack, int amount, int slot) {
       Minecraft mc = Minecraft.getInstance();
       LocalPlayer player = mc.player;
@@ -119,25 +114,18 @@ public final class Cheats {
       return false;
    }
 
-   /** Runs the configured gamemode command; {@code mode} is a vanilla name such as "creative" or "survival". */
    public static boolean runGamemodeCommand(String mode) {
       return runCommand(TeiConfig.GAMEMODE_COMMAND.get(), "{gamemode}", mode);
    }
 
-   /** Runs the configured time command; {@code time} is anything /time set takes ("day", "night", "6000"). */
    public static boolean runTimeCommand(String time) {
       return runCommand(TeiConfig.TIME_COMMAND.get(), "{time}", time);
    }
 
-   /** Runs the configured weather command; {@code weather} is "clear", "rain" or "thunder". */
    public static boolean runWeatherCommand(String weather) {
       return runCommand(TeiConfig.WEATHER_COMMAND.get(), "{weather}", weather);
    }
 
-   /**
-    * Fills a command template ({player_name} plus the given placeholder/value pairs) and sends it. False when there is no
-    * player, the template is blank or the command is too long for the chat packet.
-    */
    public static boolean runCommand(String template, String... placeholders) {
       LocalPlayer player = Minecraft.getInstance().player;
       if (player == null || template == null || template.isBlank()) {
@@ -149,7 +137,6 @@ public final class Cheats {
          command = command.replace(placeholders[i], placeholders[i + 1]);
       }
 
-      // REI's templates start with a slash; sendCommand takes the command without it.
       if (command.startsWith("/")) {
          command = command.substring(1);
       }
@@ -170,7 +157,6 @@ public final class Cheats {
 
       try {
          Item bucket = fluid.getBucket();
-         // EMPTY bucket or AIR means the fluid has no bucket form
          return bucket == null || bucket == Items.AIR || bucket == Items.BUCKET ? ItemStack.EMPTY : new ItemStack(bucket);
       } catch (Throwable var3) {
          return ItemStack.EMPTY;

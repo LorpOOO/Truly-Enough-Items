@@ -11,7 +11,6 @@ public final class CategoryIcons {
    private CategoryIcons() {
    }
 
-   /** On logout: the renderers capture the plugins' drawables/categories; every build registers them again. */
    public static void clear() {
       ICONS.clear();
    }
@@ -20,13 +19,18 @@ public final class CategoryIcons {
       ICONS.put(category, renderer);
    }
 
-   /** A resource pack's icon (category/properties), over the plugin's own; null when the pack sets none. */
    public static volatile java.util.function.Function<ResourceLocation, CategoryIcons.Renderer> override = id -> null;
 
    public static void draw(GuiGraphics g, TeiCategory c, int x, int y) {
       CategoryIcons.Renderer o = override.apply(c.id());
       if (o != null) {
          o.draw(g, x, y);
+         return;
+      }
+
+      TeiMenus.Menu m = TeiMenus.get(c.id());
+      if (m != null && m.icon() != null) {
+         g.renderItem(m.icon(), x, y);
          return;
       }
 

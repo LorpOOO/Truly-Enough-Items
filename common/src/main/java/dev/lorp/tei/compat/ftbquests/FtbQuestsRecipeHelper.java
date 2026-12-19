@@ -16,12 +16,6 @@ import java.util.Collection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * FTB Quests' recipe-mod hook implemented directly, so the per-frame calls it makes while drawing tasks
- * ({@code isRecipeModAvailable} from {@code ItemTask.addMouseOverText}) are plain interface calls instead of a dynamic
- * proxy dispatch. Only used when it implements every abstract method of the installed FTB Quests' interface
- * ({@link #fits()}); otherwise {@link FtbQuestsCompat} keeps its reflective proxy.
- */
 final class FtbQuestsRecipeHelper implements RecipeModHelper {
    @Override
    public void refreshAll(RecipeModHelper.Components components) {
@@ -85,7 +79,6 @@ final class FtbQuestsRecipeHelper implements RecipeModHelper {
       return "TEI recipe helper";
    }
 
-   /** True when this class implements every abstract method of the RecipeModHelper actually installed. */
    static boolean fits() {
       try {
          for (Method m : RecipeModHelper.class.getMethods()) {

@@ -13,6 +13,4 @@ plugins {
 
 rootProject.name = 'truly-enough-items'
 
-// common: loader-independent code, compiled against vanilla Minecraft (NeoForm) so nothing NeoForge-only can slip in.
-// neoforge / fabric: the loader entry points and glue; each also compiles the common sources into its own jar.
 include 'common', 'neoforge', 'fabric'

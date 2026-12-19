@@ -148,8 +148,6 @@ public final class MultiblockPlugin implements ITeiPlugin {
       }
    }
 
-   // Hatch placement colours, as in AMIMI (Advanced Multiblock Information for MI): one colour per hatch kind,
-   // light green where several kinds fit.
    static final int MIXED_HATCH_COLOR = 0x6FE16F;
    private static final int ITEM_HATCH_COLOR = 0xFF8040;
    private static final int FLUID_HATCH_COLOR = 0x3946DB;

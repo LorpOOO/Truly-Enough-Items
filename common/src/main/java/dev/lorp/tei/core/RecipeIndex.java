@@ -205,7 +205,6 @@ public final class RecipeIndex {
       }
 
       Predicate<TeiDisplay> removed = removalFilter;
-      // Same order as before, but each display's sort key is built once instead of on every comparison (stable sort).
       java.util.concurrent.atomic.AtomicInteger broken = new java.util.concurrent.atomic.AtomicInteger();
       List<TeiDisplay> displays = out.parallelStream()
          .map(d -> safeKeyed(d, order, removed, broken))
@@ -226,16 +225,20 @@ public final class RecipeIndex {
       return index;
    }
 
-   /**
-    * Builds the sort entry for one display, touching everything the later passes (grouping, trees) will read. A display
-    * that throws anywhere is dropped (counted, logged once per build) instead of failing the whole index.
-    */
    private static RecipeIndex.SortKeyed safeKeyed(
       TeiDisplay d, Map<ResourceLocation, Integer> order, Predicate<TeiDisplay> removed, java.util.concurrent.atomic.AtomicInteger broken
    ) {
       try {
          Integer cat = order.get(d.category().id());
          if (cat == null || removed != null && isRemoved(removed, d)) {
+            return null;
+         }
+
+         dev.lorp.tei.api.TeiMenus.Menu menu = dev.lorp.tei.api.TeiMenus.get(d.category().id());
+         if (menu != null
+            && menu.replace()
+            && !(d instanceof dev.lorp.tei.api.SimpleDisplay sd && sd.menuOwned())
+            && !d.getClass().getName().startsWith("dev.lorp.tei.plugin.external.")) {
             return null;
          }
 
@@ -265,10 +268,6 @@ public final class RecipeIndex {
       }
    }
 
-   /**
-    * One sequential pass for both lookup maps (outputs, and everything that is not an output). Display indices arrive in
-    * ascending order, so each list comes out sorted and a repeat of the same display is just a check of the last entry.
-    */
    private static void group(List<TeiDisplay> displays, Reference2ObjectOpenHashMap<Item, int[]> outs, Reference2ObjectOpenHashMap<Item, int[]> ins) {
       Reference2ObjectOpenHashMap<Item, IntArrayList> o = new Reference2ObjectOpenHashMap();
       Reference2ObjectOpenHashMap<Item, IntArrayList> in = new Reference2ObjectOpenHashMap();
@@ -300,17 +299,14 @@ public final class RecipeIndex {
    }
 
    public List<TeiCategory> categories() {
-      // Resource-pack order (category/properties) is the base; the player's own order goes on top of it.
       return this.userOrdered(dev.lorp.tei.client.PackData.orderCategories(this.categoriesInOwnOrder()));
    }
 
    private record Ordered(List<TeiCategory> base, List<? extends String> order, List<TeiCategory> result) {
    }
 
-   /** One immutable record, so a reader on another thread never pairs one base with another's result. */
    private volatile RecipeIndex.Ordered ordered;
 
-   /** The player's category order (pack settings) on top of the plugins' own; cached until either changes. */
    private List<TeiCategory> userOrdered(List<TeiCategory> base) {
       List<? extends String> order;
       try {
@@ -334,7 +330,6 @@ public final class RecipeIndex {
          }
 
          List<TeiCategory> out = new ArrayList<>(base);
-         // Stable: categories the list doesn't name stay in their own order, after the named ones.
          out.sort(Comparator.comparingInt(c -> rank.getOrDefault(c.id().toString(), Integer.MAX_VALUE)));
          List<TeiCategory> result = List.copyOf(out);
          this.ordered = new RecipeIndex.Ordered(base, order, result);
@@ -683,11 +678,14 @@ public final class RecipeIndex {
       }
    }
 
+   public static volatile java.util.function.Function<ItemStack, Object> subtypeKey = st -> null;
+
    private static boolean matchesExactly(TeiDisplay d, ItemStack stack, Predicate<TeiSlot.Role> roles) {
+      Object key = subtypeKey.apply(stack);
       for (TeiSlot s : d.slots()) {
          if (roles.test(s.role())) {
             for (ItemStack st : s.stacks()) {
-               if (dev.lorp.tei.core.StackIdentity.same(st, stack)) {
+               if (key != null ? st.getItem() == stack.getItem() && key.equals(subtypeKey.apply(st)) : dev.lorp.tei.core.StackIdentity.same(st, stack)) {
                   return true;
                }
             }
@@ -704,7 +702,6 @@ public final class RecipeIndex {
          return set;
       }
    }
-
 
    private static record Workstation(List<TeiDisplay> list, Set<TeiDisplay> set) {
    }

@@ -99,13 +99,10 @@ public final class RecipeScreen extends Screen {
    @Nullable
    private ItemStack hoveredFluid;
    private static final int SIDEBAR_GAP = 6;
-   /** The "go to page" number field, open after clicking the page text (REI's choose-page widget). */
    @Nullable
    private net.minecraft.client.gui.components.EditBox pageInput;
-   /** A slot's alternatives pinned as a clickable panel (JEI's interactive tooltip). */
    @Nullable
    private RecipeScreen.PinnedPanel pinned;
-   /** Recipe the ingredients summary shows; kept while the mouse is over the summary itself. */
    @Nullable
    private TeiDisplay summaryRecipe;
    private int[] summaryBox;
@@ -348,11 +345,9 @@ public final class RecipeScreen extends Screen {
 
    public static boolean openPinned(ResourceLocation recipe, ItemStack fallback) {
       TeiDisplay d = IndexManager.get().byRecipeId(recipe);
-      // A bookmarked recipe opens on its own, as EMI's displayRecipe does, not as one page among its whole category.
       return d == null ? open(fallback, false) : show(group(List.of(d), IndexManager.get()), d);
    }
 
-   /** A filled bucket's lookup also lists what its fluid makes or is used in (JEI lookupFluidContentsEnabled). */
    private static void addFluidContents(List<TeiDisplay> list, ItemStack shown, boolean uses, RecipeIndex index) {
       if (TeiConfig.LOOKUP_FLUID_CONTENTS.get()) {
          Fluid fluid = dev.lorp.tei.client.FluidIngredients.containedFluid(shown);
@@ -380,10 +375,6 @@ public final class RecipeScreen extends Screen {
       return group(displays, index, null);
    }
 
-   /**
-    * Splits a lookup into category tabs. Per tab, lazily (only the lists actually opened): recipes of hidden items are
-    * left out, identical recipes are merged, and the player's default, bookmarked and craftable recipes go first.
-    */
    private static List<RecipeScreen.Group> group(List<TeiDisplay> displays, RecipeIndex index, @Nullable Predicate<TeiDisplay> first) {
       List<RecipeScreen.Group> grouped = groupRaw(displays, index);
       List<RecipeScreen.Group> out = new ArrayList<>(grouped.size());
@@ -402,7 +393,6 @@ public final class RecipeScreen extends Screen {
          }
       }
 
-      // Never let the filters turn a lookup that had recipes into "no recipes": show them all instead.
       return out.isEmpty() ? grouped : out;
    }
 
@@ -428,12 +418,24 @@ public final class RecipeScreen extends Screen {
       List<RecipeScreen.Group> tags = new ArrayList<>();
       map.forEach((cx, lx) -> {
          if (!lx.isEmpty()) {
-            (isTagCategory(cx) ? tags : out).add(new RecipeScreen.Group(cx, List.copyOf(lx)));
+            (showsLast(cx) ? tags : out).add(new RecipeScreen.Group(cx, List.copyOf(lx)));
          }
       });
-      // Tags only list which tags an item is in: never the tab that opens first while real recipes exist.
       out.addAll(tags);
       return out;
+   }
+
+   private static final java.util.Set<ResourceLocation> SHOWN_LAST = java.util.Set.of(
+      TrulyEnoughItems.id("world_interaction"), TrulyEnoughItems.id("block_loot"), TrulyEnoughItems.id("plant_loot")
+   );
+
+   private static boolean showsLast(TeiCategory c) {
+      dev.lorp.tei.api.TeiMenus.Menu m = dev.lorp.tei.api.TeiMenus.get(c.id());
+      if (m != null && m.last() != null) {
+         return m.last();
+      }
+
+      return isTagCategory(c) || SHOWN_LAST.contains(c.id());
    }
 
    private static boolean isTagCategory(TeiCategory c) {
@@ -492,8 +494,6 @@ public final class RecipeScreen extends Screen {
          this.tabs.add(new RecipeScreen.Tab(g));
       }
 
-      // Big recipes (e.g. 9x9 crafting tables) get a taller window, up to what the screen allows; whatever still
-      // doesn't fit is drawn scaled down instead of spilling out of the window.
       int needed = 0;
 
       for (RecipeScreen.Tab t : this.tabs) {
@@ -515,7 +515,6 @@ public final class RecipeScreen extends Screen {
       this.prewarm();
    }
 
-   /** Each snapshot can hold a whole "show all" result; keep the back history to a sane depth. */
    private static void trimHistory(Deque<RecipeScreen.Snapshot> h) {
       while (h.size() > 64) {
          h.removeLast();
@@ -532,11 +531,6 @@ public final class RecipeScreen extends Screen {
       }
    );
 
-   /**
-    * Loads the pages ahead of time on several cores: the tag lookups behind "any of #tag" slots are the slow part of
-    * drawing a fresh page, so every page is prepared in the background, the current tab's next pages first. A newer
-    * screen or rebuild cancels the old batch.
-    */
    private void prewarm() {
       int token = PREWARM_TOKEN.incrementAndGet();
       List<List<RecipeScreen.Laid>> order = new ArrayList<>();
@@ -545,7 +539,6 @@ public final class RecipeScreen extends Screen {
          int n = cur.pages.size();
 
          for (int i = 0; i < n; i++) {
-            // current, next, previous, next+1, previous-1, ...
             int k = i == 0 ? 0 : ((i & 1) == 1 ? (i + 1) / 2 : -(i / 2));
             order.add(cur.pages.get(Math.floorMod(this.page + k, n)));
          }
@@ -557,8 +550,6 @@ public final class RecipeScreen extends Screen {
          }
       }
 
-      // One shared queue per batch, drained by a few workers: a newer batch empties the old queue at once, instead of
-      // thousands of queued per-page tasks each holding its displays (possibly of a replaced index) until dequeued.
       java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
       for (List<RecipeScreen.Laid> page : order) {
          queue.add(page.stream().map(l -> l.d).toList());
@@ -597,7 +588,6 @@ public final class RecipeScreen extends Screen {
    private static final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>>> PREWARM_QUEUE =
       new java.util.concurrent.atomic.AtomicReference<>();
 
-   /** Stops the page preloading (on leaving a world), so its queue lets go of the old index's displays. */
    public static void cancelPrewarm() {
       PREWARM_TOKEN.incrementAndGet();
       java.util.concurrent.ConcurrentLinkedQueue<List<TeiDisplay>> q = PREWARM_QUEUE.getAndSet(null);
@@ -654,7 +644,6 @@ public final class RecipeScreen extends Screen {
                off += l.sh() + 10;
             }
          } else {
-            // Columns: each one stacks its recipes from the top; the block of columns is centred in the window.
             int span = columns * cur.columnWidth + (columns - 1) * COLUMN_GAP;
             int left = this.x + 8 + Math.max(0, (this.backgroundWidth - 16 - span) / 2);
             int[] offs = new int[columns];
@@ -918,7 +907,6 @@ public final class RecipeScreen extends Screen {
                TeiSlot fs = d.fluidSlotAt(mx - l.dx(), my - l.dy());
                if (fs != null && !fs.stacks().isEmpty()) {
                   this.hoveredFluid = fs.displayed(tick);
-                  // A fluid result bookmarks its recipe like an item result does.
                   if (fs.role() == TeiSlot.Role.OUTPUT) {
                      this.hoveredOutputOf = d;
                   }
@@ -937,7 +925,6 @@ public final class RecipeScreen extends Screen {
                   }
                } else if (b.type() == RecipeScreen.ButtonType.BOOKMARK) {
                   boolean marked = Favorites.contains(new Favorites.Entry(bookmarkStack(d), d.id(), true));
-                  // Rows like every button: 0 normal, 12 hover, 24 disabled, 36 marked, 48 marked + hover.
                   int state = (marked ? 3 : 0) + (over ? 1 : 0);
                   TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 84, state * 12, 256, 256);
                   if (over) {
@@ -1053,7 +1040,6 @@ public final class RecipeScreen extends Screen {
       box.setValue(String.valueOf(this.page + 1));
       box.setHighlightPos(0);
       this.pageInput = box;
-      // Focused like a real text field, so TEI's single-key binds don't fire while typing a number.
       this.setFocused(box);
    }
 
@@ -1074,7 +1060,6 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   /** Every input of a recipe once with its total amount; slots taking the same alternatives count together. */
    private static List<ItemStack> ingredientTotals(TeiDisplay d, long tick) {
       List<List<ItemStack>> keys = new ArrayList<>();
       List<ItemStack> out = new ArrayList<>();
@@ -1119,7 +1104,6 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   /** JEI's ingredients summary: the hovered recipe's total inputs in a strip under the window. */
    @Nullable
    private List<Component> renderSummary(GuiGraphics g, int mx, int my, long tick) {
       if (!TeiConfig.INGREDIENTS_SUMMARY.get()) {
@@ -1180,7 +1164,6 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   /** Pins the hovered slot's alternatives (e.g. a tag's items) as a panel whose stacks can be clicked. */
    private boolean pinHoveredTooltip() {
       if (this.pinned != null) {
          this.pinned = null;
@@ -1235,7 +1218,6 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   /** Exports every recipe of the shown tab's category as images, after asking (it can be thousands of files). */
    private void confirmExportCategory() {
       if (!this.tabs.isEmpty()) {
          TeiCategory cat = this.tabs.get(this.tab).category;
@@ -1538,7 +1520,6 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   /** Keys go to the shown recipes first (LDLib2 UIs with text fields and shortcuts, as EMI forwards them). */
    private boolean displayKey(int key, int scan, int mods) {
       for (RecipeScreen.Laid l : this.currentPage) {
          try {
@@ -1757,7 +1738,6 @@ public final class RecipeScreen extends Screen {
       return null;
    }
 
-   /** Cheat mode gives the hovered stack with the same binds as the item list. */
    private boolean cheatInteraction(Predicate<TeiBind> matches) {
       ItemStack stack = this.hoveredStack();
       if (stack != null && !stack.isEmpty() && resolve == null && dev.lorp.tei.client.Cheats.isCheatMode()) {
@@ -1831,7 +1811,6 @@ public final class RecipeScreen extends Screen {
       this.init();
    }
 
-   /** On logout: the resolve target is a stack of the world being left. */
    public static void clearStatics() {
       resolve = null;
       openingResolve = false;
@@ -1900,7 +1879,6 @@ public final class RecipeScreen extends Screen {
       final TeiDisplay d;
       final int w;
       final int h;
-      /** Offset of the visible box from the display's own origin (see TeiDisplay.bounds). */
       final int bx;
       final int by;
       final int rightWidth;
@@ -1909,9 +1887,7 @@ public final class RecipeScreen extends Screen {
       final List<RecipeScreen.ButtonType> left = new ArrayList<>();
       int x;
       int y;
-      /** Draw scale: below 1 when the recipe is too big for the window. Hit tests run in unscaled space via lx/ly. */
       float s = 1.0F;
-      /** Which column of its page the recipe is in (0 unless the recipe columns option is above 1). */
       int col;
       final List<RecipeScreen.Button> buttons = new ArrayList<>();
 
@@ -1920,8 +1896,6 @@ public final class RecipeScreen extends Screen {
          int[] b = d.bounds();
          int boxX = b[0];
          int boxW = b[2];
-         // Information pages come from EMI, JEI and mods' own recipes with different widths: every one gets the same
-         // 160-wide box, its content centred, so the pages on one screen line up.
          if (boxW < INFO_WIDTH && d.category() != null && INFO_ID.equals(d.category().id())) {
             boxX -= (INFO_WIDTH - boxW) / 2;
             boxW = INFO_WIDTH;
@@ -2034,7 +2008,6 @@ public final class RecipeScreen extends Screen {
       final TeiCategory category;
       final List<RecipeScreen.Laid> displays;
       int width;
-      /** Width of one recipe column (the widest recipe); width spans all columns. */
       int columnWidth;
       final List<List<RecipeScreen.Laid>> pages = new ArrayList<>();
 
@@ -2070,7 +2043,6 @@ public final class RecipeScreen extends Screen {
             widest = Math.max(widest, l.scaledFullWidth());
          }
 
-         // Several recipe columns side by side when the window is wide enough (JEI's recipe columns option).
          int want = Math.max(1, TeiConfig.RECIPE_COLUMNS.get());
          int cols = widest <= 0 ? 1 : Math.max(1, Math.min(want, (maxContentWidth + COLUMN_GAP) / (widest + COLUMN_GAP)));
          if (cols > 1) {

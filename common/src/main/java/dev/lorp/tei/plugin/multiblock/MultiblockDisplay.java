@@ -78,7 +78,6 @@ public final class MultiblockDisplay implements TeiDisplay {
    private int layer = Integer.MAX_VALUE;
    @Nullable
    private BlockPos hovered;
-   /** Shared by every multiblock page and on by default, like AMIMI's hatch toggle. */
    private static boolean showHatches = true;
    private final int top;
    private static final int VAR_X = 20;
@@ -99,7 +98,6 @@ public final class MultiblockDisplay implements TeiDisplay {
       }
 
       this.allSlots.add(TeiSlot.output(0, 0, List.of(variants.getFirst().controller())));
-      // Also a hidden catalyst, so the controller's uses (U / right click) open its structure as well as its recipes.
       this.allSlots.add(TeiSlot.catalyst(-1000, -1000, List.of(variants.getFirst().controller())));
 
       for (Item it : all) {
@@ -354,7 +352,6 @@ public final class MultiblockDisplay implements TeiDisplay {
       }
    }
 
-   /** A cube's 12 edges as thin bars (AMIMI-style hatch frame). */
    private static void frame(BufferBuilder b, Matrix4f m, BlockPos p, float t, float e, int argb) {
       float x0 = (float)p.getX() - e;
       float y0 = (float)p.getY() - e;
@@ -394,7 +391,6 @@ public final class MultiblockDisplay implements TeiDisplay {
          RenderSystem.setShader(GameRenderer::getPositionColorShader);
          BufferBuilder bb = Tesselator.getInstance().begin(Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
 
-         // Coloured frame per hatch kind, 1/16 block thick, 90% opaque; depth-tested so hidden edges stay hidden
          for (BlockPos px : shown) {
             int rgb = this.s.hatchColors().getOrDefault(px, MultiblockPlugin.MIXED_HATCH_COLOR);
             frame(bb, pm, px, 0.0625F, 0.003F, 0xE6000000 | rgb & 0xFFFFFF);
@@ -461,7 +457,6 @@ public final class MultiblockDisplay implements TeiDisplay {
       }
 
       if (this.hovered != null) {
-         // Hovered block: translucent white over the whole block, as in AMIMI
          RenderSystem.enableBlend();
          RenderSystem.defaultBlendFunc();
          RenderSystem.disableCull();

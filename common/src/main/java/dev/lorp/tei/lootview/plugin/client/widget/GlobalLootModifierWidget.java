@@ -22,7 +22,6 @@ public class GlobalLootModifierWidget implements IWidget {
       this.bounds = rect;
       List<net.minecraft.world.item.Item> items = entry instanceof GlobalLootModifierNode glm ? glm.items() : List.of();
       if (!items.isEmpty()) {
-         // The rule's items as ordinary slots, the rule in their tooltip.
          GlobalLootModifierNode glm = (GlobalLootModifierNode)entry;
          int cols = Math.max(1, Math.min(items.size(), maxWidth / 18));
 
@@ -68,7 +67,6 @@ public class GlobalLootModifierWidget implements IWidget {
 
    @NotNull
    private static IWidget getGlobalLootModifierWidget(RelativeRect rect, IDataNode node) {
-      // A rule with no item of its own: a written book (a mod's rule, explained in the tooltip) rather than "GLM".
       TextureWidget widget = new TextureWidget(ListWidget.TEXTURE_LOC, new RelativeRect(0, 0, 18, 18, rect), 0, 0) {
          @Override
          public void render(GuiGraphics draw, int mouseX, int mouseY) {

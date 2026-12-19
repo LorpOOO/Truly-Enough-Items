@@ -9,19 +9,6 @@ subprojects {
     apply plugin: 'idea'
     apply plugin: 'org.jetbrains.gradle.plugin.idea-ext'
 
-    // src/api/jei and src/api/emi hold the JEI and EMI APIs without their mezz/jei and dev/emi/emi folders: the
-    // packages stay mezz.jei and dev.emi.emi (other mods' plugins call them), IntelliJ gets the prefix from here.
-    afterEvaluate {
-        idea.module.settings {
-            packagePrefix['src/api/jei'] = 'mezz.jei'
-            packagePrefix['src/api/emi'] = 'dev.emi.emi'
-            if (project.name != 'common') {
-                packagePrefix['../common/src/api/jei'] = 'mezz.jei'
-                packagePrefix['../common/src/api/emi'] = 'dev.emi.emi'
-            }
-        }
-    }
-
     version = mod_version
     group = mod_group_id
 
@@ -40,6 +27,10 @@ subprojects {
             content { includeGroup 'curse.maven' }
         }
         maven {
+            url = 'https://maven.blamejared.com/'
+            content { includeGroup 'mezz.jei' }
+        }
+        maven {
             url = 'https://maven.architectury.dev/'
             content { includeGroup 'dev.architectury' }
         }
@@ -52,10 +43,6 @@ subprojects {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Shortcuts: ./gradlew buildNeoForge | buildFabric | buildAll | runNeoForge | runFabric | runFabricServer
-// ("Forge" names are aliases for NeoForge.) buildAll also gathers both jars into build/libs at the root.
-// ---------------------------------------------------------------------------------------------------------------
 def teiGroup = 'tei'
 
 tasks.register('buildNeoForge') {

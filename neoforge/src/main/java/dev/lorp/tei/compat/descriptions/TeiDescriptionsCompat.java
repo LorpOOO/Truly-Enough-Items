@@ -11,7 +11,6 @@ import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries.Keys;
 
-// Started by TEI (TeiNeoForge); not a separate mod.
 public final class TeiDescriptionsCompat {
    private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITIONS = DeferredRegister.create(Keys.CONDITION_CODECS, "tei");
 
@@ -26,7 +25,6 @@ public final class TeiDescriptionsCompat {
                            .then(Commands.literal("missingdescriptions").executes(ctx -> MissingDescriptions.run()))
                      )
             );
-         // /tei why | view | tree: see TeiCommands.
          NeoForge.EVENT_BUS
             .addListener(
                (RegisterClientCommandsEvent e) -> e.getDispatcher()

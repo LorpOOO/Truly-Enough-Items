@@ -1293,7 +1293,6 @@ public final class TeiConfigScreen extends Screen {
       }
    }
 
-   /** A list of ids edited as one comma-separated line; invalid ids are dropped. */
    private final class IdListRow extends TeiConfigScreen.Row {
       final EditBox box;
 

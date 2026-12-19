@@ -27,7 +27,6 @@ public final class PinnedOverlay {
    private PinnedOverlay() {
    }
 
-   /** Drops the stack and pin held from the world being left. */
    public void reset() {
       this.dragging = null;
       this.hovered = null;

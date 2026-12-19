@@ -144,10 +144,6 @@ public final class SearchIndex {
       }
    }
 
-   /**
-    * Main thread only (like {@link #tickTooltips}). Seeds this index's tooltip text with what {@code prev} already
-    * computed for the same stack instances, so the items-only index of a build does not get its tooltips redone.
-    */
    public void adoptTooltips(SearchIndex prev) {
       if (prev != this && this.tooltips == null && this.partialTooltips == null) {
          String[] src = prev.tooltips;
@@ -269,17 +265,14 @@ public final class SearchIndex {
       }
    }
 
-   /** Plain words search this kind too. */
    private static boolean option(int which) {
       return mode(which) == TeiConfig.SearchMode.TRUE;
    }
 
-   /** The kind's prefix ($ tooltip, @ mod, # tag) is switched off: it is then just a character of the word. */
    private static boolean prefixOff(int which) {
       return mode(which) == TeiConfig.SearchMode.NEVER;
    }
 
-   /** Item -> names of the creative tabs it is in (lowercase, one per line), for % searches. Built on first use. */
    private static volatile Map<Item, String> creativeTabs;
 
    public static void invalidateCreativeTabs() {
@@ -287,7 +280,6 @@ public final class SearchIndex {
       creativeTabNames = null;
    }
 
-   /** Item -> display names of its creative tabs, for the tooltip line (JEI showCreativeTabNamesEnabled). */
    private static volatile Map<Item, List<Component>> creativeTabNames;
 
    public static List<Component> creativeTabNames(ItemStack stack) {
@@ -311,7 +303,6 @@ public final class SearchIndex {
          } catch (Throwable ignored) {
          }
 
-         // Tabs fill their contents lazily: an empty result is not kept, so it is looked up again later.
          if (!m.isEmpty()) {
             creativeTabNames = m;
          }
@@ -320,7 +311,6 @@ public final class SearchIndex {
       return m.getOrDefault(stack.getItem(), List.of());
    }
 
-   /** Namespace -> extra text @ matches: the mod name's initials and the name without spaces ("mi", "moderni..."). */
    private static final Map<String, String> MOD_ALIASES = new java.util.concurrent.ConcurrentHashMap<>();
 
    static String modAliases(String ns) {
@@ -332,7 +322,6 @@ public final class SearchIndex {
 
          for (String w : words) {
             if (!w.isEmpty()) {
-               // Digits stay whole, so "Applied Energistics 2" gives "ae2".
                initials.append(Character.isDigit(w.charAt(0)) ? w : w.substring(0, 1));
                compact.append(w);
             }
@@ -342,17 +331,12 @@ public final class SearchIndex {
       });
    }
 
-   /** One suggestion of the search box's completion popup: what replaces the typed word, and what is shown. */
    public static record Completion(String insert, String label) {
    }
 
    @Nullable
    private volatile List<String> sortedIds;
 
-   /**
-    * Suggestions for a word starting with {@code prefix} (@ mod, # tag, & id, % creative tab) whose rest is {@code
-    * partial}: words starting with it first, then words containing it.
-    */
    public List<SearchIndex.Completion> completions(char prefix, String partial, int limit) {
       String p = partial.toLowerCase(Locale.ROOT);
       List<SearchIndex.Completion> starts = new ArrayList<>();
@@ -594,10 +578,6 @@ public final class SearchIndex {
       return new SearchIndex.Query(alternatives);
    }
 
-   /**
-    * "a|b" without spaces is an OR as well: a plain word is cut at its '|' (quoted text and /regex/ stay whole, a
-    * regex has its own |).
-    */
    private static List<String> splitOr(List<String> toks) {
       List<String> out = new ArrayList<>(toks.size());
 
@@ -682,7 +662,6 @@ public final class SearchIndex {
    }
 
    private static Set<Item> tagItems(SearchIndex.Term t) {
-      // Items compare by identity, so an open-addressing identity set gives the same answers with no per-entry nodes.
       Set<Item> out = new ReferenceOpenHashSet<>();
 
       try {
@@ -724,8 +703,6 @@ public final class SearchIndex {
          String[] nm = this.names;
          String[] tips = q.needsTooltips ? this.tooltips() : null;
          String[] al = this.aliases();
-         // One sequential pass with a single reusable subject: the fields are precomputed lowercase strings, so this
-         // is cheaper than fanning out over the common pool and avoids a subject object + stream buffers per item.
          SearchIndex.Cursor c = new SearchIndex.Cursor(this, nm, tips, al);
          int n = this.items.size();
          int[] out = new int[n];
@@ -859,9 +836,7 @@ public final class SearchIndex {
       MOD,
       TOOLTIP,
       TAG,
-      /** &: only the stack's id. */
       ID,
-      /** %: the names of the creative tabs it is in. */
       CREATIVE_TAB;
    }
 

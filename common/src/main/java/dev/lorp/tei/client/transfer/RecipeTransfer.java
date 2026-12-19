@@ -29,7 +29,6 @@ public final class RecipeTransfer {
    private static long cacheTick;
    private static long cacheSignature;
    private static long sigTime;
-   /** Weak: only an identity check, it must not keep a closed screen (and its player/level) alive. */
    private static WeakReference<AbstractContainerScreen<?>> sigScreen = new WeakReference<>(null);
    static final Component FILL = Component.translatableWithFallback("tooltip.emi.fill_recipe", "Fill Recipe");
    static final Component INAPPLICABLE = Component.translatableWithFallback("emi.inapplicable", "Current workstation does not support recipe");
@@ -43,7 +42,6 @@ public final class RecipeTransfer {
 
    public static void onOpening(@Nullable Screen cur, @Nullable Screen next) {
       if (!(next instanceof AbstractContainerScreen<?>) && !(next instanceof RecipeScreen) && !(next instanceof RecipeTreeScreen)) {
-         // Cached transfers hold their container screen (menu, player, level) and displays: let them go with it.
          CACHE.clear();
       }
 
@@ -122,7 +120,6 @@ public final class RecipeTransfer {
       return sig * 31L + (carried.isEmpty() ? 0L : (long)ItemStack.hashItemAndComponents(carried) * 17L + (long)carried.getCount());
    }
 
-   /** Cached transfers point at displays of the index being replaced. */
    public static void clearCache() {
       CACHE.clear();
    }

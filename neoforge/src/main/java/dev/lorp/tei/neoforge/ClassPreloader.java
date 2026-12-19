@@ -15,7 +15,6 @@ public final class ClassPreloader {
    private static final Type MIXIN = Type.getType("Lorg/spongepowered/asm/mixin/Mixin;");
    private static final Set<Type> PLUGINS = Set.of(Type.getType("Lmezz/jei/api/JeiPlugin;"), Type.getType("Ldev/emi/emi/api/EmiEntrypoint;"));
    private static boolean started;
-   /** Cap per mod, for mods whose plugin sits in a broad package. */
    private static final int MAX_PER_MOD = 600;
 
    private ClassPreloader() {
@@ -82,9 +81,6 @@ public final class ClassPreloader {
             }
          }
 
-         // A mod's JEI/EMI plugin package (categories, recipe wrappers, widgets) is what the first index build
-         // loads class by class on the render thread; reading and transforming those classes was most of that
-         // build's main-thread time. Load them here in the background instead.
          if (!tei && !packages.isEmpty()) {
             int taken = 0;
 

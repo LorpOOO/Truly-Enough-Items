@@ -80,7 +80,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    public static final TeiCategory WORLD = cat(TrulyEnoughItems.id("world_interaction"), Items.GRASS_BLOCK, 125, 18, 60);
    public static final TeiCategory BEACON_PAYMENT = cat(TrulyEnoughItems.id("beacon_payment"), Items.BEACON, 144, 42, 70, Items.BEACON);
    public static final TeiCategory BEACON_BASE = cat(TrulyEnoughItems.id("beacon_base"), Items.IRON_BLOCK, 144, 42, 71, Items.BEACON);
-   // REI's "Oxidizing": copper weathering one stage, the other direction of the scraping recipes.
    public static final TeiCategory OXIDIZING = cat(TrulyEnoughItems.id("oxidizing"), Items.WEATHERED_COPPER, 82, 18, 61);
 
    private static TeiCategory cat(ResourceLocation id, Item icon, int w, int h, int order, Item... ws) {
@@ -105,7 +104,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       return -900;
    }
 
-   /** Stacks resource packs add to the item list (emi/index/stacks, tei/index/stacks "added"). */
    @Override
    public List<ItemStack> extraListStacks() {
       return dev.lorp.tei.client.PackData.addedStacks();
@@ -119,12 +117,27 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
 
       RegistryAccess access = r.registryAccess();
       List<Item> damageable = BuiltInRegistries.ITEM.stream().filter(i -> new ItemStack(i).isDamageableItem()).toList();
-      run("brewing", () -> brewing(r));
-      run("anvil", () -> anvil(r, damageable));
-      run("grindstone", () -> grindstone(r, access, damageable));
+      if (!dev.lorp.tei.api.TeiMenus.replaced(BREWING)) {
+         run("brewing", () -> brewing(r));
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(ANVIL)) {
+         run("anvil", () -> anvil(r, damageable));
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(GRINDSTONE)) {
+         run("grindstone", () -> grindstone(r, access, damageable));
+      }
+
       run("trims", () -> trims(r, access));
-      run("world", () -> world(r, access));
-      run("oxidizing", () -> oxidizing(r));
+      if (!dev.lorp.tei.api.TeiMenus.replaced(WORLD)) {
+         run("world", () -> world(r, access));
+      }
+
+      if (!dev.lorp.tei.api.TeiMenus.replaced(OXIDIZING)) {
+         run("oxidizing", () -> oxidizing(r));
+      }
+
       run("beacon", () -> {
          tagGrid(r, access, BEACON_PAYMENT, ItemTags.BEACON_PAYMENT_ITEMS, "beacon_payment");
          List<ItemStack> base = new ArrayList<>();
@@ -139,7 +152,10 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
          grid(r, BEACON_BASE, base, "beacon_base", null);
       });
       run("special", () -> special(r, access, damageable));
-      run("world extra", () -> worldExtra(r, access));
+      if (!dev.lorp.tei.api.TeiMenus.replaced(WORLD)) {
+         run("world extra", () -> worldExtra(r, access));
+      }
+
       run("anvil extra", () -> anvilExtra(r, access, damageable));
       run("crafting extra", () -> craftingExtra(r, access));
    }
@@ -214,7 +230,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    }
 
    private static SimpleDisplay brew(List<ItemStack> input, Ingredient ingredient, List<ItemStack> output, String id) {
-      // Blaze powder is the stand's fuel: it is used up, so unlike a real catalyst it gets no "not consumed" mark.
       return new ExtraVanillaPlugin.NoMark(SimpleDisplay.builder(BREWING, TrulyEnoughItems.id("brewing/" + id))
          .background((g, x, y) -> TeiDraw.tex(g, BREWING_TEX, x, y, 103, 61, 16, 14, 103, 61))
          .slot(TeiSlot.catalyst(0, 2, List.of(new ItemStack(Items.BLAZE_POWDER))).noBack())
@@ -309,6 +324,244 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    private static String path(Item i) {
       ResourceLocation k = BuiltInRegistries.ITEM.getKey(i);
       return k.getNamespace() + "/" + k.getPath();
+   }
+
+   private static String ids(List<ItemStack> stacks) {
+      com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+      for (ItemStack st : stacks) {
+         arr.add(BuiltInRegistries.ITEM.getKey(st.getItem()).toString());
+      }
+
+      return arr.toString();
+   }
+
+   private static List<Item> damageable() {
+      return BuiltInRegistries.ITEM.stream().filter(i -> new ItemStack(i).isDamageableItem()).toList();
+   }
+
+   private static com.google.gson.JsonObject stackJson(ItemStack st) {
+      com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+      o.addProperty("item", BuiltInRegistries.ITEM.getKey(st.getItem()).toString());
+      if (st.getCount() != 1) {
+         o.addProperty("count", st.getCount());
+      }
+
+      PotionContents pc = st.get(DataComponents.POTION_CONTENTS);
+      if (pc != null && pc.potion().isPresent()) {
+         pc.potion().get().unwrapKey().ifPresent(k -> o.addProperty("potion", k.location().toString()));
+      }
+
+      return o;
+   }
+
+   private static String json(List<ItemStack> stacks) {
+      com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+      for (ItemStack st : stacks) {
+         arr.add(stackJson(st));
+      }
+
+      return arr.toString();
+   }
+
+   public static List<java.util.Map<String, String>> brewingEntries() {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      ClientLevel level = Minecraft.getInstance().level;
+      if (level == null) {
+         return out;
+      }
+
+      PotionBrewing brewing = level.potionBrewing();
+      List<Item> containers = new ArrayList<>();
+      for (Ingredient c : brewing.containers) {
+         for (ItemStack st : c.getItems()) {
+            containers.add(st.getItem());
+         }
+      }
+
+      if (containers.isEmpty()) {
+         containers = List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION);
+      }
+
+      int n = 0;
+      for (Mix<Potion> mix : brewing.potionMixes) {
+         List<ItemStack> in = new ArrayList<>();
+         List<ItemStack> res = new ArrayList<>();
+         for (Item c : containers) {
+            in.add(PotionContents.createItemStack(c, mix.from()));
+            res.add(PotionContents.createItemStack(c, mix.to()));
+         }
+
+         out.add(java.util.Map.of("key", "potion/" + n++, "input", json(in), "ingredient", json(List.of(mix.ingredient().getItems())), "output", json(res)));
+      }
+
+      List<Reference<Potion>> potions = BuiltInRegistries.POTION.holders().toList();
+      for (Mix<Item> mix : brewing.containerMixes) {
+         List<ItemStack> in = new ArrayList<>();
+         List<ItemStack> res = new ArrayList<>();
+         for (Holder<Potion> pot : potions) {
+            in.add(PotionContents.createItemStack((Item)mix.from().value(), pot));
+            res.add(PotionContents.createItemStack((Item)mix.to().value(), pot));
+         }
+
+         out.add(java.util.Map.of("key", "container/" + n++, "input", json(in), "ingredient", json(List.of(mix.ingredient().getItems())), "output", json(res)));
+      }
+
+      for (Platform.BrewingMix br : Services.PLATFORM.extraBrewingRecipes(brewing)) {
+         out.add(
+            java.util.Map.of(
+               "key", "neoforge/" + n++, "input", json(VanillaPlugin.stacks(br.input())), "ingredient", json(List.of(br.ingredient().getItems())), "output", json(List.of(br.output()))
+            )
+         );
+      }
+
+      return out;
+   }
+
+   public static List<java.util.Map<String, String>> grindstoneDisenchantEntries(RegistryAccess access) {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      access.registryOrThrow(Registries.ENCHANTMENT).holders().forEach(e -> {
+         if (!e.is(EnchantmentTags.CURSE)) {
+            ResourceLocation k = e.key().location();
+            out.add(java.util.Map.of("key", k.toString(), "enchantment", k.toString(), "level", String.valueOf(e.value().getMaxLevel())));
+         }
+      });
+      return out;
+   }
+
+   private static java.util.Map<String, String> pair(Block from, Block to) {
+      String a = BuiltInRegistries.ITEM.getKey(from.asItem()).toString();
+      return java.util.Map.of("key", a, "from", a, "to", BuiltInRegistries.ITEM.getKey(to.asItem()).toString());
+   }
+
+   public static List<java.util.Map<String, String>> blockPairs(String kind) {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      java.util.function.BiConsumer<Block, Block> add = (from, to) -> {
+         if (from != null && to != null && from.asItem() != Items.AIR && to.asItem() != Items.AIR) {
+            out.add(pair(from, to));
+         }
+      };
+      switch (kind) {
+         case "stripping" -> {
+            for (Block b : BuiltInRegistries.BLOCK) {
+               add.accept(b, Services.PLATFORM.strippedBlock(b));
+            }
+         }
+         case "waxing" -> ((BiMap<Block, Block>)HoneycombItem.WAXABLES.get()).forEach(add);
+         case "unwaxing" -> ((BiMap<Block, Block>)HoneycombItem.WAXABLES.get()).forEach((from, to) -> add.accept(to, from));
+         case "scraping" -> ((BiMap<Block, Block>)WeatheringCopper.PREVIOUS_BY_BLOCK.get()).forEach(add);
+         case "flattening" -> ShovelItem.FLATTENABLES.forEach((from, to) -> add.accept(from, to.getBlock()));
+         default -> {
+         }
+      }
+
+      return out;
+   }
+
+   public static List<java.util.Map<String, String>> fluidEntries() {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      for (Fluid f : BuiltInRegistries.FLUID) {
+         try {
+            Item bucket = f.getBucket();
+            if (f instanceof FlowingFluid && f.isSource(f.defaultFluidState()) && bucket != Items.AIR && !f.defaultFluidState().createLegacyBlock().isAir()) {
+               String k = BuiltInRegistries.FLUID.getKey(f).toString();
+               out.add(java.util.Map.of("key", k, "fluid", k, "bucket", BuiltInRegistries.ITEM.getKey(bucket).toString()));
+            }
+         } catch (Throwable ignored) {
+         }
+      }
+
+      return out;
+   }
+
+   public static List<java.util.Map<String, String>> tallFlowerEntries() {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      for (Item i : BuiltInRegistries.ITEM) {
+         if (i instanceof net.minecraft.world.item.BlockItem bi && bi.getBlock() instanceof net.minecraft.world.level.block.TallFlowerBlock) {
+            String k = BuiltInRegistries.ITEM.getKey(i).toString();
+            out.add(java.util.Map.of("key", k, "item", k));
+         }
+      }
+
+      return out;
+   }
+
+   public static List<java.util.Map<String, String>> anvilRepairEntries() {
+      List<Item> damageable = damageable();
+      List<ItemStack> candidates = new ArrayList<>();
+      for (Item cand : BuiltInRegistries.ITEM) {
+         ItemStack c = new ItemStack(cand);
+         if (!c.isEmpty()) {
+            candidates.add(c);
+         }
+      }
+
+      ConcurrentHashMap<Object, List<ItemStack>> byKey = new ConcurrentHashMap<>();
+      return damageable.parallelStream().map(tool -> {
+         ItemStack t = new ItemStack(tool);
+         Object key = repairKey(tool);
+         List<ItemStack> res = key != null ? new ArrayList<>(byKey.computeIfAbsent(key, k -> scanRepair(tool, t, candidates, null))) : scanRepair(tool, t, candidates, tool);
+         res.removeIf(x -> x.getItem() == tool);
+         if (res.isEmpty()) {
+            return null;
+         }
+
+         String id = BuiltInRegistries.ITEM.getKey(tool).toString();
+         return java.util.Map.of("key", id, "item", id, "materials", ids(res));
+      }).filter(Objects::nonNull).toList();
+   }
+
+   public static List<java.util.Map<String, String>> anvilCombineEntries() {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      for (Item tool : damageable()) {
+         String id = BuiltInRegistries.ITEM.getKey(tool).toString();
+         out.add(java.util.Map.of("key", id, "item", id));
+      }
+
+      return out;
+   }
+
+   public static List<java.util.Map<String, String>> anvilEnchantEntries(RegistryAccess access) {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      List<Holder.Reference<Enchantment>> enchantments = access.registryOrThrow(Registries.ENCHANTMENT).holders().toList();
+      for (Item item : BuiltInRegistries.ITEM) {
+         ItemStack base = new ItemStack(item);
+         if (base.isEmpty() || item == Items.BOOK || item == Items.ENCHANTED_BOOK || !base.isEnchantable()) {
+            continue;
+         }
+
+         String id = BuiltInRegistries.ITEM.getKey(item).toString();
+         com.google.gson.JsonArray books = new com.google.gson.JsonArray();
+         com.google.gson.JsonArray results = new com.google.gson.JsonArray();
+         for (Holder.Reference<Enchantment> e : enchantments) {
+            try {
+               if (!e.value().canEnchant(base)) {
+                  continue;
+               }
+
+               String eid = e.key().location().toString();
+               int max = e.value().getMaxLevel();
+               com.google.gson.JsonObject book = new com.google.gson.JsonObject();
+               book.addProperty("item", "minecraft:enchanted_book");
+               com.google.gson.JsonObject stored = new com.google.gson.JsonObject();
+               stored.addProperty(eid, max);
+               book.add("stored_enchantments", stored);
+               books.add(book);
+               com.google.gson.JsonObject res = new com.google.gson.JsonObject();
+               res.addProperty("item", id);
+               com.google.gson.JsonObject ench = new com.google.gson.JsonObject();
+               ench.addProperty(eid, max);
+               res.add("enchantments", ench);
+               results.add(res);
+            } catch (Throwable ignored) {
+            }
+         }
+
+         if (!books.isEmpty()) {
+            out.add(java.util.Map.of("key", id, "item", id, "books", books.toString(), "results", results.toString()));
+         }
+      }
+
+      return out;
    }
 
    private static SimpleDisplay twoPlusOne(TeiCategory cat, ResourceLocation id, List<ItemStack> a, List<ItemStack> b, List<ItemStack> out) {
@@ -460,7 +713,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
          ItemStack c = new ItemStack(to);
          if (!a.isEmpty() && !c.isEmpty()) {
             ResourceLocation k = BuiltInRegistries.BLOCK.getKey(from);
-            // Not a recipe the player can run on demand (it is random over time): keep it out of the recipe tree.
             out.add(
                new ExtraVanillaPlugin.Info(
                   SimpleDisplay.builder(OXIDIZING, TrulyEnoughItems.id("oxidizing/" + k.getNamespace() + "/" + k.getPath()))
@@ -499,7 +751,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
             b.slot(TeiSlot.input(i % 8 * 18, i / 8 * 18 + 24, List.of(items.get(i))).withNote(note));
          }
 
-         // The workstation slot only shows where the list applies (the beacon); it is not part of a recipe.
          r.addDisplay(new ExtraVanillaPlugin.NoMark(b, false));
       }
    }
@@ -623,7 +874,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       return new ExtraVanillaPlugin.In(stacks, false, null);
    }
 
-   /** An input the interaction keeps (a fluid source, a tool, the cauldron): shown as a catalyst, like EMI. */
    private static ExtraVanillaPlugin.In kept(List<ItemStack> stacks) {
       return new ExtraVanillaPlugin.In(stacks, true, null);
    }
@@ -632,11 +882,8 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       return new ExtraVanillaPlugin.In(stacks, true, note);
    }
 
-   /** A world interaction "a + b (+ c) -> outputs" laid out on one row, centred in the category. */
    private static SimpleDisplay worldN(String id, List<ExtraVanillaPlugin.In> ins, List<List<ItemStack>> outs) {
-      // 4px of air on both sides of every plus and the arrow, so slots never touch them.
       int total = ins.size() * 18 + (ins.size() - 1) * 21 + 32 + outs.size() * 18;
-      // The frame hugs the row (like Oxidizing) instead of stretching to the category's widest layout.
       int x = 0;
       SimpleDisplay.Builder b = SimpleDisplay.builder(WORLD, TrulyEnoughItems.id("world/" + id)).size(total, 18);
 
@@ -768,7 +1015,8 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       List<SimpleDisplay> out = new ArrayList<>();
       List<Holder.Reference<Enchantment>> enchantments = access.registryOrThrow(Registries.ENCHANTMENT).holders().toList();
 
-      for (Item tool : damageable) {
+      boolean anvilData = dev.lorp.tei.api.TeiMenus.replaced(ANVIL);
+      for (Item tool : anvilData ? List.<Item>of() : damageable) {
          out.add(
             twoPlusOne(
                ANVIL,
@@ -805,8 +1053,14 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
          }
 
          if (!books.isEmpty()) {
-            out.add(twoPlusOne(ANVIL, TrulyEnoughItems.id("anvil/enchant/" + path(item)), List.of(base), books, results));
-            out.add(grind(TrulyEnoughItems.id("grindstone/disenchant_item/" + path(item)), results, List.of(), List.of(base)));
+            if (!anvilData) {
+               out.add(twoPlusOne(ANVIL, TrulyEnoughItems.id("anvil/enchant/" + path(item)), List.of(base), books, results));
+            }
+
+            if (!dev.lorp.tei.api.TeiMenus.replaced(GRINDSTONE)) {
+               out.add(grind(TrulyEnoughItems.id("grindstone/disenchant_item/" + path(item)), results, List.of(), List.of(base)));
+            }
+
          }
       }
 
@@ -869,7 +1123,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       r.addDisplays(out);
    }
 
-   /** A display whose catalyst slots are not ingredients kept by the recipe, so they get no "not consumed" mark. */
    private static final class NoMark extends SimpleDisplay {
       private final boolean tree;
 

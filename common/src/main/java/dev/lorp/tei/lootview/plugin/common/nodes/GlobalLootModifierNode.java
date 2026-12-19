@@ -22,10 +22,6 @@ import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import org.jetbrains.annotations.NotNull;
 
-/**
- * A mod's loot rule TEI has no dedicated support for. Besides the rule's tooltip it carries the items found in the
- * rule's own data, so they are shown as items (with the rule in their tooltip) instead of an unexplained marker.
- */
 public class GlobalLootModifierNode implements IDataNode {
    public static final ResourceLocation ID = Utils.modLoc("glm");
    private final TooltipNode tooltip;
@@ -65,7 +61,6 @@ public class GlobalLootModifierNode implements IDataNode {
       return this.items;
    }
 
-   /** One of the rule's items as a slot: the rule is its tooltip. */
    public IDataNode itemNode(Item item) {
       return new GlobalLootModifierNode.RuleItem(this.tooltip, new ItemStack(item));
    }
@@ -129,7 +124,6 @@ public class GlobalLootModifierNode implements IDataNode {
 
       @Override
       public void encode(IServerUtils utils, RegistryFriendlyByteBuf buf) {
-         // Client-side only: built from an already decoded rule, never sent.
          throw new UnsupportedOperationException();
       }
    }

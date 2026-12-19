@@ -53,6 +53,11 @@ public final class TeiClient {
       TeiConfig.SPEC.load(Services.PLATFORM.configDir().resolve("tei-client.toml"));
       RecipeTree.defaultRecipe = DefaultRecipes::get;
       LootData.onChange = IndexManager::markDirty;
+      dev.lorp.tei.api.TeiMenus.onReload = () -> {
+         if (net.minecraft.client.Minecraft.getInstance().level != null) {
+            IndexManager.markDirty();
+         }
+      };
       OreData.onChange = IndexManager::markDirty;
       IndexManager.onSwap(TeiClient::onIndexSwap);
       IndexManager.onSwap(RecipeTreeScreen::onIndexSwap);
@@ -95,7 +100,6 @@ public final class TeiClient {
    public static void onTagsUpdated(boolean fromServer) {
       TagTooltip.invalidate();
       SearchIndex.invalidateTagCache();
-      // EMI tag keys cache their resolved values from the level's registries: refresh them with the new tags.
       try {
          dev.emi.emi.runtime.EmiTagKey.reload();
       } catch (Throwable var2) {
@@ -114,8 +118,6 @@ public final class TeiClient {
       FtbQuestsCompat.tick();
       FtbLibraryCompat.tick();
       Minecraft mc = Minecraft.getInstance();
-      // Tooltip text for search is only needed while some screen is open (searching happens there); computing it
-      // during plain gameplay cost the render thread a slice every tick for minutes after each index build.
       if (mc.player != null && mc.screen != null) {
          IndexManager.get().search().tickTooltips(2000000L);
       }
@@ -134,12 +136,12 @@ public final class TeiClient {
       IndexManager.clear();
       RecipeSyncWarning.onLeave();
       LootData.clear();
+      dev.lorp.tei.api.TeiMenus.clear();
       OreData.clear();
       EffectData.clear();
       StructureData.clear();
       Favorites.reset();
       HiddenStacks.reset();
-      // Everything below would otherwise keep the world being left (screens, player, level, registries) alive.
       ItemListOverlay.INSTANCE.reset();
       RecipeTransfer.invalidate();
       Craftables.reset();
@@ -168,24 +170,16 @@ public final class TeiClient {
                ItemListOverlay.INSTANCE.redrawTooltip();
             }
          });
-         // The screen's own tooltip (a slot, a button) goes back on top of TEI's windows.
          ScreenTooltips.replay(graphics, (ScreenTooltips.TooltipInvoker)(Object)graphics);
       }
 
       ScreenTooltips.reset();
    }
 
-   /**
-    * Runs TEI's overlay drawing with a clean pose. Some screens leave their own translation on the pose stack when
-    * they finish rendering (LDLib2's container screens keep the window's leftPos/topPos), which drew TEI's sidebars
-    * that far off: the left one over the machine, the right one past the screen edge, while clicks and tooltips,
-    * worked out in real screen coordinates, still found the items there.
-    */
    public static void inScreenSpace(GuiGraphics graphics, Runnable draw) {
       com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
       org.joml.Matrix4f p = pose.last().pose();
       org.joml.Matrix4fStack mv = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
-      // The GUI model-view normally only holds a depth offset; anything in X/Y or a scale is left over from the screen.
       boolean poseOff = (p.properties() & org.joml.Matrix4fc.PROPERTY_IDENTITY) == 0 && !isIdentity(p);
       boolean mvOff = mv.m30() != 0.0F || mv.m31() != 0.0F || mv.m00() != 1.0F || mv.m11() != 1.0F;
       if (!poseOff && !mvOff) {
@@ -200,7 +194,6 @@ public final class TeiClient {
          );
       }
 
-      // What the screen already queued must be drawn with its own matrices before they change.
       graphics.flush();
       if (mvOff) {
          float z = mv.m32();
@@ -274,7 +267,6 @@ public final class TeiClient {
       }
 
       if (TeiConfig.DEV_MODE.get() && ItemListOverlay.supports(screen)) {
-         // Dev mode, as in EMI: a label in the corner, with how many recipes failed to draw.
          int failed = dev.lorp.tei.client.gui.DisplayRenderer.failedCount();
          Component label = failed > 0
             ? Component.translatable("tei.dev_mode.label_errors", failed).withStyle(net.minecraft.ChatFormatting.RED)
@@ -455,8 +447,6 @@ public final class TeiClient {
          Minecraft mc = Minecraft.getInstance();
          double mx = mc.mouseHandler.xpos() * (double)mc.getWindow().getGuiScaledWidth() / (double)mc.getWindow().getScreenWidth();
          double my = mc.mouseHandler.ypos() * (double)mc.getWindow().getGuiScaledHeight() / (double)mc.getWindow().getScreenHeight();
-         // Mods' own providers first, as EMI asks them: an AE2 terminal's slot holds a wrapped stand-in item for a
-         // fluid, while its provider hands out the fluid itself (so it is bookmarked and looked up as that fluid).
          ItemStack clickable = CatalogScreens.ingredientAt(screen, mx, my);
          if (clickable == null || clickable.isEmpty()) {
             clickable = WidgetPlugin.providedStack(screen, (int)mx, (int)my);

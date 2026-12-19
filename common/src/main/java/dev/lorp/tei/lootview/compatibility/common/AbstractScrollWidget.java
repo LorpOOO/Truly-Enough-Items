@@ -31,7 +31,6 @@ public abstract class AbstractScrollWidget {
    public abstract void renderWidgets(GuiGraphics var1, double var2, double var4);
 
    public void render(GuiGraphics guiGraphics, double mouseX, double mouseY) {
-      // TEI's scrollbar, as in its other scrolling recipes: a thin dark track with a white thumb, only when needed.
       if (this.getHiddenAmount() > 0) {
          Rect marker = this.calculateScrollbarMarkerArea();
          int right = this.scrollRect.x() + this.scrollRect.width();

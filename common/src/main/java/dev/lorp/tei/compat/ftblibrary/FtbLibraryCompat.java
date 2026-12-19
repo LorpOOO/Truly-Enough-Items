@@ -28,7 +28,6 @@ public final class FtbLibraryCompat {
    private static Class<?> modeInterface;
    private static Field modeIdx;
    private static int lastModeCount = -1;
-   /** The selectable resources for the current index and hidden-stack state; rebuilt only when either changes. */
    private static List<Object> cached;
    private static Object cachedIndex;
    private static int cachedHidden;
@@ -61,7 +60,6 @@ public final class FtbLibraryCompat {
       }
    }
 
-   /** On every index swap (logout included): drop the cached resources so they do not pin the old index. */
    public static void clean() {
       synchronized (FtbLibraryCompat.class) {
          cached = null;
@@ -71,10 +69,6 @@ public final class FtbLibraryCompat {
       fixModes();
    }
 
-   /**
-    * Every client tick: keep TEI's list mode first and foreign viewers' modes out. Cheap when nothing changed (the
-    * common case): one field read and a first-element check, no reflection lookups and no cache reset.
-    */
    public static void tick() {
       if (modeIndex != null) {
          try {

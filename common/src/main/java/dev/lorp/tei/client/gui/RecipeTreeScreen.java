@@ -31,7 +31,6 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 public final class RecipeTreeScreen extends Screen {
-   // Translatable components resolve against the current language at draw time, so sharing them is invisible.
    private static final Component TOTAL_COST = Component.translatable("tei.tree.total_cost");
    private static final Component LEFTOVERS = Component.translatable("tei.tree.leftovers");
    private static final Component AUTO_SHORT = Component.translatable("tei.tree.auto_short");
@@ -55,32 +54,22 @@ public final class RecipeTreeScreen extends Screen {
    private static int stateVersion = 0;
    private static final Set<String> FOLDED = new HashSet<>();
    private static final Map<Object, TeiDisplay> RESOLUTIONS = new HashMap<>();
-   /** Recipes removed from Auto, per item: recipe ids, or the display itself when it has none (not saved then). */
    private static final Map<Object, Set<Object>> EXCLUDED = new HashMap<>();
-   /** Items whose resolution was picked with Shift + wheel: those count as Auto edits, other picks do not. */
    private static final Set<Object> CYCLED = new HashSet<>();
-   /** Which item a slot taking several (a tag) uses, keyed by those items in shown order; for every tree. */
    private static final Map<List<Object>, Object> TAG_PICKS = new HashMap<>();
 
    static {
       RecipeTree.slotPick = TAG_PICKS::get;
    }
-   /** Rows shown at most (1 = only the goal); folding by level lowers it, like a fold on every node of a row. */
    private static int levelCap = Integer.MAX_VALUE;
-   /** Recipes the tree can use per item, for Shift + wheel; dropped when the index or recipe visibility changes. */
    private static final Map<Object, List<TeiDisplay>> CANDIDATES = new HashMap<>();
    private static int candidatesVersion = -1;
    private final Screen parent;
-   /** Shift + wheel picks waiting for the next frame's rebuild. */
    private boolean pendingRebuild;
-   /** Until when the wheel keeps folding rows after it was turned over the level counter. */
    private long levelsWheelUntil;
-   /** When to write tree.json after Shift + wheel picks (0 = nothing waiting). */
    private long saveAt;
-   /** Item being cycled with Shift + wheel while Shift stays down. */
    @Nullable
    private Object cycleTarget;
-   /** Tag slot being stepped with Alt + wheel while Alt stays down. */
    @Nullable
    private List<Object> pickTarget;
    @Nullable
@@ -88,7 +77,6 @@ public final class RecipeTreeScreen extends Screen {
    private List<RecipeTreeScreen.Node> nodes = List.of();
    private final List<RecipeTreeScreen.CostEntry> costs = new ArrayList<>();
    private boolean hasLeftovers;
-   /** Items some step keeps, marked in the cost rows' tooltips. */
    private final Set<Object> kept = new HashSet<>();
    private int nodeHeight;
    private int bx;
@@ -105,19 +93,15 @@ public final class RecipeTreeScreen extends Screen {
    private boolean placed;
    private int lx;
    private int lw;
-   /** Rows of the tree with every node open: the level counter reads visible rows out of these. */
    private int fullHeight;
    private int mx0;
    private int my0;
-   /** Item last cycled with Shift + wheel: while shift stays down its tooltip shows the picked recipe, not the shift-click preview. */
    @Nullable
    private Object cycled;
    private final Map<RecipeTreeScreen.MNode, ProgressState> progress = new java.util.IdentityHashMap<>();
 
    public static void onIndexSwap() {
       RecipeIndex index = IndexManager.get();
-      // The items-only index (and the empty one after logout) resolves no recipe ids: loading or saving against it
-      // would restore nothing and then overwrite tree.json with an empty state.
       if (IndexManager.isItemsOnly() || index.displays().isEmpty()) {
          return;
       }
@@ -152,7 +136,6 @@ public final class RecipeTreeScreen extends Screen {
       }
 
       CYCLED.retainAll(RESOLUTIONS.keySet());
-      // Displays without an id cannot be found again in the new index.
       EXCLUDED.values().forEach(set -> set.removeIf(k -> k instanceof TeiDisplay));
       EXCLUDED.values().removeIf(Set::isEmpty);
       CANDIDATES.clear();
@@ -176,7 +159,6 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   /** Bumped whenever the goal, resolutions, batches or mode change, so sidebar caches can follow. */
    public static int stateVersion() {
       return stateVersion;
    }
@@ -186,7 +168,6 @@ public final class RecipeTreeScreen extends Screen {
       save();
    }
 
-   /** Per-goal state: folds, picks and Auto edits belong to the tree they were made in. */
    private static void clearGoalState() {
       FOLDED.clear();
       RESOLUTIONS.clear();
@@ -336,7 +317,6 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    public static void setResolution(Object item, @Nullable TeiDisplay recipe) {
-      // A pick made outside Shift + wheel is the player's own choice, not an Auto edit.
       CYCLED.remove(item);
       putResolution(item, recipe);
    }
@@ -370,7 +350,6 @@ public final class RecipeTreeScreen extends Screen {
       return goal == d;
    }
 
-   /** Auto has edits once a recipe was removed from it or picked with Shift + wheel. */
    private static boolean edited() {
       return !EXCLUDED.isEmpty() || !CYCLED.isEmpty();
    }
@@ -389,7 +368,6 @@ public final class RecipeTreeScreen extends Screen {
       changed();
    }
 
-   /** Recipes that make {@code item} and that the tree can use, in index order: what Shift + wheel steps through. */
    private static List<TeiDisplay> candidates(Object item) {
       int v = dev.lorp.tei.core.RecipeVisibility.version();
       if (v != candidatesVersion) {
@@ -410,7 +388,6 @@ public final class RecipeTreeScreen extends Screen {
       });
    }
 
-   /** The planner's pick for {@code item}, or the next usable recipe when the player removed it from Auto. */
    @Nullable
    private static RecipeTree.Plan autoPlan(RecipeTree tree, Object item, Set<Object> path) {
       RecipeTree.Plan p = tree.plan(item);
@@ -419,7 +396,6 @@ public final class RecipeTreeScreen extends Screen {
          return p;
       }
 
-      // Prefer a recipe that does not loop back up the tree, as the planner does; any left one beats none.
       RecipeTree.Plan fallback = null;
       for (TeiDisplay d : candidates(item)) {
          if (ex.contains(exclusionKey(d))) {
@@ -511,7 +487,6 @@ public final class RecipeTreeScreen extends Screen {
          RecipeTreeScreen.MNode n = new RecipeTreeScreen.MNode(item, part, plan, p, depth);
          path.add(item);
 
-         // One child per plan part, in order, so the cost ledger can pair them.
          for (RecipeTree.Part in : plan.parts()) {
             n.children.add(build(tree, in.item(), in, null, depth + 1, path, p, budget));
          }
@@ -576,7 +551,6 @@ public final class RecipeTreeScreen extends Screen {
          String t = RecipeTree.amountText(in.item(), in.count());
          int color = -1;
          if (remaining != null) {
-            // Progress counts what has to be at hand, so expected amounts are rounded up.
             long total = RecipeTree.ceil(in.count());
             long done = total - RecipeTree.ceil(remaining.getOrDefault(in.item(), 0.0));
             if (done < total) {
@@ -597,11 +571,9 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private Component levelsText() {
-      // Levels are ingredient rows: the goal's own row is not one.
       return Component.literal((this.nodeHeight - 1) + "/" + (this.fullHeight - 1));
    }
 
-   /** Rows with every fold and the level cap ignored. */
    private static int fullHeight(RecipeTreeScreen.MNode n) {
       int i = 0;
       if (n.plan != null) {
@@ -632,7 +604,6 @@ public final class RecipeTreeScreen extends Screen {
 
       levelCap = vis + 1 >= this.fullHeight ? Integer.MAX_VALUE : vis + 1;
       this.relayout();
-      // Manual folds above the bottom row can hide every deeper row: open the shallowest ones until one more row shows.
       while (this.nodeHeight <= vis) {
          List<RecipeTreeScreen.MNode> folded = new ArrayList<>();
          collectFolded(this.root, folded);
@@ -668,7 +639,6 @@ public final class RecipeTreeScreen extends Screen {
          return;
       }
 
-      // A choice not built yet (several wheel steps in one frame) counts from itself, not from the old tree.
       TeiDisplay shown = RESOLUTIONS.containsKey(n.item) && CYCLED.contains(n.item) ? RESOLUTIONS.get(n.item) : (n.plan != null ? n.plan.display() : null);
       int cur = shown != null ? list.indexOf(shown) : -1;
       int next = cur < 0 ? (steps > 0 ? 0 : list.size() - 1) : Math.floorMod(cur + steps, list.size());
@@ -679,15 +649,12 @@ public final class RecipeTreeScreen extends Screen {
          return;
       }
 
-      // Picking a removed recipe by hand brings it back.
       Set<Object> ex = EXCLUDED.get(n.item);
       if (ex != null && ex.remove(exclusionKey(d)) && ex.isEmpty()) {
          EXCLUDED.remove(n.item);
       }
 
       CYCLED.add(n.item);
-      // Big trees take a while to build and to write out: one rebuild per frame however fast the wheel turns, the
-      // file once the wheel has stopped.
       RESOLUTIONS.put(n.item, d);
       if (goal != null && n.item == TreeKey.of(goalStack)) {
          goal = d;
@@ -699,7 +666,6 @@ public final class RecipeTreeScreen extends Screen {
       this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
    }
 
-   /** Steps a tag slot to another of its items, for every tree; the rebuild waits for the next frame. */
    private void pickTag(List<Object> alts, Object current, int steps) {
       Object shown = TAG_PICKS.getOrDefault(alts, current);
       int at = alts.indexOf(shown);
@@ -710,7 +676,6 @@ public final class RecipeTreeScreen extends Screen {
       }
 
       if (next == alts.getFirst()) {
-         // The first item is what an unpicked slot uses anyway.
          TAG_PICKS.remove(alts);
       } else {
          TAG_PICKS.put(alts, next);
@@ -722,7 +687,6 @@ public final class RecipeTreeScreen extends Screen {
       this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
    }
 
-   /** A node fed from the tag slot {@code alts}, nearest the goal. */
    @Nullable
    private RecipeTreeScreen.MNode nodeWithAlts(List<Object> alts) {
       if (this.root == null) {
@@ -743,7 +707,6 @@ public final class RecipeTreeScreen extends Screen {
       return null;
    }
 
-   /** The node showing {@code item}, nearest the goal; null if the tree no longer has it. */
    @Nullable
    private RecipeTreeScreen.MNode nodeOf(Object item) {
       if (this.root == null) {
@@ -768,7 +731,6 @@ public final class RecipeTreeScreen extends Screen {
       TeiDisplay d = n.plan.display();
       EXCLUDED.computeIfAbsent(n.item, k -> new HashSet<>()).add(exclusionKey(d));
       if (RESOLUTIONS.get(n.item) == d) {
-         // A pick of the removed recipe would keep it in the tree.
          CYCLED.remove(n.item);
          putResolution(n.item, null);
       } else {
@@ -793,7 +755,6 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   /** {@code amount} whole items of {@code n}, times {@code factor} for chances (see {@link RecipeTree.Ledger}). */
    private RecipeTreeScreen.Volume addNodes(RecipeTreeScreen.MNode n, long count, double factor, int depth) {
       double amount = count * factor;
       if (n.expanded()) {
@@ -802,7 +763,6 @@ public final class RecipeTreeScreen extends Screen {
          double down = factor / (double)n.plan.outputChance();
 
          for (RecipeTreeScreen.MNode c : n.children) {
-            // Kept ingredients are needed once, whatever the batch count.
             RecipeTreeScreen.Volume v = c.part.kept()
                ? this.addNodes(c, c.part.count(), 1.0, depth + 1)
                : this.addNodes(c, runs * c.part.count(), down * c.part.chance(), depth + 1);
@@ -918,10 +878,8 @@ public final class RecipeTreeScreen extends Screen {
             }
          }
 
-         // Edits only change what Auto picks: while Auto is off the button stays plain.
          boolean edited = autoResolve && edited();
          boolean autoHover = mx >= this.ax && mx < this.ax + this.aw && my >= this.by && my < this.by + this.bh;
-         // Blue marks an Auto that no longer follows the planner alone.
          int ac = autoHover ? -8414721 : (edited ? 0xFF55AAFF : (autoResolve ? -11141291 : -1));
          int ay0 = this.by + 2;
          int ay1 = this.by + this.bh - 3;
@@ -933,13 +891,11 @@ public final class RecipeTreeScreen extends Screen {
          int atc = edited ? 0xFF55AAFF : (autoResolve ? -11141291 : -5592406);
          g.drawString(this.font, autoText, this.ax + 5, this.by + this.bh / 2 - 4, atc, true);
          g.drawString(this.font, this.levelsText(), this.lx + 5, this.by + this.bh / 2 - 4, this.overLevels(mx, my) ? -8349185 : -5592406, true);
-         // Row numbers left of everything, the deepest shown row at the bottom.
          int left = this.lx;
          for (RecipeTreeScreen.Node n : this.nodes) {
             left = Math.min(left, n.x - n.width / 2);
          }
 
-         // Level 1 is the goal's direct ingredients; the goal's row has no number.
          for (int row = 1; row < this.nodeHeight; row++) {
             String num = String.valueOf(row);
             g.drawString(this.font, num, left - 8 - this.font.width(num), row * 40 - 4, -10066330, false);
@@ -975,7 +931,6 @@ public final class RecipeTreeScreen extends Screen {
          }
 
          if (hasShiftDown() && hover.node != null && !hover.node.item.equals(this.cycled)) {
-            // Like EMI: holding shift previews what shift-click would pick from the inventory.
             shown = autoPick(hover.node.item);
             if (shown != null) {
                lines.add(Component.translatable("tei.tree.auto_pick", shown.category().title()).withStyle(ChatFormatting.AQUA));
@@ -1178,17 +1133,14 @@ public final class RecipeTreeScreen extends Screen {
          int my = this.treeY(mouseY);
          RecipeTreeScreen.Hover h = this.hoverAt(mouseX, mouseY);
          if (autoResolve && h != null && h.node != null && h.node.plan != null && h.node.part != null && button == 0 && hasControlDown()) {
-            // Ctrl + click: middle click already pans, and plain or shift clicks pick recipes.
             this.exclude(h.node);
             return true;
          } else if (h != null && h.node != null && h.node.plan != null && button == 1 && hasShiftDown()) {
-            // EMI: shift + right click clears the recipe chosen for this node.
             setResolution(h.node.item, null);
             this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             this.rebuildTree();
             return true;
          } else if (h != null && h.node != null && button == 0 && hasShiftDown()) {
-            // EMI: shift + left click picks a recipe automatically, preferring what the inventory can craft.
             TeiDisplay pick = autoPick(h.node.item);
             if (pick != null) {
                setResolution(h.node.item, pick);
@@ -1227,13 +1179,31 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   /**
-    * EMI's preferred recipe: craftable from the inventory first, then the default recipe, then crafting-table
-    * recipes, then the earliest category.
-    */
    @Nullable
+   private static Object pickItem;
+   private static Object pickIndex;
+   private static int pickInventory = -1;
+   private static int pickState = -1;
+   private static TeiDisplay pickResult;
+
    private static TeiDisplay autoPick(Object item) {
       RecipeIndex index = IndexManager.get();
+      net.minecraft.client.player.LocalPlayer me = net.minecraft.client.Minecraft.getInstance().player;
+      int invTimes = me == null ? -1 : me.getInventory().getTimesChanged();
+      if (item.equals(pickItem) && index == pickIndex && invTimes == pickInventory && stateVersion == pickState) {
+         return pickResult;
+      }
+
+      TeiDisplay result = computeAutoPick(item, index);
+      pickItem = item;
+      pickIndex = index;
+      pickInventory = invTimes;
+      pickState = stateVersion;
+      pickResult = result;
+      return result;
+   }
+
+   private static TeiDisplay computeAutoPick(Object item, RecipeIndex index) {
       List<ItemStack> inv = new ArrayList<>();
       net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
       if (player != null) {
@@ -1323,7 +1293,6 @@ public final class RecipeTreeScreen extends Screen {
       return ps;
    }
 
-   /** Counts of every item in the player's main inventory, used as already-gathered progress. */
    public static Map<Object, Long> inventory() {
       Map<Object, Long> inv = new HashMap<>();
       net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
@@ -1338,14 +1307,9 @@ public final class RecipeTreeScreen extends Screen {
       return inv;
    }
 
-   /** One crafting step or missing material of the current tree, as shown on the sidebar in crafting mode. */
    public static record Step(ItemStack stack, @Nullable TeiDisplay display, long remaining, long total, long batches) {
    }
 
-   /**
-    * Steps still left in the tree after taking the player's inventory into account.
-    * Recipes come first (deepest first, like crafting order), then raw materials still to gather.
-    */
    public static List<Step> remainingSteps(Map<Object, Long> inventory) {
       RecipeTreeScreen.MNode root = buildRoot();
       if (root == null || root.plan == null) {
@@ -1365,7 +1329,6 @@ public final class RecipeTreeScreen extends Screen {
       java.util.Collections.reverse(recipes);
 
       for (Entry<TeiDisplay, double[]> e : recipes) {
-         // Expected runs and items are rounded up: that is what still has to be crafted at least.
          long remaining = RecipeTree.ceil(e.getValue()[0]);
          if (remaining > 0L) {
             long total = Math.max(remaining, RecipeTree.ceil(e.getValue()[1]));
@@ -1397,7 +1360,6 @@ public final class RecipeTreeScreen extends Screen {
          TeiDisplay d = n.plan.display();
          double[] now = st.get(n);
          double[] orig = st0.get(n);
-         // Expected items per run: a chanced output yields less on average.
          double per = n.plan.outputCount() * (double)n.plan.outputChance();
          double[] acc = out.computeIfAbsent(d, k -> new double[3]);
          outputs.putIfAbsent(d, n.item);
@@ -1422,7 +1384,6 @@ public final class RecipeTreeScreen extends Screen {
       return l;
    }
 
-   /** Chance, kept and expected-amount notes for a hovered node or cost entry. */
    private void addTreeLines(List<Component> lines, RecipeTreeScreen.Hover hover) {
       RecipeTreeScreen.MNode n = hover.node;
       if (hover.category) {
@@ -1479,7 +1440,6 @@ public final class RecipeTreeScreen extends Screen {
       } else {
          int mx = this.treeX(mouseX);
          int my = this.treeY(mouseY);
-         // Folding a row reshapes the tree and moves the counter: the wheel stays with it while it keeps turning.
          if (this.root != null && (this.overLevels(mx, my) || System.currentTimeMillis() < this.levelsWheelUntil)) {
             this.levelsWheelUntil = System.currentTimeMillis() + 500L;
             for (int i = 0; i < Math.abs(amount); i++) {
@@ -1504,7 +1464,6 @@ public final class RecipeTreeScreen extends Screen {
                this.pickTag(target.part.alts(), target.item, -amount);
             }
 
-            // Alt + wheel belongs to tag picks, as Shift + wheel to recipes.
             return true;
          }
 
@@ -1513,16 +1472,13 @@ public final class RecipeTreeScreen extends Screen {
             RecipeTreeScreen.Hover h = this.hoverAt(mouseX, mouseY);
             RecipeTreeScreen.MNode target = h != null && h.node != null ? h.node : null;
             if (target == null && this.cycleTarget != null) {
-               // The tree moved under the cursor after the last step: keep cycling the same item.
                target = this.nodeOf(this.cycleTarget);
             }
 
             if (target != null) {
-               // Wheel down steps to the next recipe.
                this.cycle(target, -amount);
             }
 
-            // Shift + wheel never zooms: on a big tree it kept sliding into the zoom between nodes.
             return true;
          }
 
@@ -1640,17 +1596,14 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private static final class MNode implements RecipeTree.TreeNode {
-      /** A {@link TreeKey}: Item, or Fluid. */
       final Object item;
       final ItemStack stack;
-      /** How the parent recipe uses this node; null for the goal. */
       @Nullable
       final RecipeTree.Part part;
       @Nullable
       final RecipeTree.Plan plan;
       final List<RecipeTreeScreen.MNode> children = new ArrayList<>();
       final String path;
-      /** Row in the tree, 0 for the goal. */
       final int depth;
 
       MNode(Object item, @Nullable RecipeTree.Part part, @Nullable RecipeTree.Plan plan, String path, int depth) {

@@ -131,6 +131,22 @@ import org.jetbrains.annotations.Nullable;
 
 public final class CatalogPlugin extends SlicedBridge {
    private static List<IModPlugin> plugins;
+   static final Map<net.minecraft.world.item.Item, java.util.function.Function<ItemStack, Object>> SUBTYPES = new java.util.concurrent.ConcurrentHashMap<>();
+
+   static {
+      dev.lorp.tei.core.RecipeIndex.subtypeKey = st -> {
+         java.util.function.Function<ItemStack, Object> f = SUBTYPES.get(st.getItem());
+         if (f == null) {
+            return null;
+         }
+
+         try {
+            return f.apply(st);
+         } catch (Throwable t) {
+            return null;
+         }
+      };
+   }
    public static volatile Set<ResourceLocation> covered = Set.of();
    public static volatile Set<String> viewerPluginMods = Set.of();
    public static volatile Set<ResourceLocation> coveredRecipes = Set.of();
@@ -346,7 +362,6 @@ public final class CatalogPlugin extends SlicedBridge {
       modIngredients.clear();
       this.managerPlugins.clear();
       this.typedManagerPlugins.clear();
-      // Session state published to shared registries: it would otherwise outlive the world until the next build.
       TeiAliases.clearSource("jei");
       CategoryWorkstations.set("jei", Map.of());
       CatalogHandlers.transfer = Map.of();
@@ -361,7 +376,6 @@ public final class CatalogPlugin extends SlicedBridge {
       IndexManager.markDirty();
    }
 
-   /** Sets up the registrations and returns the plugin calls as steps, so they can run spread over several frames. */
    private ArrayDeque<Runnable> registerPlugins(List<IModPlugin> list) {
       ArrayDeque<Runnable> steps = new ArrayDeque<>();
       this.cats.clear();
@@ -374,7 +388,19 @@ public final class CatalogPlugin extends SlicedBridge {
       this.typedManagerPlugins.clear();
       IJeiHelpers helpers = this.helpers();
       IIngredientManager ingredients = ingredientManager();
-      ISubtypeRegistration subtypes = CatalogProxy.of(ISubtypeRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers));
+      SUBTYPES.clear();
+      ISubtypeRegistration subtypes = CatalogProxy.of(ISubtypeRegistration.class, Map.of("getJeiHelpers", (px, a) -> helpers, "registerSubtypeInterpreter", (px, a) -> {
+         if (a != null && a.length == 3 && a[1] instanceof net.minecraft.world.item.Item item) {
+            Object interpreter = a[2];
+            if (interpreter instanceof mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter<?> si) {
+               SUBTYPES.put(item, st -> ((mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter<ItemStack>)si).getSubtypeData(st, mezz.jei.api.ingredients.subtypes.UidContext.Recipe));
+            } else if (interpreter instanceof mezz.jei.api.ingredients.subtypes.IIngredientSubtypeInterpreter<?> li) {
+               SUBTYPES.put(item, st -> ((mezz.jei.api.ingredients.subtypes.IIngredientSubtypeInterpreter<ItemStack>)li).apply(st, mezz.jei.api.ingredients.subtypes.UidContext.Recipe));
+            }
+         }
+
+         return null;
+      }));
       modIngredients.clear();
       this.extraStacks.clear();
       IModIngredientRegistration modIngredientReg = CatalogProxy.of(IModIngredientRegistration.class, Map.of("register", (px, a) -> {
@@ -1146,8 +1172,6 @@ public final class CatalogPlugin extends SlicedBridge {
             CategoryIcons.register(info.id(), (g, x, y) -> g.blit(infoIcon, x, y, 48.0F, 72.0F, 16, 16, 256, 256));
             int i = 0;
             Map<String, CatalogPlugin.Info> merged = new LinkedHashMap<>();
-            // Pages with the same text: stacks are appended in order, skipping ones already present (same item and
-            // components). The hash set answers "already present" directly instead of rescanning the list per stack.
             Map<String, List<ItemStack>> mergedStacks = new HashMap<>();
             Map<String, Set<ItemStack>> mergedSeen = new HashMap<>();
 
@@ -1303,8 +1327,6 @@ public final class CatalogPlugin extends SlicedBridge {
       }
    }
 
-   // Ad Astra blits its machine art (main panel plus a separate 7px bottom-edge strip) outside the size its categories report (4px above, shifted sideways per category):
-   // the art itself, plus 3px so the frame bevel (which starts 1px outside the box) sits exactly 4px from it on every side, is the recipe's real box.
    private static final java.util.Map<String, int[]> AD_ASTRA_ART = java.util.Map.of(
       "AlloyingCategory", new int[]{-2, -4, 184, 117},
       "CompressingCategory", new int[]{-1, -4, 184, 111},
@@ -2027,8 +2049,6 @@ public final class CatalogPlugin extends SlicedBridge {
             s = this.gridSlotByTei.get(slot);
          }
 
-         // Every non-input/output JEI role becomes a TEI catalyst, but render-only slots (machine icons, decorations)
-         // are not ingredients at all and JEI never marks them.
          return s != null ? s.role == mezz.jei.api.recipe.RecipeIngredientRole.CATALYST : TeiDisplay.super.catalystMark(slot);
       }
 
@@ -2327,7 +2347,6 @@ public final class CatalogPlugin extends SlicedBridge {
          }
       }
 
-      /** The lines a mod's slot tooltip callbacks add (Modern Industrialization: "Not consumed", chances). */
       private List<Component> callbackLines(CatalogLayout.Slot s) {
          List<Component> lines = new ArrayList<>();
          if (s.tooltipCallbacks.isEmpty()) {
@@ -2352,10 +2371,6 @@ public final class CatalogPlugin extends SlicedBridge {
 
       private final Map<CatalogLayout.Slot, Boolean> fluidKept = new IdentityHashMap<>();
 
-      /**
-       * A fluid input the recipe keeps, told the same way as for items (a "not consumed" line from the mod). Fluid slots
-       * are drawn apart from item slots, so they need the corner mark of their own. Asked once per slot.
-       */
       private boolean fluidNotConsumed(CatalogLayout.Slot s) {
          return this.fluidKept.computeIfAbsent(s, k -> {
             for (Component c : this.callbackLines(k)) {
@@ -2393,10 +2408,6 @@ public final class CatalogPlugin extends SlicedBridge {
          }
       }
 
-      /**
-       * A line TEI adds itself to a slot some mods leave bare: AgriCraft's mutation result seed shows how likely the
-       * mutation is (the recipe's own chance, 0..1).
-       */
       @Nullable
       private static java.lang.reflect.Method agriChance;
 
@@ -2589,7 +2600,6 @@ public final class CatalogPlugin extends SlicedBridge {
                int w = sx.fluidRenderer ? sx.fluidW : 16;
                int h = sx.fluidRenderer ? sx.fluidH : 16;
                if (relX >= sx.x && relX < sx.x + w && relY >= sx.y && relY < sx.y + h) {
-                  // The mod's own slot lines too: "Not consumed", chances.
                   List<Component> fluidLines = new ArrayList<>(CatalogFluids.tooltip(sx));
                   fluidLines.addAll(this.callbackLines(sx));
                   return fluidLines;

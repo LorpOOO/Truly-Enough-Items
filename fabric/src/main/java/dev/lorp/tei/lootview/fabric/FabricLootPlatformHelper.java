@@ -21,7 +21,6 @@ public class FabricLootPlatformHelper implements IPlatformHelper {
    public static Provider PROVIDER = null;
    private List<IPlugin> plugins;
 
-   /** The built-in loot view plugin plus every "tei_lootview" entrypoint (Fabric has no annotation scan). */
    @NotNull
    @Override
    public synchronized List<IPlugin> getPlugins() {

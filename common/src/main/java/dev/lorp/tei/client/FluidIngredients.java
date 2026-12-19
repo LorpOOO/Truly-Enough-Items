@@ -64,7 +64,6 @@ public final class FluidIngredients {
       return out;
    }
 
-   /** The fluid a filled container item holds (a bucket's contents), or null; for looking up the fluid's recipes too. */
    @Nullable
    public static Fluid containedFluid(ItemStack stack) {
       if (!stack.isEmpty() && stack.getItem() instanceof net.minecraft.world.item.BucketItem bucket) {

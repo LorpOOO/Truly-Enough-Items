@@ -83,7 +83,6 @@ public final class PackConfigScreen extends Screen {
    private final List<Object> ownedOriginals = new ArrayList<>();
    private PackConfigScreen.Tab tab = lastTab;
    private final List<PackConfigScreen.Entry> entries = new ArrayList<>();
-   // The category order list is long: folded until opened.
    private final Set<String> collapsedIds = new HashSet<>(Set.of("category_order"));
    @Nullable
    private AbstractWidget focusedWidget;
@@ -502,7 +501,6 @@ public final class PackConfigScreen extends Screen {
             }
             break;
          case CATEGORIES:
-            // TEI's own recipe sources: switched off ones are not built at all (unlike hidden categories below).
             PackConfigScreen.Header teiHead = new PackConfigScreen.Header(
                "tei_recipes", Component.translatable("tei.pack.tei_recipes"), true, Component.translatable("tei.pack.tei_recipes.tip")
             );
@@ -526,7 +524,6 @@ public final class PackConfigScreen extends Screen {
                teiLast.endGroup = true;
             }
 
-            // The order of the recipe screen's tabs, as the player wants it (JEI/REI category order).
             PackConfigScreen.Header orderHead = new PackConfigScreen.Header(
                "category_order", Component.translatable("tei.pack.category_order"), true, Component.translatable("tei.pack.category_order.tip")
             );
@@ -958,7 +955,6 @@ public final class PackConfigScreen extends Screen {
       }
    }
 
-   /** A recipe category with up/down buttons that move it in the recipe screen's tab order. */
    private final class OrderRow extends PackConfigScreen.Entry {
       final TeiCategory category;
       final Button up;

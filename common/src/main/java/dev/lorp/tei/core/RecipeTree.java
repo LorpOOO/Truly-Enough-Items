@@ -30,15 +30,12 @@ import org.jetbrains.annotations.Nullable;
 
 public final class RecipeTree {
    private static final int MAX_DEPTH = 24;
-   /** Keys are {@link TreeKey}s: an Item, or a Fluid for fluid carrier stacks. */
    public static volatile Function<Object, ResourceLocation> defaultRecipe = item -> null;
    private final RecipeIndex index;
    private static final double EPS = 1.0E-6;
-   /** Display chosen per craftable key; plans are made from it on demand (see {@link #plan}). */
    private final Map<Object, TeiDisplay> plans;
    private final Map<Object, RecipeTree.Cost> costCache = new ConcurrentHashMap<>();
    private final Map<Object, Optional<TeiDisplay>> replanned = new ConcurrentHashMap<>();
-   // Filled once in the constructor, then only read (also from parallel streams), so a plain primitive set is enough.
    private final LongOpenHashSet edges;
    private volatile int visibilityVersion = RecipeVisibility.version();
 
@@ -132,7 +129,6 @@ public final class RecipeTree {
       return null;
    }
 
-   /** Displays that output {@code key}: by item, or by the fluid's carrier stack. */
    private static int[] outputIndices(RecipeIndex index, Object key) {
       if (key instanceof Item item) {
          return index.outputIndices(item);
@@ -166,7 +162,6 @@ public final class RecipeTree {
    private static final Map<RecipeIndex, it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay>> FLUID_POS =
       new com.google.common.collect.MapMaker().weakKeys().makeMap();
 
-   /** Which of a slot's alternatives full plans use (the tree screen's tag picks); null or a null answer: the first. */
    @Nullable
    public static volatile java.util.function.Function<List<Object>, Object> slotPick;
 
@@ -174,10 +169,6 @@ public final class RecipeTree {
       return planOf(item, d, true);
    }
 
-   /**
-    * One batch of {@code d} as seen from {@code item}. The light form (used while the index is built on worker threads)
-    * skips chances, kept marks and remainders, since those ask display tooltips and item code that expect the client thread.
-    */
    @Nullable
    private static RecipeTree.Plan planOf(Object item, TeiDisplay d, boolean full) {
       if (item == null || item == ModIngredientStacks.CARRIER) {
@@ -210,7 +201,6 @@ public final class RecipeTree {
          }
 
          boolean catalyst = s.role() == TeiSlot.Role.CATALYST;
-         // Only marked catalysts are ingredients: machines listed beside a recipe and JEI render-only slots are not.
          if (catalyst && !catalystMark(d, s)) {
             continue;
          }
@@ -222,7 +212,6 @@ public final class RecipeTree {
          }
 
          ItemStack rep = s.stacks().getFirst();
-         // A slot that takes any of several items (a tag): the player may have picked which one the tree uses.
          List<Object> alts = List.of();
          if (full && s.stacks().size() > 1) {
             List<Object> distinct = new ArrayList<>();
@@ -271,7 +260,6 @@ public final class RecipeTree {
             ItemStack r = remainderOf(rep);
             if (!r.isEmpty()) {
                if (r.getItem() == rep.getItem()) {
-                  // A tool that stays in the grid: EMI treats it as a catalyst.
                   kept = true;
                } else {
                   rem = TreeKey.of(r);
@@ -293,7 +281,6 @@ public final class RecipeTree {
       List<RecipeTree.Input> list = new ArrayList<>(inputs.size());
       inputs.reference2LongEntrySet().forEach(e -> list.add(new RecipeTree.Input(e.getKey(), e.getLongValue())));
       if (!full) {
-         // Light plans only feed the loop check in choose(), which reads inputs.
          return new RecipeTree.Plan(d, out, List.copyOf(list), 1.0F, List.of());
       }
 
@@ -312,7 +299,6 @@ public final class RecipeTree {
       parts.add(p);
    }
 
-   /** Per slot: {chance, kept}. Both come from tooltips on some adapters, so they are read once per slot. */
    private static final Map<TeiSlot, float[]> FACTS = new com.google.common.collect.MapMaker().weakKeys().concurrencyLevel(4).makeMap();
 
    private static float[] facts(TeiDisplay d, TeiSlot s) {
@@ -330,7 +316,6 @@ public final class RecipeTree {
 
       boolean kept = false;
       if (s.role() == TeiSlot.Role.INPUT) {
-         // A 0% consumption chance means the same as a not-consumed mark.
          kept = chance <= 0.0F || catalystMark(d, s) || notConsumedNote(d, s);
       }
 
@@ -359,7 +344,6 @@ public final class RecipeTree {
       }
    }
 
-   /** Mods without a catalyst role say "Not consumed" in the slot tooltip (same check as the slot corner mark). */
    private static boolean notConsumedNote(TeiDisplay d, TeiSlot s) {
       try {
          for (Component c : d.slotTooltip(s)) {
@@ -437,7 +421,6 @@ public final class RecipeTree {
       return new RecipeTree.Cost(c.materials(), c.leftovers(), truncated[0]);
    }
 
-   /** Expands {@code item} along the default plans, cutting loops and very deep or wide trees. */
    private RecipeTree.TreeNode resolve(Object item, @Nullable RecipeTree.Plan forced, int depth, Set<Object> path, int[] budget, boolean[] truncated) {
       budget[0]--;
       RecipeTree.Plan p = forced != null ? forced : this.plan(item);
@@ -459,7 +442,6 @@ public final class RecipeTree {
       return new RecipeTree.Resolved(item, p, children);
    }
 
-   /** Formats an expected amount: whole amounts as usual, fractional ones with "≈" like EMI's chanced costs. */
    public static String amountText(Object key, double amount) {
       if (isWhole(amount)) {
          return TreeKey.amountText(key, Math.round(amount));
@@ -484,7 +466,6 @@ public final class RecipeTree {
       return Math.abs(v - Math.rint(v)) < EPS;
    }
 
-   /** Rounds an expected amount up to what has to be at hand, ignoring float noise. */
    public static long ceil(double v) {
       return (long)Math.ceil(v - EPS);
    }
@@ -493,30 +474,18 @@ public final class RecipeTree {
       public static final RecipeTree.Cost NONE = new RecipeTree.Cost(List.of(), List.of(), false);
    }
 
-   /** {@code item} is a {@link TreeKey}: an Item, or a Fluid (count in mB). */
    public static record Input(Object item, long count) {
    }
 
-   /** An expected amount of a {@link TreeKey}; fractional when chances are involved. */
    public static record Amount(Object item, double count) {
    }
 
-   /**
-    * One ingredient of a batch. {@code chance} is the consume chance, {@code kept} marks catalysts and inputs that are
-    * not consumed (needed once per tree), and {@code remainder} is what a consumed input leaves behind (an empty bucket).
-    */
-   /** {@code alts}: the items the slot accepts when it takes several (a tag), in shown order; empty otherwise. */
    public static record Part(Object item, long count, float chance, boolean kept, @Nullable Object remainder, long remainderCount, List<Object> alts) {
    }
 
-   /**
-    * {@code inputs} are the consumed inputs per batch with chances ignored (quick per-item costs); {@code parts} are every
-    * ingredient with its chance, kept mark and remainder. {@code outputChance} is the average chance to get the output.
-    */
    public static record Plan(TeiDisplay display, long outputCount, List<RecipeTree.Input> inputs, float outputChance, List<RecipeTree.Part> parts) {
    }
 
-   /** A step of a resolved tree: {@code children} line up with {@code plan.parts()}; no plan or no children is a raw material. */
    public interface TreeNode {
       Object item();
 
@@ -529,18 +498,10 @@ public final class RecipeTree {
    private static record Resolved(Object item, @Nullable RecipeTree.Plan plan, List<RecipeTree.TreeNode> children) implements RecipeTree.TreeNode {
    }
 
-   /**
-    * EMI-like expected cost of a resolved tree. Amounts stay whole (batches are rounded up as in game) while a factor
-    * carries chances: an output made with chance p needs 1/p runs, an input consumed with chance p costs p per run.
-    * Kept ingredients are needed once and come back as leftovers, so later steps reuse them; crafting remainders are
-    * credited as leftovers too, so later needs of the same item are served from them first.
-    */
    public static final class Ledger {
       public final Map<Object, Double> raw = new LinkedHashMap<>();
       public final Map<Object, Double> surplus = new LinkedHashMap<>();
-      /** Items some step keeps (catalysts, not-consumed inputs). */
       public final Set<Object> kept = new ReferenceOpenHashSet<>();
-      /** Per node when tracking: {expected amount needed, amount taken from stock or leftovers, expected runs}. */
       @Nullable
       public final Map<RecipeTree.TreeNode, double[]> stats;
 
@@ -580,7 +541,6 @@ public final class RecipeTree {
             if (factor == 1.0 && isWhole(have)) {
                amount -= Math.round(have);
             } else {
-               // Partly covered by an expected (fractional) leftover: keep whole batches, scale the expectation.
                factor *= (desired - have) / desired;
             }
          }
@@ -593,7 +553,6 @@ public final class RecipeTree {
          }
 
          long runs = (amount + p.outputCount() - 1L) / p.outputCount();
-         // An output made with chance p needs 1/p as many runs on average.
          double down = factor / (double)p.outputChance();
          if (st != null) {
             st[2] = runs * down;
@@ -616,7 +575,6 @@ public final class RecipeTree {
             }
          }
 
-         // Remainders appear as the batches run, so only needs after this step can use them (as in EMI).
          for (int i = 0; i < count; i++) {
             RecipeTree.Part part = parts.get(i);
             if (!part.kept() && part.remainder() != null && part.remainderCount() > 0L) {
@@ -625,7 +583,6 @@ public final class RecipeTree {
          }
       }
 
-      /** A kept ingredient is needed once per tree: gathered or crafted the first time, then given back for later steps. */
       private void keep(RecipeTree.TreeNode n, long count) {
          this.kept.add(n.item());
          this.need(n, count, 1.0);

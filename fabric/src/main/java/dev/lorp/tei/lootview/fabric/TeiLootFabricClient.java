@@ -10,7 +10,6 @@ import dev.lorp.tei.lootview.network.StartMessage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
-/** The client half of the bundled the loot view on Fabric, apart so a dedicated server never loads it. */
 public final class TeiLootFabricClient {
    private TeiLootFabricClient() {
    }

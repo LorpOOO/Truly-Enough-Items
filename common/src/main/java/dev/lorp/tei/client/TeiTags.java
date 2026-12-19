@@ -239,7 +239,6 @@ public final class TeiTags {
       }
 
       if (!untranslated.isEmpty()) {
-         // One line instead of one warning per tag (packs easily have hundreds), and each tag only once per session
          untranslated.sort(null);
          TrulyEnoughItems.LOGGER.warn("[TEI] {} untranslated tag(s): #{}", untranslated.size(), String.join(", #", untranslated));
          TrulyEnoughItems.LOGGER.info("[TEI]  Tag warning can be disabled in the config, EMI docs describe how to add a translation or exclude tags.");
@@ -446,7 +445,6 @@ public final class TeiTags {
    }
 
    private static final Direction[] DIRECTIONS = Direction.values();
-   // Render thread only; reseeded before every getQuads call, so sharing it is invisible.
    private static final RandomSource MODEL_RANDOM = RandomSource.create();
 
    public static boolean renderModel(GuiGraphics g, TagKey<?> tag, int x, int y) {

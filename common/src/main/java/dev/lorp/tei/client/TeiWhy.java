@@ -12,10 +12,6 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * {@code /tei why <item id | @modid>}: tells why items are or are not in TEI's item list (not in the index, removed by a
- * JEI plugin, hidden by an EMI/KubeJS filter, by config/tei/hidden.json or by the player).
- */
 public final class TeiWhy {
    private static final int MAX_LINES = 40;
 

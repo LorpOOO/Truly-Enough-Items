@@ -43,7 +43,6 @@ import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.material.Fluid;
 
 public final class FabricPlatform implements Platform {
-   /** JEI on Fabric counts fluids in droplets, TEI in millibuckets. */
    private static final long DROPLETS_PER_MB = FluidConstants.BUCKET / 1000L;
 
    @Override
@@ -96,10 +95,6 @@ public final class FabricPlatform implements Platform {
       return RegistryOps.create(JsonOps.INSTANCE, registries);
    }
 
-   /**
-    * The bundled data is written for NeoForge ({@code neoforge:conditions}); Fabric does not read that key, so it is
-    * evaluated here, as are Fabric's own {@code fabric:load_conditions}. A failing condition gives an empty Optional.
-    */
    @Override
    public <T> Codec<Optional<T>> conditionalCodec(Codec<T> codec) {
       return Codec.of(codec.<Optional<T>>comap(o -> o.orElseThrow()), new com.mojang.serialization.Decoder<Optional<T>>() {
@@ -216,13 +211,11 @@ public final class FabricPlatform implements Platform {
 
    @Override
    public Block strippedBlock(Block block) {
-      // Fabric's StrippableBlockRegistry writes into this same map.
       return AxeItem.STRIPPABLES.get(block);
    }
 
    @Override
    public List<Platform.BrewingMix> extraBrewingRecipes(PotionBrewing brewing) {
-      // Fabric's brewing API adds plain vanilla mixes, which the brewing category already reads.
       return List.of();
    }
 
@@ -231,10 +224,6 @@ public final class FabricPlatform implements Platform {
       return DefaultCustomIngredients.components(Ingredient.of(stack.getItem()), stack.getComponentsPatch());
    }
 
-   /**
-    * Fabric has no annotation scan: plugins come from entrypoints ("tei", "jei_mod_plugin" like JEI, "emi" like EMI).
-    * The classes are only named here; the plugin manager creates them.
-    */
    @Override
    public List<Platform.PluginCandidate> plugins(Platform.PluginKind kind) {
       String key = switch (kind) {

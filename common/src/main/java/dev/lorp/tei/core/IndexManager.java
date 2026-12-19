@@ -39,7 +39,6 @@ public final class IndexManager {
    private static volatile boolean building;
    private static volatile boolean dirty;
    private static final List<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
-   /** Consecutive failed builds; one automatic retry, then wait for the next real change. */
    private static int failedBuilds;
    @Nullable
    private static IndexManager.Build pending;
@@ -48,15 +47,10 @@ public final class IndexManager {
    private static long lastSliceAt;
    private static volatile boolean itemsOnly;
    private static int itemsOnlyGen = -1;
-   /** Building the index on the world-loading screen (and holding that screen until it is done). */
    static final boolean JOIN_LOADING = false;
-   /** Main-thread budget per frame while the world-loading screen is up: nothing else needs those frames. */
    private static final long LOADING_SLICE_NS = 150000000L;
-   /** Longest the join screen is kept open for TEI after the world itself is ready. */
    private static final long JOIN_HOLD_LIMIT_NS = 90000000000L;
-   /** How long a fresh join waits for the server's recipes before building without them. */
    private static final long RECIPE_WAIT_LIMIT_NS = 10000000000L;
-   /** Set on login until the first full index of that world is in: the join screen stays up meanwhile. */
    private static volatile boolean joinHold;
    private static long joinedAt;
    private static boolean recipesSinceJoin;
@@ -76,12 +70,10 @@ public final class IndexManager {
       return building;
    }
 
-   /** Something asked for a rebuild that has not started yet (e.g. waiting for an update burst to settle). */
    public static boolean isDirty() {
       return dirty;
    }
 
-   /** Runs every swap listener; one that throws must not stop the others (TeiClient, CatalogRuntime, ...). */
    private static void fireSwap() {
       for (Runnable l : LISTENERS) {
          try {
@@ -96,14 +88,9 @@ public final class IndexManager {
       LISTENERS.add(listener);
    }
 
-   /** When the index was last marked dirty: a burst of updates (a /reload sends tags, recipes, loot...) builds once. */
    private static volatile long dirtyAt;
    private static final long SETTLE_NS = 750000000L;
 
-   /**
-    * Data some source is still receiving right after an update (TEI's loot tables after a /reload): a rebuild in play
-    * waits for it instead of publishing an index without it and building again when it lands.
-    */
    public static volatile java.util.function.BooleanSupplier waitForData = () -> false;
 
    public static void markDirty() {
@@ -111,7 +98,6 @@ public final class IndexManager {
       dirtyAt = System.nanoTime();
    }
 
-   /** A world was joined: build its index on the loading screen, before the player can move. */
    public static void onJoin() {
       dirty = true;
       dirtyAt = System.nanoTime();
@@ -129,12 +115,10 @@ public final class IndexManager {
       dirtyAt = System.nanoTime();
       recipesSinceJoin = true;
       if (joinHold) {
-         // The recipes are the last thing the build needs: start right away instead of on the next client tick.
          tick();
       }
    }
 
-   /** Whether the world-loading screen should stay up because TEI's first index of this world is not ready. */
    public static boolean holdJoinScreen() {
       if (!joinHold) {
          return false;
@@ -146,7 +130,6 @@ public final class IndexManager {
       }
    }
 
-   /** Progress of the running build for the loading screen, 0..1. */
    public static float progress() {
       IndexManager.Build b = pending;
       if (b != null) {
@@ -178,7 +161,6 @@ public final class IndexManager {
       building = false;
       joinHold = false;
       recipesSinceJoin = false;
-      // The finished future holds the last built index; a stale build still running just completes unreferenced.
       background = null;
 
       for (ITeiPlugin p : PluginManager.plugins()) {
@@ -199,12 +181,10 @@ public final class IndexManager {
             slice(mc);
          }
       } else if (dirty && !building && mc.level != null && mc.player != null && mc.getConnection() != null) {
-         // A fresh join gets its recipes right after the login packet: wait for them, or the index is built twice.
          if (joinHold && !recipesSinceJoin && System.nanoTime() - joinedAt < RECIPE_WAIT_LIMIT_NS) {
             return;
          }
 
-         // In play, let the rest of an update burst arrive first instead of rebuilding for each part of it.
          if (!joinHold && current != RecipeIndex.EMPTY && System.nanoTime() - dirtyAt < SETTLE_NS) {
             return;
          }
@@ -251,7 +231,6 @@ public final class IndexManager {
       pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), enabledPlugins());
    }
 
-   /** Every plugin except TEI's own recipe sources switched off in the pack settings. */
    private static List<ITeiPlugin> enabledPlugins() {
       List<ITeiPlugin> all = PluginManager.plugins();
       List<ITeiPlugin> out = new ArrayList<>(all.size());
@@ -391,7 +370,6 @@ public final class IndexManager {
    }
 
    private static void publishItemsOnly(Minecraft mc, IndexManager.Build b) {
-      // Behind the join screen nobody sees an early item list: skip that extra build and its one-second wait.
       if (current.displays().isEmpty() && !joinHold) {
          int gen = b.gen;
          List<ItemStack> items = b.collected;
@@ -492,7 +470,6 @@ public final class IndexManager {
                      }
                   } else {
                      if (itemsOnly && itemsOnlyGen == gen) {
-                        // Same build, same world state: keep the tooltip text the items-only index already computed.
                         index.search().adoptTooltips(current.search());
                      }
 
@@ -512,11 +489,6 @@ public final class IndexManager {
       background = f;
    }
 
-   /**
-    * Rebuilding the creative tabs here makes the creative screen's own rebuild a no-op, and that rebuild is where vanilla
-    * feeds the creative search trees. Feed them the same way, or the creative search box finds nothing (seen when
-    * joining a server in survival and switching to creative later).
-    */
    private static void refreshCreativeSearch(Minecraft mc, RegistryAccess access) {
       try {
          ClientPacketListener conn = mc.getConnection();
@@ -524,7 +496,6 @@ public final class IndexManager {
             SessionSearchTrees trees = conn.searchTrees();
 
             for (CreativeModeTab tab : CreativeModeTabs.allTabs()) {
-               // The platform skips tabs without a search box.
                dev.lorp.tei.platform.ClientServices.CLIENT.updateCreativeSearch(trees, access, tab, List.copyOf(tab.getDisplayItems()));
             }
          }

@@ -11,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** NeoForge's ScreenEvent.CharacterTyped.Pre (Fabric API only has key events): the item list search box types here. */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
    @Shadow

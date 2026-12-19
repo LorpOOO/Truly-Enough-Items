@@ -27,7 +27,6 @@ public final class TransferNetwork {
       Net.toServer(TransferNetwork.FillPayload.TYPE, TransferNetwork.FillPayload.CODEC, "1", (payload, ctx) -> ctx.enqueueWork(() -> apply(payload, ctx)));
    }
 
-   /** Game tick of each player's last accepted fill, so a client cannot queue more than one per tick. */
    private static final java.util.Map<java.util.UUID, Long> LAST_FILL = new java.util.concurrent.ConcurrentHashMap<>();
 
    private static void apply(TransferNetwork.FillPayload p, Net.Context ctx) {
@@ -188,7 +187,6 @@ public final class TransferNetwork {
                   grabbed += taken.getCount();
                   s.set(ItemStack.EMPTY);
                } else {
-                  // Slot.remove goes through the container (extractItem for item handlers); never mutate getItem() in place.
                   taken = s.remove(wanted);
                   grabbed += taken.getCount();
                }

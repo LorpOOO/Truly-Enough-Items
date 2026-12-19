@@ -15,7 +15,6 @@ public class TradeLevelWidget extends ListWidget {
    @Nullable
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      // No marker: the trades hang straight off the parent line.
       return null;
    }
 }

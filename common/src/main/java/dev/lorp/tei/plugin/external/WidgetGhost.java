@@ -14,7 +14,6 @@ public final class WidgetGhost {
    private WidgetGhost() {
    }
 
-   /** TEI's fluid entries are carrier items: hand them over as the fluid itself (MI locks a tank slot to it). */
    private static EmiStack ghostStack(ItemStack stack) {
       EmiStack s = WidgetPlugin.indexStack(stack);
       return s != null ? s : EmiStack.of(stack);

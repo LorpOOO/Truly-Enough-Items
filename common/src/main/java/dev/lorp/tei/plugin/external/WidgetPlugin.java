@@ -111,7 +111,6 @@ public final class WidgetPlugin extends SlicedBridge {
    private final Map<MenuType<?>, List<EmiRecipeHandler<?>>> handlers = new HashMap<>();
    private final List<Entry<Class<?>, EmiDragDropHandler<?>>> dragDrop = new ArrayList<>();
    private final List<Predicate<EmiStack>> disabled = new ArrayList<>();
-   // disableStack(stack) entries, also kept in `disabled`; the index filter looks these up by key instead of testing each one.
    private final Map<Predicate<EmiStack>, EmiStack> disabledExact = new IdentityHashMap<>();
    private final List<Predicate<EmiStack>> removedFromIndex = new ArrayList<>();
    private String currentMod = "unknown";
@@ -189,7 +188,6 @@ public final class WidgetPlugin extends SlicedBridge {
       TeiAliases.clearSource("emi");
       VanillaPlugin.init();
       EmiComparisonDefaults.comparisons = Map.of();
-      // Plugin calls run as steps from prepareStep, spread over several frames
       ArrayDeque<Runnable> steps = new ArrayDeque<>();
       EmiInitRegistry init = new WidgetPlugin.InitRegistry();
 
@@ -223,7 +221,6 @@ public final class WidgetPlugin extends SlicedBridge {
          }
 
          if (key != null) {
-            // s.equals(exact) can only hold when the keys are equal, so only same-key entries need testing.
             exactByKey.computeIfAbsent(key, k -> new ArrayList<>()).add(exact);
          } else {
             indexFilters.add(p);
@@ -337,7 +334,6 @@ public final class WidgetPlugin extends SlicedBridge {
       return out;
    }
 
-   /** The EMI recipe a TEI display stands for, when it is one. */
    @Nullable
    public static EmiRecipe emiRecipeOf(@Nullable TeiDisplay d) {
       return WidgetDisplay.emiRecipeOf(d);
@@ -461,8 +457,6 @@ public final class WidgetPlugin extends SlicedBridge {
 
          if (cat != null && cat.getId() != null && !SKIPPED_CATEGORIES.contains(cat.getId().toString()) && !filtered(r, filters)) {
             ResourceLocation teiCat = idMap.getOrDefault(cat.getId(), cat.getId());
-            // Mods that ship both plugins often name the JEI type "ns:jei/path" and the EMI category "ns:path"
-            // (AgriCraft): the same category twice. The JEI one is kept.
             if (jeiCovered.contains(teiCat) || jeiPrefixed.computeIfAbsent(teiCat, c -> {
                ResourceLocation alt = ResourceLocation.tryBuild(c.getNamespace(), "jei/" + c.getPath());
                return alt != null && jeiCovered.contains(alt);
@@ -559,7 +553,6 @@ public final class WidgetPlugin extends SlicedBridge {
       this.decorators.clear();
       this.addedStacks.clear();
       EmiRecipes.recipeIds = new IdentityHashMap<>();
-      // Session state published to shared registries: it would otherwise outlive the world until the next build.
       EmiRecipes.manager = new EmiRecipes.Manager(List.of(), Map.of(), List.of());
       EmiRecipes.categoryIds = Map.of();
       RecipeIndex.removalFilter = null;
@@ -761,7 +754,6 @@ public final class WidgetPlugin extends SlicedBridge {
       private final Map<EmiRecipe, ResourceLocation> teiIds = new IdentityHashMap<>();
       private final Map<ResourceLocation, ResourceLocation> catIds = new HashMap<>();
       private final Set<String> shownMods = new HashSet<>();
-      /** Displays already built per game recipe + exact contents: see {@link #copyOf}. */
       private final Map<String, ResourceLocation> seen = new HashMap<>();
       private int copies;
       private int order = 400;
@@ -838,7 +830,6 @@ public final class WidgetPlugin extends SlicedBridge {
                String key = copyKey(r, d);
                ResourceLocation kept = key == null ? null : this.seen.putIfAbsent(key, id);
                if (kept != null) {
-                  // Same game recipe shown the same way again: one of the lookup copies some mods register.
                   this.teiIds.put(r, kept);
                   this.copies++;
                   return false;
@@ -871,13 +862,6 @@ public final class WidgetPlugin extends SlicedBridge {
          }
       }
 
-      /**
-       * Sophisticated Storage registers each of its recipes several times over for EMI (5000+ in a pack): copies that
-       * differ only in which inputs or outputs EMI may look them up by, laid out the same. TEI finds recipes by the
-       * shown slots, so those are one recipe twice: same game recipe, same category, the same slots holding the same
-       * stacks. Variants that show other stacks (another wood type) keep their own entry. Null: no game recipe to tie
-       * copies to, kept as is.
-       */
       @Nullable
       private static String copyKey(EmiRecipe r, WidgetDisplay d) {
          net.minecraft.world.item.crafting.RecipeHolder<?> backing;
@@ -949,10 +933,6 @@ public final class WidgetPlugin extends SlicedBridge {
       }
    }
 
-   /**
-    * Info pages with the same text: ingredients are appended in order, skipping ones equal to an earlier one. Equal
-    * ingredients always share stack count and first stack key, so only that bucket is compared instead of the whole list.
-    */
    private static final class InfoMerge {
       final List<EmiIngredient> stacks;
       private final Map<WidgetPlugin.InfoMerge.Bucket, List<EmiIngredient>> buckets = new HashMap<>();

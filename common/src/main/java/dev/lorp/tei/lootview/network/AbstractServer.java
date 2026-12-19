@@ -66,7 +66,6 @@ public abstract class AbstractServer {
    private final List<LootDataChunkMessage> chunks = new ArrayList<>();
    private final FakeLootDataManager fakeLootDataManager = new FakeLootDataManager();
 
-   /** The encoded loot payload of the last server; dropped when that server stops. */
    public void clearChunks() {
       this.lastSync.clear();
       this.chunks.clear();
@@ -76,10 +75,6 @@ public abstract class AbstractServer {
       return this.fakeLootDataManager;
    }
 
-   /**
-    * Reads and encodes every loot table. A failure is logged and leaves the previous data in place instead of escaping into
-    * the server start / reload path, and the per-run state is always cleaned up.
-    */
    public final void readLootTables(Holder manager) {
       try {
          this.doReadLootTables(manager);
@@ -151,7 +146,6 @@ public abstract class AbstractServer {
       serverRegistry.getTooltipCache().clear();
    }
 
-   /** Last time each player was sent the loot data; a request is cheap but the response is megabytes. */
    private final java.util.Map<java.util.UUID, Long> lastSync = new java.util.concurrent.ConcurrentHashMap<>();
    private static final long SYNC_COOLDOWN_MS = 2000L;
 

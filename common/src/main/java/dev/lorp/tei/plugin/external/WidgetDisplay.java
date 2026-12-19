@@ -53,20 +53,12 @@ final class WidgetDisplay implements TeiDisplay {
    private final int width;
    private final int naturalHeight;
    private int height;
-   /** The recipe draws past a shortened height (e.g. an LDLib2 UI sized to the full display): keep it whole, scaled. */
    private boolean fullHeight;
-   /**
-    * LDLib2's ModularUIEMIRecipe keeps its UI in a cache that drops (and tears down, onRemoved) an entry 10 s after the
-    * last lookup. EMI asks for widgets every time it shows a page; TEI builds them once, so it kept drawing a UI LDLib2
-    * had already closed: multiblock scenes, names and slot lists came out empty. The getter is looked up again before
-    * each draw, which keeps the entry alive while shown and rebuilds the widgets when LDLib2 hands out a new UI.
-    */
    @Nullable
    private java.lang.reflect.Method uiGetter;
    private boolean uiGetterResolved;
    @Nullable
    private Object builtUi;
-   /** The LDLib2 UI was rebuilt from scratch on the render thread (the first one may come from the indexer). */
    private boolean freshUi;
    private final List<EmiRecipeDecorator> decorators;
    private final List<Widget> widgets = new ArrayList<>();
@@ -86,7 +78,6 @@ final class WidgetDisplay implements TeiDisplay {
       return this.recipe;
    }
 
-   /** The EMI recipe a TEI display stands for, when it is one. */
    @org.jetbrains.annotations.Nullable
    public static EmiRecipe emiRecipeOf(@org.jetbrains.annotations.Nullable dev.lorp.tei.api.TeiDisplay d) {
       return d instanceof WidgetDisplay ed ? ed.recipe : null;
@@ -134,19 +125,14 @@ final class WidgetDisplay implements TeiDisplay {
       this.tree = supportsTree;
       this.build(this.currentHeight());
       if (!this.tree && category == dev.lorp.tei.plugin.vanilla.VanillaPlugin.CRAFTING && this.hasRole(TeiSlot.Role.INPUT) && this.hasRole(TeiSlot.Role.OUTPUT)) {
-         // Mods split one crafting recipe into lookup copies (Sophisticated Storage: one indexes only the inputs, one
-         // only the output) and EMI's default then says "no tree", or they turn it off outright. On the crafting grid the
-         // slots still show the whole recipe, so it gets the tree and default buttons like any other crafting recipe.
          this.tree = true;
       }
       if (!this.fullHeight && this.height < this.naturalHeight && this.widgetsBottom() > this.height) {
-         // Widgets that ignore the holder's height (LDLib2 lays its UI out at getDisplayHeight) would be cut by the frame.
          this.fullHeight = true;
          this.build(this.naturalHeight);
       }
    }
 
-   /** Evicts this recipe's UI from LDLib2's cache, so the next lookup creates a new one. */
    private void dropCachedUi() {
       for (Class<?> c = this.recipe.getClass(); c != null; c = c.getSuperclass()) {
          if (c.getName().equals("com.lowdragmc.lowdraglib2.integration.xei.emi.ModularUIEMIRecipe")) {
@@ -165,7 +151,6 @@ final class WidgetDisplay implements TeiDisplay {
       }
    }
 
-   /** The LDLib2 UI this recipe would show now (touching LDLib2's cache), or null for other recipes. */
    @Nullable
    private Object currentUi() {
       if (!this.uiGetterResolved) {
@@ -649,7 +634,6 @@ final class WidgetDisplay implements TeiDisplay {
          return TeiDisplay.super.catalystMark(slot);
       }
 
-      // EMI marks only slots flagged as catalysts; an item merely listed in getCatalysts() (often the machine) is not.
       try {
          return sw.tei$isCatalyst();
       } catch (Throwable e) {
@@ -684,14 +668,8 @@ final class WidgetDisplay implements TeiDisplay {
       }
    }
 
-   /** Grid cells (bits 0..8) to draw empty, computed once per widget list; -1 = not yet. */
    private int gridFill = -1;
 
-   /**
-    * Mod crafting recipes shown in the crafting category often add slots only for the cells they use (Sophisticated
-    * Storage's dye and upgrade recipes: two slots in a column). Draw the rest of the 3x3 grid empty, so they read like
-    * every other crafting recipe. Only when the inputs already sit on that grid.
-    */
    private void drawCraftingGrid(GuiGraphics g, int x, int y) {
       if (this.category != dev.lorp.tei.plugin.vanilla.VanillaPlugin.CRAFTING) {
          return;
@@ -718,10 +696,8 @@ final class WidgetDisplay implements TeiDisplay {
                && b.x() < 54 && b.y() < 54) {
                used |= 1 << (b.y() / 18 * 3 + b.x() / 18);
             } else if (w instanceof SlotWidget && b.width() == 18 && b.height() == 18 && !inGrid) {
-               // an 18px slot elsewhere: not a plain 3x3 layout
                ok = false;
             } else if (inGrid) {
-               // The arrow, result or anything else of a compact layout sits where the empty cells would go.
                ok = false;
             }
          }
@@ -747,8 +723,6 @@ final class WidgetDisplay implements TeiDisplay {
       } else {
          Object ui = this.currentUi();
          if (ui != null && !this.freshUi) {
-            // MBD2's pattern preview builds its multiblock scene when the UI is created; created during indexing it
-            // came out empty. Start over here, on the render thread, the way EMI creates it when a page is shown.
             this.freshUi = true;
             this.dropCachedUi();
             this.build(want);
@@ -785,9 +759,6 @@ final class WidgetDisplay implements TeiDisplay {
                   }
 
                   if (w.getClass().getName().equals(LDLIB2_WIDGET)) {
-                     // LDLib2 maps its scissor rectangles to the screen itself; TEI's pose-mapped scissor (meant
-                     // for its own scaled recipes) moved them a second time, clipping away the name, the parts list
-                     // and the multiblock scene.
                      int saved = dev.lorp.tei.client.gui.DisplayRenderer.poseScissor;
                      dev.lorp.tei.client.gui.DisplayRenderer.poseScissor = 0;
 
@@ -886,11 +857,6 @@ final class WidgetDisplay implements TeiDisplay {
    @Nullable
    private static java.lang.reflect.Method ldlibGetWidget;
 
-   /**
-    * The GUI listener of an LDLib2 UI embedded in an EMI recipe. EMI never routes input to widgets itself here: LDLib2
-    * mixes into EMI's RecipeScreen to pass clicks, releases, drags, scrolls and keys to the UI with screen coordinates.
-    * That class does not exist under TEI, so TEI does the same, otherwise buttons, drop-downs and scenes stay dead.
-    */
    @Nullable
    private static GuiEventListener ldlibListener(Widget w) {
       if (!w.getClass().getName().equals(LDLIB2_WIDGET)) {
@@ -917,7 +883,6 @@ final class WidgetDisplay implements TeiDisplay {
       }
    }
 
-   /** The mouse in GUI (screen) coordinates, which LDLib2 maps into its UI through the pose it was last drawn with. */
    private static double[] screenMouse() {
       net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
       double x = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
@@ -969,7 +934,6 @@ final class WidgetDisplay implements TeiDisplay {
             try {
                if (w.getBounds().contains(rx, ry)) {
                   double[] m = screenMouse();
-                  // Claimed even when the UI ignores it, so the release and drags come back to this display.
                   ldlib.mouseClicked(m[0], m[1], button);
                   this.cachedX = Integer.MIN_VALUE;
                   return true;
@@ -1025,7 +989,6 @@ final class WidgetDisplay implements TeiDisplay {
                      this.cachedX = Integer.MIN_VALUE;
                   }
 
-                  // The UI owns the wheel over it (zooming a scene must not also flip recipe pages).
                   return true;
                }
             } catch (Throwable ignored) {

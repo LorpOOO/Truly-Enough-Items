@@ -63,7 +63,6 @@ public class NeoForgePlugin implements IPlugin {
       registry.registerConditionTooltip(CanItemPerformAbility.class, NeoForgePlugin::getCanToolPerformActionTooltip);
       registry.registerConditionTooltip(LootTableIdCondition.class, NeoForgePlugin::getLootTableIdTooltip);
       registry.registerLootModifiers(NeoForgePlugin::registerLootModifiers);
-      // NeoForge's fixed-price trade listing: getOffer ignores the trader and the random source.
       registry.registerItemListing(
          net.neoforged.neoforge.common.BasicItemListing.class,
          (utils, listing, condition) -> dev.lorp.tei.lootview.plugin.common.trades.TradeUtils.getNode(

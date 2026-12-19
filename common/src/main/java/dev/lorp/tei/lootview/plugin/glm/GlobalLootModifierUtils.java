@@ -235,10 +235,6 @@ public class GlobalLootModifierUtils {
       }, predicate) : Optional.empty();
    }
 
-   /**
-    * Items a rule names in its own data (outside its conditions, which only say where it applies): what it adds, shown
-    * as items instead of a bare marker. Every string that is a registered item id counts, as mods name the field freely.
-    */
    static List<net.minecraft.world.item.Item> itemsIn(com.google.gson.JsonElement json) {
       java.util.LinkedHashSet<net.minecraft.world.item.Item> out = new java.util.LinkedHashSet<>();
       collectItems(json, out, 0);

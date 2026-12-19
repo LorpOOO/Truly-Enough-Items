@@ -8,7 +8,6 @@ import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
 
-/** Fabric wants an id on every reload listener; this gives one to a plain vanilla listener. */
 public final class FabricReloadListeners {
    private FabricReloadListeners() {
    }

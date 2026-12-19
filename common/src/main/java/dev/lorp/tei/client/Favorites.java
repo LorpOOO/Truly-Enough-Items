@@ -55,7 +55,6 @@ public final class Favorites {
    }
 
    public static void reset() {
-      // save() is a no-op until ensureLoaded() runs again, so dropping the decoded stacks cannot touch the file.
       registries = null;
       version++;
       ENTRIES.clear();
@@ -145,7 +144,6 @@ public final class Favorites {
    }
 
    public static void clear() {
-      // "Unpin all" is one click: keep the previous list as favorites.json.cleared.bak so it can be restored by hand.
       try {
          Path f = file();
          if (Files.isRegularFile(f)) {
@@ -216,10 +214,6 @@ public final class Favorites {
       }
    }
 
-   /**
-    * Time / weather / game mode entries (like REI's TimeFavoriteEntry): an icon item carrying the command in its custom
-    * data, so they are saved, compared and moved like any other favorite.
-    */
    public static final List<String> SPECIAL_ACTIONS = List.of(
       "time:day", "time:noon", "time:night", "time:midnight",
       "weather:clear", "weather:rain", "weather:thunder",
@@ -252,7 +246,6 @@ public final class Favorites {
       return Component.translatable("tei.favorites.special." + action.replace(':', '.'));
    }
 
-   /** The action of a time/weather/game mode entry, or null for an ordinary stack. */
    @Nullable
    public static String actionOf(ItemStack stack) {
       CustomData data = stack.get(DataComponents.CUSTOM_DATA);
@@ -264,7 +257,6 @@ public final class Favorites {
       return tag.contains(ACTION_KEY, 8) ? tag.getString(ACTION_KEY) : null;
    }
 
-   /** For tooltips; running goes through Cheats' configurable command templates. */
    public static String commandOf(String action) {
       String[] p = action.split(":", 2);
       return switch (p[0]) {

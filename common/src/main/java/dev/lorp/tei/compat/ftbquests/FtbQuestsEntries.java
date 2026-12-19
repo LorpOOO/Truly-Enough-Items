@@ -19,10 +19,6 @@ final class FtbQuestsEntries {
    static record QuestEntry(long id, Component title, ItemStack icon, List<FtbQuestsEntries.TaskItems> tasks, List<FtbQuestsEntries.RewardSlot> rewards) {
    }
 
-   /**
-    * One reward slot. Several stacks = the quest gives one of them (a choice or random table), cycled in the slot;
-    * min/max per stack = how many it gives (FTB's count .. count + random bonus).
-    */
    static record RewardSlot(List<ItemStack> stacks, int[] min, int[] max, @org.jetbrains.annotations.Nullable Component note) {
       static RewardSlot single(ItemStack s, int min, int max) {
          return new RewardSlot(List.of(s), new int[]{min}, new int[]{max}, null);

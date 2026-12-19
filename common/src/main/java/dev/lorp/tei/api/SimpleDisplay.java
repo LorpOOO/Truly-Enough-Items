@@ -21,6 +21,11 @@ public class SimpleDisplay implements TeiDisplay {
    private final SimpleDisplay.Background background;
    @Nullable
    private final SimpleDisplay.Overlay overlay;
+   @Nullable
+   private volatile List<TeiSlot> placed;
+   private volatile int placedVersion = -1;
+   private final boolean menuOwned;
+   private final boolean treeUsable;
 
    protected SimpleDisplay(SimpleDisplay.Builder b) {
       this.width = b.width;
@@ -32,6 +37,8 @@ public class SimpleDisplay implements TeiDisplay {
       this.slots = List.copyOf(b.slots);
       this.decorators = List.copyOf(b.decorators);
       this.tooltips = List.copyOf(b.tooltips);
+      this.menuOwned = b.menuOwned;
+      this.treeUsable = b.treeUsable;
    }
 
    public static SimpleDisplay.Builder builder(TeiCategory category, @Nullable ResourceLocation id) {
@@ -51,7 +58,20 @@ public class SimpleDisplay implements TeiDisplay {
 
    @Override
    public List<TeiSlot> slots() {
-      return this.slots;
+      TeiMenus.Menu m = this.menuOwned ? null : TeiMenus.get(this.category.id());
+      if (m == null) {
+         return this.slots;
+      }
+
+      int v = TeiMenus.version();
+      List<TeiSlot> placed = this.placed;
+      if (placed == null || this.placedVersion != v) {
+         placed = TeiMenus.place(m, this.slots);
+         this.placed = placed;
+         this.placedVersion = v;
+      }
+
+      return placed;
    }
 
    @Override
@@ -80,9 +100,21 @@ public class SimpleDisplay implements TeiDisplay {
 
    @Override
    public void render(GuiGraphics graphics, Font font, int x, int y, int mouseX, int mouseY, long tick) {
-      for (SimpleDisplay.Decorator d : this.decorators) {
-         d.render(graphics, font, x, y, mouseX, mouseY, tick);
+      TeiMenus.Menu m = this.menuOwned ? null : TeiMenus.get(this.category.id());
+      if (m == null || !m.replaceDecorations()) {
+         for (SimpleDisplay.Decorator d : this.decorators) {
+            d.render(graphics, font, x, y, mouseX, mouseY, tick);
+         }
       }
+   }
+
+   public boolean menuOwned() {
+      return this.menuOwned;
+   }
+
+   @Override
+   public boolean usableForRecipeTree() {
+      return this.treeUsable;
    }
 
    @Override
@@ -110,6 +142,8 @@ public class SimpleDisplay implements TeiDisplay {
       private final List<SimpleDisplay.TooltipArea> tooltips = new ArrayList<>();
       private int width = -1;
       private int height = -1;
+      private boolean menuOwned;
+      private boolean treeUsable = true;
       @Nullable
       private SimpleDisplay.Background background;
       @Nullable
@@ -148,6 +182,16 @@ public class SimpleDisplay implements TeiDisplay {
       public SimpleDisplay.Builder size(int width, int height) {
          this.width = width;
          this.height = height;
+         return this;
+      }
+
+      public SimpleDisplay.Builder recipeTree(boolean usable) {
+         this.treeUsable = usable;
+         return this;
+      }
+
+      public SimpleDisplay.Builder menuOwned() {
+         this.menuOwned = true;
          return this;
       }
 

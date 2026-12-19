@@ -33,7 +33,7 @@ import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
-final class CatalogFluids {
+public final class CatalogFluids {
    private static final int TEX = 16;
    private static final int MIN_FLUID_HEIGHT = 1;
 
@@ -120,6 +120,22 @@ final class CatalogFluids {
          g.pose().translate(0.0F, 0.0F, 150.0F);
          drawTiled(g, x, y, width, height, color, (int)scaled, sprite);
          g.pose().popPose();
+      }
+   }
+
+   public static void drawArea(GuiGraphics g, TeiFluidStack fluid, int x, int y, int width, int height, long capacity) {
+      long scaled = capacity <= 0L ? (long)height : fluid.getAmount() * height / capacity;
+      if (fluid.getAmount() > 0 && scaled < 1L) {
+         scaled = 1L;
+      }
+
+      if (scaled > (long)height) {
+         scaled = (long)height;
+      }
+
+      TextureAtlasSprite sprite = ClientServices.CLIENT.fluidSprite(fluid);
+      if (sprite != null) {
+         drawTiled(g, x, y, width, height, ClientServices.CLIENT.fluidTint(fluid), (int)scaled, sprite);
       }
    }
 

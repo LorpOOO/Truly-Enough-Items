@@ -4,20 +4,16 @@ plugins {
 
 base.archivesName = "truly-enough-items-common-${minecraft_version}"
 
-// The JEI and EMI APIs keep their own package names (other mods' plugins call them), so they live in their own folder.
-sourceSets.main.java.srcDirs 'src/api/jei', 'src/api/emi'
-
 neoForge {
-    // Vanilla Minecraft with Mojang names, no NeoForge: the common code must build against this alone.
     neoFormVersion = neo_form_version
     accessTransformers.from(file('src/main/resources/META-INF/accesstransformer.cfg'))
 }
 
 dependencies {
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     compileOnly 'org.spongepowered:mixin:0.8.5'
     compileOnly 'org.ow2.asm:asm-tree:9.7.1'
     compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
-    // Optional compat targets: compiled against, never shipped.
     compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }
     compileOnly("dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}") { transitive = false }
     compileOnly('curse.maven:architectury-api-419699:5786327') { transitive = false }

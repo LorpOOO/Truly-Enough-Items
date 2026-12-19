@@ -17,7 +17,6 @@ public class EmptyWidget implements IWidget {
 
    public EmptyWidget(IWidgetUtils ignoredUtils, IDataNode entry, RelativeRect rect, int ignoredMaxWidth) {
       this.bounds = rect;
-      // The chest has no slot frame of its own: 2px of air keep it off the framed slots that follow it.
       this.bounds.setDimensions(20, 18);
       this.widget = WidgetUtils.getEmptyWidget(rect, entry);
    }

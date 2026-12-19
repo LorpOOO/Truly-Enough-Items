@@ -22,10 +22,6 @@ public interface TeiDisplay {
 
    List<TeiSlot> slots();
 
-   /**
-    * The game recipe behind this display when there is one (an EMI recipe's backing recipe, a JEI recipe that is a
-    * RecipeHolder). Filling a crafting grid uses it instead of the shown slots, which can be generated or cycling.
-    */
    @org.jetbrains.annotations.Nullable
    default net.minecraft.world.item.crafting.RecipeHolder<?> backingRecipe() {
       return null;
@@ -46,11 +42,9 @@ public interface TeiDisplay {
    default void mouseDragged(double relX, double relY, int button, double dx, double dy) {
    }
 
-   /** The button pressed over this display (after mouseClicked returned true) was released. */
    default void mouseReleased(double relX, double relY, int button) {
    }
 
-   /** A key pressed while this display is on the shown page; true when the display used it. */
    default boolean keyPressed(int key, int scan, int mods) {
       return false;
    }
@@ -67,12 +61,10 @@ public interface TeiDisplay {
       return this.category().height();
    }
 
-   /** Visible area {x, y, w, h} relative to the display origin, when the art doesn't match width()/height(). */
    default int[] bounds() {
       return new int[]{0, 0, this.width(), this.height()};
    }
 
-   /** Count text drawn on a slot's shown stack instead of its own count (e.g. a range "1-4"); null = default. */
    @Nullable
    default String amountLabel(TeiSlot slot, net.minecraft.world.item.ItemStack shown) {
       return null;
@@ -130,10 +122,6 @@ public interface TeiDisplay {
       return null;
    }
 
-   /**
-    * A fluid slot the display draws itself (so it has no hoverable stack in {@link #slots()}), as a slot whose stacks are
-    * the fluid carriers. Lets the recipe screen open recipes/uses for it without changing how it is drawn.
-    */
    @Nullable
    default TeiSlot fluidSlotAt(int relX, int relY) {
       return null;
@@ -143,18 +131,10 @@ public interface TeiDisplay {
       return List.of();
    }
 
-   /**
-    * Whether a slot gets the "not consumed" corner mark. By default every catalyst does; adapters narrow it to what
-    * the source viewer itself marks (JEI render-only slots, EMI slots not flagged as catalysts).
-    */
    default boolean catalystMark(TeiSlot slot) {
       return slot.role() == TeiSlot.Role.CATALYST;
    }
 
-   /**
-    * Whether input slots show the crafting-remainder mark. Crafting remainders only apply in crafting grids, so a
-    * tool that stays in the grid is still consumed by a machine recipe; like EMI, only crafting categories show it.
-    */
    default boolean showsRemainders() {
       return this.category().id().getPath().endsWith("crafting");
    }

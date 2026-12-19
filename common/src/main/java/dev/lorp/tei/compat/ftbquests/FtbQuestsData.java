@@ -32,7 +32,6 @@ import net.minecraft.world.item.Items;
 
 final class FtbQuestsData {
    private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
-   /** Non-item rewards (XP, commands, currency, stages...) shown as their quest-book icon, titled as in the book. */
    private static final ModIngredientStacks.Handler REWARD = new ModIngredientStacks.Handler() {
       @Override
       public void render(GuiGraphics g, Object ingredient) {
@@ -125,7 +124,6 @@ final class FtbQuestsData {
          }
       }
 
-      // Every item task points at an item that does not exist in this pack: FTB itself only shows "?" for it.
       if (unresolved && tasks.isEmpty()) {
          return null;
       } else {
@@ -135,7 +133,6 @@ final class FtbQuestsData {
             rewardStacks(r, rewards, missing);
          }
 
-         // A quest that gives nothing is not a recipe: TEI shows only quests with at least one reward
          if (rewards.isEmpty()) {
             return null;
          } else {
@@ -149,10 +146,6 @@ final class FtbQuestsData {
       }
    }
 
-   /**
-    * FTB Quests replaces an item it cannot parse (unknown id, or components that no longer decode) with its "?" missing
-    * item, named after the original id. Recover the plain item while that id still exists; EMPTY when it does not.
-    */
    private static ItemStack resolve(ItemStack s, Map<String, ItemStack> missing) {
       if (s.isEmpty() || !(s.getItem() instanceof MissingItem)) {
          return s;
@@ -173,7 +166,6 @@ final class FtbQuestsData {
       }
    }
 
-   /** A quest without its own title is named after its first task, i.e. after the missing item's raw description. */
    private static Component title(Component title, Map<String, ItemStack> missing) {
       String t = title.getString();
 
@@ -202,7 +194,6 @@ final class FtbQuestsData {
          if (crate != null) {
             out.add(FtbQuestsEntries.RewardSlot.single(crate.createStack(), 1, 1));
          } else if (table != null) {
-            // "All table" gives every entry: separate slots. Choice / random / loot give one entry: one slot cycling them.
             boolean all = r instanceof dev.ftb.mods.ftbquests.quest.reward.AllTableReward;
             List<ItemStack> stacks = new ArrayList<>();
             List<int[]> ranges = new ArrayList<>();
@@ -255,7 +246,6 @@ final class FtbQuestsData {
    private static java.lang.reflect.Field randomBonusField;
    private static boolean randomBonusMissing;
 
-   /** ItemReward gives count + random(0..randomBonus); FTB has no getter for the bonus. */
    private static int randomBonus(ItemReward r) {
       if (!randomBonusMissing) {
          try {

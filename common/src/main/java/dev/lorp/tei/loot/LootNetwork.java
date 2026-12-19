@@ -24,7 +24,6 @@ public final class LootNetwork {
    public static void init() {
       register();
       ServerHooks.DATAPACK_SYNC.add(LootNetwork::onDatapackSync);
-      // Like OreNetwork/StructureNetwork: the key is the server's reloadable registries, so drop both on stop.
       ServerHooks.STOPPED.add(s -> clearCache());
    }
 

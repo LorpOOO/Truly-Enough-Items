@@ -48,6 +48,16 @@ public final class LootAnalyzer {
    private LootAnalyzer() {
    }
 
+   public static List<LootInfo.Drop> dropsOf(MinecraftServer server, ResourceLocation id) {
+      net.minecraft.server.ReloadableServerRegistries.Holder regs = server.reloadableRegistries();
+      LootTable table = regs.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
+      return table == LootTable.EMPTY ? List.of() : drops(regs, table, 0);
+   }
+
+   public static List<ResourceLocation> tables(MinecraftServer server) {
+      return List.copyOf(server.reloadableRegistries().getKeys(Registries.LOOT_TABLE));
+   }
+
    public static List<LootInfo> analyze(MinecraftServer server) {
       long start = System.nanoTime();
       net.minecraft.server.ReloadableServerRegistries.Holder regs = server.reloadableRegistries();
@@ -75,8 +85,6 @@ public final class LootAnalyzer {
          try {
             LootTable table = regs.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
             if (table != LootTable.EMPTY) {
-               // Only structure loot (chests and other non-block, non-entity tables) is read on the client, by the
-               // Structures tab. Block and entity drops are already synced by the loot viewer: skip them here.
                String path = id.getPath();
                if (!blockOf.containsKey(id) && !entityOf.containsKey(id) && !path.startsWith("entities/") && !path.startsWith("blocks/")) {
                   List<LootInfo.Drop> drops = drops(regs, table, 0);

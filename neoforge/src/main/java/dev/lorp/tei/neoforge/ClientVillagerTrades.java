@@ -6,15 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
 import net.neoforged.neoforge.common.VillagerTradingManager;
 
-/**
- * NeoForge fills the villager and wandering-trader trade tables (VillagerTradesEvent / WandererTradesEvent, where mods
- * add their trades) only where server data loads. A client on a dedicated server never runs that, so it only knew the
- * vanilla trades and TEI showed no modded ones. Post the same events on such a client when the server's tags arrive
- * (its registries are synced by then), the way NeoForge does it on the server.
- */
 final class ClientVillagerTrades {
    private static boolean warned;
-   /** The connection's registries the trades were last posted for: a /reload re-sends tags, but trades are code. */
    private static java.lang.ref.WeakReference<RegistryAccess> doneFor = new java.lang.ref.WeakReference<>(null);
    private static Method wanderer;
    private static Method villagers;
@@ -24,7 +17,6 @@ final class ClientVillagerTrades {
 
    static void onServerTags(RegistryAccess access) {
       if (Minecraft.getInstance().hasSingleplayerServer()) {
-         // The integrated server already ran them in this JVM, on the same static tables.
          return;
       }
 

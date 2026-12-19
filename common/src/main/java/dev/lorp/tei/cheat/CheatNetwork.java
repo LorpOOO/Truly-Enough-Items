@@ -34,7 +34,6 @@ public final class CheatNetwork {
                return;
             }
 
-            // Same ceiling as the vanilla creative handler: never more than one full stack per request.
             stack.setCount(Math.min(stack.getCount(), stack.getMaxStackSize()));
          }
 
@@ -44,7 +43,6 @@ public final class CheatNetwork {
                player.containerMenu.broadcastChanges();
             }
          } else if (payload.mode() >= 2 && payload.mode() <= 10) {
-            // Cheat to hotbar: mode 2 + hotbar slot.
             player.getInventory().setItem(payload.mode() - 2, stack.copy());
             player.containerMenu.broadcastChanges();
          } else if (!stack.isEmpty()) {

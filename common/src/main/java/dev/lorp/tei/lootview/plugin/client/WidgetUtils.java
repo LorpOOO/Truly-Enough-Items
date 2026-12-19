@@ -77,14 +77,12 @@ public class WidgetUtils {
    @NotNull
    public static IWidget getEmptyWidget(RelativeRect rect, IDataNode node) {
       TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 18, 18, rect), 66, 0);
-      // "Nothing drops": an open, empty chest with the red sign.
       widget.tooltipText(node.getTooltip());
       return widget;
    }
 
    @NotNull
    public static IWidget getArrowWidget(RelativeRect rect, IDataNode node) {
-      // TEI's own recipe arrow, not a second copy of it.
       TextureWidget widget = new TextureWidget(TEXTURE_LOC, new RelativeRect(0, 0, 24, 18, rect), 0, 0) {
          @Override
          public void render(GuiGraphics draw, int mouseX, int mouseY) {

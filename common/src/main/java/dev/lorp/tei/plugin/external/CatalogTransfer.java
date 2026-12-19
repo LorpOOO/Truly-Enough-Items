@@ -158,7 +158,6 @@ public final class CatalogTransfer implements TransferHandler {
             return false;
          }
 
-         // Wireless terminals subclass the wired menu and bring their own MenuType.
          return menu.getClass() != cls;
       }
    }

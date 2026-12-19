@@ -15,7 +15,6 @@ import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
 
-/** The bundled the loot view on Fabric: started by TEI, not a separate mod (the NeoForge side is TeiLootMod). */
 public final class TeiLootFabric {
    public static final AbstractServer SERVER = new AbstractServer() {
       @Override
@@ -45,7 +44,6 @@ public final class TeiLootFabric {
    private TeiLootFabric() {
    }
 
-   /** NeoForge runs this in FMLCommonSetupEvent, after every mod has registered; here it waits for the game to start. */
    static synchronized void commonSetup() {
       if (!commonDone) {
          commonDone = true;
@@ -64,7 +62,6 @@ public final class TeiLootFabric {
             FabricLootPlatformHelper.PROVIDER = registries;
             return dev.lorp.tei.fabric.FabricReloadListeners.identified(TrulyEnoughItems.id("lootview_loot_data"), SERVER.getFakeLootDataManager());
          });
-      // Not SERVER_STARTING: on Fabric that runs before the levels are created, and the loot view needs the overworld.
       ServerLifecycleEvents.SERVER_STARTED.register(server -> {
          commonSetup();
          PluginManager.getInstance().registerServerEvent(server.overworld());

@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Re-reads the loot tables after /reload, as the NeoForge side does. */
 @Mixin(MinecraftServer.class)
 public class MixinMinecraftServer {
    @Inject(method = "reloadResources", at = @At("TAIL"))

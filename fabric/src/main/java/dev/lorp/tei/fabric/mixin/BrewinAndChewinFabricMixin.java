@@ -6,7 +6,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Fabric twin of BrewinAndChewinRecipeViewerMixin: Brewin' and Chewin' only shows its recipes when a viewer is loaded. */
 @Pseudo
 @Mixin(targets = "umpaz.brewinandchewin.fabric.platform.BnCPlatformHelperFabric", remap = false)
 public abstract class BrewinAndChewinFabricMixin {

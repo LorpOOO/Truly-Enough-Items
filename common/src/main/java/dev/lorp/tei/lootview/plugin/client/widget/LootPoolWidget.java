@@ -13,7 +13,6 @@ public class LootPoolWidget extends ListWidget {
 
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      // No "?" in front of a pool: what it picks and how often is already on its items.
       return null;
    }
 }

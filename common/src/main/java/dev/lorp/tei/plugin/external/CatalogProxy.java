@@ -29,7 +29,6 @@ public final class CatalogProxy {
    private CatalogProxy() {
    }
 
-   /** Interfaces TEI hands to JEI plugins as proxies. */
    private static final String[] PROXIED = {
       "mezz.jei.api.runtime.IBookmarkOverlay",
       "mezz.jei.api.gui.widgets.IDrawableWidget",
@@ -71,10 +70,6 @@ public final class CatalogProxy {
       "mezz.jei.api.ingredients.ITypedIngredient"
    };
 
-   /**
-    * Defines the proxy classes ahead of time, off the render thread: defining one on first use cost the first index
-    * build a millisecond or so each, dozens of times.
-    */
    public static void prewarm() {
       for (String n : PROXIED) {
          try {

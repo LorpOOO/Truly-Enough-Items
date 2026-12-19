@@ -37,14 +37,11 @@ public final class TeiKeys {
    public static final TeiBind NEXT_PAGE = bind("nextPage", "next_page", TeiBind.key(NONE, 0));
    public static final TeiBind PREVIOUS_PAGE = bind("previousPage", "previous_page", TeiBind.key(NONE, 0));
    public static final TeiBind TOGGLE_CHEAT_MODE = bind("toggleCheatMode", "toggle_cheat_mode", TeiBind.key(NONE, 0));
-   /** Like JEI's shareToChat: opens chat with the hovered stack's name. */
    public static final TeiBind SHARE_TO_CHAT = bind("shareToChat", "share_to_chat", TeiBind.key(NONE, 0));
-   // Recipe screen: the arrow keys used to be hard-coded for categories; Page Up/Down turn pages like JEI.
    public static final TeiBind NEXT_CATEGORY = bind("nextCategory", "next_category", TeiBind.key(262, 0));
    public static final TeiBind PREVIOUS_CATEGORY = bind("previousCategory", "previous_category", TeiBind.key(263, 0));
    public static final TeiBind NEXT_RECIPE_PAGE = bind("nextRecipePage", "next_recipe_page", TeiBind.key(267, 0));
    public static final TeiBind PREVIOUS_RECIPE_PAGE = bind("previousRecipePage", "previous_recipe_page", TeiBind.key(266, 0));
-   /** F8 like REI's export key; with shift it exports every recipe of the shown category. */
    public static final TeiBind EXPORT_RECIPE = bind("exportRecipe", "export_recipe", TeiBind.key(297, 0));
    public static final TeiBind EXPORT_CATEGORY = bind("exportCategory", "export_category", TeiBind.key(297, 4));
    public static final TeiBind PAUSE_CYCLING = bind("pauseCycling", "pause_cycling", TeiBind.key(NONE, 0));

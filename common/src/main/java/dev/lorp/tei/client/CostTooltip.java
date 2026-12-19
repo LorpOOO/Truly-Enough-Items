@@ -33,8 +33,32 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
    private static final int PADDING = 8;
    private static final int MAX_DEPTH = 16;
 
+   private static TeiDisplay lastDisplay;
+   private static Item lastItem;
+   private static Object lastIndex;
+   private static int lastVersion = -1;
+   @Nullable
+   private static CostTooltip lastResult;
+
    @Nullable
    public static CostTooltip of(TeiDisplay d, Item output) {
+      Object index = dev.lorp.tei.core.IndexManager.get();
+      int version = dev.lorp.tei.client.gui.RecipeTreeScreen.stateVersion();
+      if (d == lastDisplay && output == lastItem && index == lastIndex && version == lastVersion) {
+         return lastResult;
+      }
+
+      CostTooltip result = compute(d, output);
+      lastDisplay = d;
+      lastItem = output;
+      lastIndex = index;
+      lastVersion = version;
+      lastResult = result;
+      return result;
+   }
+
+   @Nullable
+   private static CostTooltip compute(TeiDisplay d, Item output) {
       RecipeTree.Plan plan = RecipeTree.planOf(output, d);
       if (plan != null && !plan.inputs().isEmpty()) {
          Map<Object, Long> best = null;

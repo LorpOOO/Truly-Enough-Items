@@ -79,7 +79,6 @@ public class GenericUtils {
    private static final int DOTS_WIDTH = Minecraft.getInstance().font.width("...");
    private static CompletableFuture<byte[]> teiRequestedFor;
 
-   /** On logout: the pending request holds the last server's loot payload. */
    public static void forgetRequest() {
       teiRequestedFor = null;
    }

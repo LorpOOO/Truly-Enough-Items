@@ -30,7 +30,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 
-/** Fabric client entry point: wires the same TeiClient hooks NeoForgeClient wires from NeoForge events. */
 public final class TeiFabricClient implements ClientModInitializer {
    @Override
    public void onInitializeClient() {
@@ -61,7 +60,6 @@ public final class TeiFabricClient implements ClientModInitializer {
             TeiClient.onScreenInit(screen);
          }
 
-         // Per-screen events are recreated on every init, so these are registered fresh each time.
          ScreenEvents.afterRender(screen).register((s, g, mx, my, pt) -> {
             TeiClient.onScreenRender(s, g, mx, my, pt);
             EffectScreens.onRender(s, g, mx, my);
@@ -74,11 +72,9 @@ public final class TeiFabricClient implements ClientModInitializer {
          ScreenKeyboardEvents.allowKeyPress(screen)
             .register((s, key, scan, mods) -> !CraftBinds.onKey(s, key, scan) && !TeiClient.onKey(s, key, scan, mods));
       });
-      // /tei why | view | tree: see TeiCommands.
       ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
          dev.lorp.tei.client.TeiCommands.<FabricClientCommandSource>build()
       ));
-      // The TEI's client command.
       ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
          (LiteralArgumentBuilder<FabricClientCommandSource>)ClientCommandManager.literal("tei_effects")
             .then(ClientCommandManager.literal("missingdescriptions").executes(ctx -> MissingDescriptions.run()))

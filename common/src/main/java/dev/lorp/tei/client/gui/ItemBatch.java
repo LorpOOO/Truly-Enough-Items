@@ -13,7 +13,6 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 public final class ItemBatch {
-   // Parallel arrays instead of one record per item per frame; references are nulled after every flush.
    private ItemStack[] stacks = new ItemStack[64];
    private BakedModel[] models = new BakedModel[64];
    private int[] pos = new int[128];
@@ -37,7 +36,6 @@ public final class ItemBatch {
       this.count = n + 1;
    }
 
-   /** Drops everything queued without drawing it (a display threw halfway through its slots). */
    public void discard() {
       Arrays.fill(this.stacks, 0, this.count, null);
       Arrays.fill(this.models, 0, this.count, null);

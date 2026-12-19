@@ -40,7 +40,6 @@ public final class RecipeScreenshot {
 
    private static void save(String path, TeiDisplay d, boolean announce) {
       int[] b = d.bounds();
-      // The visible box (bounds) plus its frame; recipes drawn left/above their origin stay inside the image.
       int width = b[2] + 8 + Math.max(0, d.overflowRight());
       int height = b[3] + 8;
       long tick = dev.lorp.tei.client.CycleClock.tick();
@@ -52,11 +51,9 @@ public final class RecipeScreenshot {
       }
    }
 
-   /** Images per frame while exporting a category: enough to finish quickly, few enough to keep the game responsive. */
    private static final int EXPORT_PER_FRAME = 4;
    private static boolean exporting;
 
-   /** Saves every recipe of a category under screenshots/tei/categories/<category>/, a few per frame. */
    public static void takeAll(TeiCategory category, List<TeiDisplay> displays) {
       if (exporting || displays.isEmpty()) {
          return;
@@ -151,7 +148,6 @@ public final class RecipeScreenshot {
             throw var19;
          }
       } finally {
-         // Always free the off-screen framebuffer (FBO + colour/depth textures), even when the readback fails.
          fb.destroyBuffers();
       }
 
@@ -184,7 +180,6 @@ public final class RecipeScreenshot {
             }
          );
       } catch (Throwable var20) {
-         // The IO task owns the image; if it could not be submitted, nothing else will close it.
          image.close();
          TrulyEnoughItems.LOGGER.error("[TEI] Failed to save recipe screenshot", var20);
       }

@@ -13,7 +13,6 @@ public class ModifiedWidget extends ListWidget {
 
    @Override
    public IWidget getLootGroupWidget(RelativeRect rect, IDataNode entry) {
-      // No marker: the entries hang straight off the parent line.
       return null;
    }
 }

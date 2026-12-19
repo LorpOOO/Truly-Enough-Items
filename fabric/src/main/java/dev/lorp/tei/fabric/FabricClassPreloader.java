@@ -12,11 +12,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
 
-/**
- * Fabric counterpart of the NeoForge ClassPreloader: in the background, loads (without initialising) TEI's own
- * classes, the JEI/EMI plugin classes of every mod and the classes in those plugins' packages, and defines TEI's JEI
- * proxy classes, so the first recipe index build does not read and transform them one by one on the render thread.
- */
 final class FabricClassPreloader {
    private static final int MAX_PER_MOD = 600;
    private static boolean started;

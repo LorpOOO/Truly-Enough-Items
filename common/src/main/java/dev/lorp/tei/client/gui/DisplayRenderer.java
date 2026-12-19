@@ -40,7 +40,6 @@ public final class DisplayRenderer {
    private DisplayRenderer() {
    }
 
-   /** 1234 -> "1.2K", 53298 -> "53K", 2000000 -> "2M": a slot is 18px wide, a 5-digit count overlaps its neighbours. */
    private static String compactAmount(int amount) {
       String[] suffix = new String[]{"K", "M", "G"};
       double v = (double)amount;
@@ -55,7 +54,6 @@ public final class DisplayRenderer {
       return num + suffix[i];
    }
 
-   /** A count label at 0.75 scale, right-aligned in the slot's bottom corner and drawn over the item. */
    private static void smallCount(GuiGraphics g, net.minecraft.client.gui.Font font, String text, int x, int y) {
       float scale = 0.75F;
       g.pose().pushPose();
@@ -139,7 +137,6 @@ public final class DisplayRenderer {
       int w = d.width();
       int h = d.height();
       int[] b = d.bounds();
-      // The item batch leaves depth testing off, so these blits would paint over a tooltip already drawn at z 400.
       RenderSystem.enableDepthTest();
       TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
 
@@ -152,6 +149,10 @@ public final class DisplayRenderer {
 
       try {
          d.renderBackground(g, x, y);
+         dev.lorp.tei.api.TeiMenus.Menu menu = d instanceof dev.lorp.tei.api.SimpleDisplay sdm && sdm.menuOwned() ? null : dev.lorp.tei.api.TeiMenus.get(d.category().id());
+         if (menu != null) {
+            dev.lorp.tei.api.TeiMenus.drawAll(menu.background(), g, font, x, y);
+         }
          List<TeiSlot> slots = d.renderSlots();
 
          for (TeiSlot s : slots) {
@@ -161,6 +162,9 @@ public final class DisplayRenderer {
          }
 
          d.render(g, font, x, y, mx, my, tick);
+         if (menu != null) {
+            dev.lorp.tei.api.TeiMenus.drawAll(menu.decorations(), g, font, x, y);
+         }
          boolean inside = mx >= x - 3 && mx < x + w + 3 && my >= y - 3 && my < y + h + 3;
          int n = slots.size();
          ItemStack[] shown = new ItemStack[n];
@@ -203,7 +207,6 @@ public final class DisplayRenderer {
                String label = d.amountLabel(sx, st);
                String text = label != null ? label : (sx.amount() > 0 ? amountText(sx.amount()) : (st.getCount() >= 1000 ? compactAmount(st.getCount()) : null));
                if (text != null && font.width(text) > 16) {
-                  // Too wide for the slot at full size ("10K", "6.8K"): bars as usual, the count drawn smaller.
                   g.renderItemDecorations(font, st, sxx, sy, "");
                   smallCount(g, font, text, sxx, sy);
                } else {
@@ -224,14 +227,21 @@ public final class DisplayRenderer {
          }
 
          d.renderOverlay(g, font, x, y);
+         if (menu != null) {
+            dev.lorp.tei.api.TeiMenus.drawAll(menu.overlay(), g, font, x, y);
+         }
+
          if (hover == null && inside) {
-            List<Component> extra = d.tooltip(mx - x, my - y);
+            List<Component> extra = menu != null ? dev.lorp.tei.api.TeiMenus.tooltipAt(menu.tooltips(), mx - x, my - y) : List.of();
+            if (extra.isEmpty()) {
+               extra = d.tooltip(mx - x, my - y);
+            }
+
             if (!extra.isEmpty()) {
                hover = new DisplayRenderer.Hover(null, null, extra, d.tooltipImage(mx - x, my - y));
             }
          }
       } catch (Throwable t) {
-         // A recipe that throws while drawing (a mod's broken category) is marked, not allowed to take the screen down.
          BATCH.discard();
          hover = failed(g, d, t, x, y, mx, my);
       } finally {
@@ -247,7 +257,6 @@ public final class DisplayRenderer {
 
    private static final java.util.Set<TeiDisplay> FAILED = java.util.Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
-   /** How many recipes failed to draw since the last resource reload (shown by dev mode). */
    public static int failedCount() {
       return FAILED.size();
    }
@@ -347,10 +356,6 @@ public final class DisplayRenderer {
       }
    }
 
-   /**
-    * An input the recipe keeps (JEI has no role for that, so mods say it in the slot tooltip: Modern Industrialization adds
-    * "Not consumed" for 0% consumption). Shown with the same corner mark as catalysts.
-    */
    private static boolean catalystMark(TeiDisplay d, TeiSlot s) {
       try {
          return d.catalystMark(s);
@@ -395,7 +400,6 @@ public final class DisplayRenderer {
       } else if (list != null) {
          List<ClientTooltipComponent> parts = new ArrayList<>(TagTooltip.listTooltip(list));
          extras(parts, d, s);
-         // An output that cycles several stacks is "one of these" (e.g. a choice reward), not "accepts"
          Component head = s.role() == TeiSlot.Role.OUTPUT ? Component.translatable("tei.tooltip.one_of") : TagTooltip.accepts();
          return new DisplayRenderer.Hover(st, s, List.of(head), Optional.of(new WidgetTooltipImage(parts)));
       } else {
@@ -440,10 +444,6 @@ public final class DisplayRenderer {
       return lines;
    }
 
-   /**
-    * The lines behind the slot's corner marks, like EMI's: the chance a slot is produced/consumed when the recipe doesn't
-    * already say it in the slot tooltip (TEI's own recipes), and what an input leaves behind in the grid.
-    */
    private static List<Component> chanceAndRemainder(TeiDisplay d, TeiSlot s, @Nullable ItemStack shown) {
       List<Component> out = new ArrayList<>(1);
       try {

@@ -44,7 +44,6 @@ public final class FabricNetwork implements Net.Sender {
       return FabricClientNetwork.canSend(type);
    }
 
-   /** Payload types and server receivers; call once every module has added its registrations. */
    static void initCommon() {
       for (Net.Registration<?> r : Net.registrations()) {
          registerType(r);
@@ -56,15 +55,12 @@ public final class FabricNetwork implements Net.Sender {
          }
       }
 
-      // Fabric's SERVER_STARTING runs before the levels exist; NeoForge's ServerStartingEvent runs after loadLevel.
-      // Both hooks therefore fire once the server has started, in NeoForge's order.
       ServerLifecycleEvents.SERVER_STARTED.register(s -> {
          ServerHooks.fire(ServerHooks.STARTING, s);
          ServerHooks.fire(ServerHooks.STARTED, s);
       });
       ServerLifecycleEvents.SERVER_STOPPING.register(s -> ServerHooks.fire(ServerHooks.STOPPING, s));
       ServerLifecycleEvents.SERVER_STOPPED.register(s -> ServerHooks.fire(ServerHooks.STOPPED, s));
-      // Fires for one player on join and for every player after /reload, like NeoForge's OnDatapackSyncEvent.
       ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> ServerHooks.fireDatapackSync(player.server, List.of(player)));
       int n = 0;
 

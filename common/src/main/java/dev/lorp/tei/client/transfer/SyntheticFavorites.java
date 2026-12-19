@@ -40,7 +40,6 @@ public final class SyntheticFavorites {
                   craftKey = CraftBinds.bindText(List.of(TeiKeys.CRAFT_ALL_TO_INVENTORY, TeiKeys.CRAFT_ALL));
                }
 
-               // Nothing is said when the recipe cannot be crafted at all: that line only cluttered every bookmark.
                if (batches <= 0L) {
                } else if (t != null && !t.canCraft()) {
                   out.add(Component.translatableWithFallback("tooltip.emi.synfav.partially_craftable", "Able to craft §dsome§r batches"));

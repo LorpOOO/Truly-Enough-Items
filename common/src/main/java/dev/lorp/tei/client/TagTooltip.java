@@ -30,9 +30,6 @@ import org.jetbrains.annotations.Nullable;
 
 public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) implements TooltipComponent {
    private static final int MAX_DISPLAYED = 63;
-   // Concurrent so the recipe screen can work out tags for upcoming pages on several cores; TeiTags is thread-safe.
-   // Weak identity keys: callers keep passing freshly built slot lists, and strong keys pinned every one of them
-   // (and their stacks) until the next tag reload. The values never reference the key list.
    private static final Map<List<ItemStack>, Optional<TagKey<Item>>> CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static volatile int generation;
    private static final Map<List<TeiFluidStack>, Optional<TagKey<Fluid>>> FLUID_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();

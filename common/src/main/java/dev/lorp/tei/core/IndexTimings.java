@@ -9,10 +9,8 @@ public final class IndexTimings {
    public static volatile long collectItemsNs;
    public static volatile long mainThreadNs;
    public static volatile long maxSliceNs;
-   /** What ran in the longest single main-thread step, and how long it took. */
    public static volatile String maxStepAt = "";
    public static volatile long maxStepNs;
-   /** Longest indivisible unit inside the current main-thread step (a plugin call, one recipe, a finish pass). */
    public static String unitAt = "";
    public static long unitNs;
 

@@ -67,6 +67,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
          ResourceLocation typeId = BuiltInRegistries.RECIPE_TYPE.getKey(type);
          if (typeId != null
             && !HANDLED.contains(typeId)
+            && !dev.lorp.tei.plugin.data.DataMenuPlugin.covers(typeId)
             && !CatalogPlugin.covered.contains(typeId)
             && !CatalogPlugin.viewerPluginMods().contains(typeId.getNamespace())
             && !WidgetPlugin.covered.contains(typeId)
@@ -189,7 +190,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
       }
    }
 
-   static List<Ingredient> ingredients(Recipe<?> recipe) {
+   public static List<Ingredient> ingredients(Recipe<?> recipe) {
       List<Ingredient> ings;
       try {
          ings = recipe.getIngredients().stream().filter(ix -> ix != null && !ix.isEmpty()).toList();
@@ -256,7 +257,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
       return out;
    }
 
-   private static ItemStack result(Recipe<?> recipe, RegistryAccess access) {
+   public static ItemStack result(Recipe<?> recipe, RegistryAccess access) {
       try {
          return recipe.getResultItem(access).copy();
       } catch (Throwable var3) {

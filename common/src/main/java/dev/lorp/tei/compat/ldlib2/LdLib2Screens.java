@@ -35,19 +35,15 @@ public final class LdLib2Screens {
    private static MethodHandle displayed;
    private static MethodHandle visible;
    private static MethodHandle children;
-   /** UIElement.localToWorld / localToWorldNormal; null on an LDLib2 without them (raw layout values then). */
    @Nullable
    private static MethodHandle toWorld;
    @Nullable
    private static MethodHandle toWorldNormal;
-   /** ModularUI.hitTestAtScreen and UIElement.getParent: used to tell which coordinate space the layout values are in. */
    @Nullable
    private static MethodHandle hitTest;
    @Nullable
    private static MethodHandle parentOf;
-   /** Whether this refresh maps layout values through localToWorld (older LDLib2) or uses them raw (2.2.46+). */
    private static boolean mapped;
-   /** Weak: an identity check only, it must not keep a closed screen alive. */
    private static WeakReference<Screen> cachedFor = new WeakReference<>(null);
    private static long cachedAt;
    @Nullable
@@ -56,7 +52,6 @@ public final class LdLib2Screens {
    @Nullable
    private static Object lastUi;
 
-   /** Forgets the last LDLib2 UI (it reaches its screen, menu and player) when leaving a world. */
    public static void reset() {
       lastUi = null;
       cachedFor = new WeakReference<>(null);
@@ -182,11 +177,6 @@ public final class LdLib2Screens {
       }
    }
 
-   /**
-    * The element's box in screen (GUI) coordinates. Layout position and size are in the element's local space, which
-    * a parent may translate or scale (MBD2 machine UIs do), so map them the way LDLib2's own EMI/JEI bridge does;
-    * reading them raw put the bounds beside the real panel and TEI laid its sidebars over the machine.
-    */
    private static ExclusionAreas.Rect rect(Object element) throws Throwable {
       float x = (float)posX.invoke((Object)element);
       float y = (float)posY.invoke((Object)element);
@@ -206,11 +196,6 @@ public final class LdLib2Screens {
       return new ExclusionAreas.Rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
    }
 
-   /**
-    * LDLib2 2.2.46+ keeps positions in screen space already (and hands JEI exactly those), while older versions needed
-    * the element's local-to-world pose. Mapping them twice shifted the bounds onto the machine (roll_mod's crop
-    * manager), so test both against LDLib2's own hit test and take the one that lands on the UI.
-    */
    private static boolean chooseMapping(Object root) throws Throwable {
       if (toWorld == null || toWorldNormal == null) {
          return false;
@@ -227,11 +212,9 @@ public final class LdLib2Screens {
 
       boolean rawHits = hits(raw, panel);
       boolean worldHits = hits(world, panel);
-      // Raw is what current LDLib2 reports to JEI, so it wins when the test cannot decide.
       return worldHits && !rawHits;
    }
 
-   /** The first visible, non-empty child of the root (the root itself is often the whole screen), else the root. */
    private static Object panel(Object root) throws Throwable {
       for (Object child : (List)children.invoke((Object)root)) {
          if ((boolean)displayed.invoke((Object)child) && (boolean)visible.invoke((Object)child) && !rect(child).empty()) {
@@ -242,7 +225,6 @@ public final class LdLib2Screens {
       return root;
    }
 
-   /** Whether LDLib2's own hit test at the box centre lands on the element or one of its descendants. */
    private static boolean hits(ExclusionAreas.Rect r, Object element) {
       Object ui = lastUi;
       if (hitTest == null || parentOf == null || ui == null || r.empty()) {

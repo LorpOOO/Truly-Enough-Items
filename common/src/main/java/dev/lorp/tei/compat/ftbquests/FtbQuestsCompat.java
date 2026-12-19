@@ -40,7 +40,6 @@ public final class FtbQuestsCompat {
       }
    }
 
-   /** The direct implementation when it matches the installed FTB Quests, else null (the proxy is used). */
    private static Object direct() {
       try {
          return FtbQuestsRecipeHelper.fits() ? new FtbQuestsRecipeHelper() : null;
@@ -58,7 +57,6 @@ public final class FtbQuestsCompat {
          if (--refreshIn < 0) {
             try {
                if (!FtbQuestsPlugin.refresh()) {
-                  // An index build is running: patch the quest pages once it has finished, never rebuild for it.
                   refreshIn = 20;
                }
             } catch (Throwable var2) {

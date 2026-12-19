@@ -16,10 +16,6 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * NeoForge's ScreenEvent.RenderInventoryMobEffects (the item list moves or hides the effect column) and
- * GatherEffectScreenTooltipsEvent (effect descriptions in the compact tooltip). Optional: a mismatch only loses them.
- */
 @Mixin(EffectRenderingInventoryScreen.class)
 public abstract class EffectRenderingInventoryScreenMixin {
    @Inject(method = "renderEffects", at = @At("HEAD"), cancellable = true, require = 0)
@@ -30,7 +26,6 @@ public abstract class EffectRenderingInventoryScreenMixin {
       }
    }
 
-   // Locals: this, graphics, mouseX, mouseY, then i (the column's x) at 4 and flag (wide layout) at 7.
    @ModifyVariable(method = "renderEffects", at = @At(value = "STORE", ordinal = 0), index = 4, require = 0)
    private int tei$effectsX(int x) {
       ItemListOverlay.EffectPlacement p = ItemListOverlay.INSTANCE.mobEffects((EffectRenderingInventoryScreen<?>)(Object)this);
