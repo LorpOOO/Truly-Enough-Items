@@ -547,6 +547,141 @@ public final class CatalogRuntime {
       }
    }
 
+   static final IIngredientHelper<ItemStack> ITEM_HELPER = new IIngredientHelper<ItemStack>() {
+      @Override
+      public IIngredientType<ItemStack> getIngredientType() {
+         return VanillaTypes.ITEM_STACK;
+      }
+
+      @Override
+      public String getDisplayName(ItemStack stack) {
+         return stack.getHoverName().getString();
+      }
+
+      @Override
+      public String getUniqueId(ItemStack stack, mezz.jei.api.ingredients.subtypes.UidContext context) {
+         return CatalogStacks.uid(stack);
+      }
+
+      @Override
+      public ResourceLocation getResourceLocation(ItemStack stack) {
+         return BuiltInRegistries.ITEM.getKey(stack.getItem());
+      }
+
+      @Override
+      public ItemStack copyIngredient(ItemStack stack) {
+         return stack.copy();
+      }
+
+      @Override
+      public ItemStack normalizeIngredient(ItemStack stack) {
+         return stack.copyWithCount(1);
+      }
+
+      @Override
+      public long getAmount(ItemStack stack) {
+         return stack.getCount();
+      }
+
+      @Override
+      public ItemStack copyWithAmount(ItemStack stack, long amount) {
+         return stack.copyWithCount((int)Math.max(0L, Math.min(Integer.MAX_VALUE, amount)));
+      }
+
+      @Override
+      public ItemStack getCheatItemStack(ItemStack stack) {
+         return stack.copy();
+      }
+
+      @Override
+      public boolean isValidIngredient(ItemStack stack) {
+         return !stack.isEmpty();
+      }
+
+      @Override
+      public Stream<ResourceLocation> getTagStream(ItemStack stack) {
+         return stack.getTags().map(net.minecraft.tags.TagKey::location);
+      }
+
+      @Override
+      public String getErrorInfo(@Nullable ItemStack stack) {
+         return stack == null ? "null" : BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount();
+      }
+   };
+   static final IIngredientRenderer<ItemStack> ITEM_RENDERER = new IIngredientRenderer<ItemStack>() {
+      @Override
+      public void render(net.minecraft.client.gui.GuiGraphics g, ItemStack stack) {
+         if (stack != null && !stack.isEmpty()) {
+            g.renderFakeItem(stack, 0, 0);
+            g.renderItemDecorations(Minecraft.getInstance().font, stack, 0, 0);
+         }
+      }
+
+      @Override
+      public List<net.minecraft.network.chat.Component> getTooltip(ItemStack stack, net.minecraft.world.item.TooltipFlag flag) {
+         Minecraft mc = Minecraft.getInstance();
+         return stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, flag);
+      }
+   };
+   @Nullable
+   private static volatile IIngredientHelper<?> fluidHelper;
+   @Nullable
+   private static volatile IIngredientRenderer<?> fluidRenderer;
+
+   private static IIngredientHelper<?> fluidHelper() {
+      IIngredientHelper<?> cached = fluidHelper;
+      if (cached != null) {
+         return cached;
+      } else {
+         Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
+         h.put("getIngredientType", (p, a) -> Services.PLATFORM.jeiFluidType());
+         h.put("getDisplayName", (p, a) -> {
+            TeiFluidStack f = CatalogFluids.asFluid(a[0]);
+            return f == null ? "" : f.getHoverName().getString();
+         });
+         h.put("getUniqueId", (p, a) -> {
+            TeiFluidStack f = CatalogFluids.asFluid(a[0]);
+            return f == null ? "" : BuiltInRegistries.FLUID.getKey(f.getFluid()) + (f.getComponentsPatch().isEmpty() ? "" : ";" + f.getComponentsPatch());
+         });
+         h.put("getResourceLocation", (p, a) -> {
+            TeiFluidStack f = CatalogFluids.asFluid(a[0]);
+            return BuiltInRegistries.FLUID.getKey(f == null ? net.minecraft.world.level.material.Fluids.EMPTY : f.getFluid());
+         });
+         h.put("copyIngredient", (p, a) -> {
+            TeiFluidStack f = CatalogFluids.asFluid(a[0]);
+            return f == null ? a[0] : Services.PLATFORM.toJeiFluid(f.copy());
+         });
+         h.put("getErrorInfo", (p, a) -> String.valueOf(a[0]));
+         IIngredientHelper<?> made = CatalogProxy.of(IIngredientHelper.class, h);
+         fluidHelper = made;
+         return made;
+      }
+   }
+
+   private static IIngredientRenderer<?> fluidRenderer() {
+      IIngredientRenderer<?> cached = fluidRenderer;
+      if (cached != null) {
+         return cached;
+      } else {
+         Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
+         h.put("render", (p, a) -> {
+            TeiFluidStack f = a.length >= 2 ? CatalogFluids.asFluid(a[1]) : null;
+            if (f != null && !f.isEmpty() && a[0] instanceof net.minecraft.client.gui.GuiGraphics g) {
+               CatalogFluids.drawArea(g, f, 0, 0, 16, 16, 0L);
+            }
+
+            return null;
+         });
+         h.put("getTooltip", (p, a) -> {
+            TeiFluidStack f = a.length >= 1 ? CatalogFluids.asFluid(a[0]) : null;
+            return f == null ? List.of() : List.of(f.getHoverName());
+         });
+         IIngredientRenderer<?> made = CatalogProxy.of(IIngredientRenderer.class, h);
+         fluidRenderer = made;
+         return made;
+      }
+   }
+
    static IIngredientManager ingredientManager() {
       Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
       h.put("getAllIngredients", (p, a) -> ingredientsOf(a[0]));
@@ -554,12 +689,28 @@ public final class CatalogRuntime {
       h.put("getIngredientHelper", (p, a) -> {
          Object type = a[0] instanceof IIngredientType ? a[0] : typeOf(a[0]);
          Object helper = type == null ? null : CatalogPlugin.HELPERS.get(type);
-         return helper != null ? helper : CatalogProxy.empty(IIngredientHelper.class);
+         if (helper != null) {
+            return helper;
+         } else if (type == VanillaTypes.ITEM_STACK) {
+            return ITEM_HELPER;
+         } else if (type != null && type == Services.PLATFORM.jeiFluidType()) {
+            return fluidHelper();
+         } else {
+            return CatalogProxy.empty(IIngredientHelper.class);
+         }
       });
       h.put("getIngredientRenderer", (p, a) -> {
          Object type = a[0] instanceof IIngredientType ? a[0] : typeOf(a[0]);
          Object renderer = type == null ? null : CatalogPlugin.RENDERERS.get(type);
-         return renderer != null ? renderer : CatalogProxy.empty(IIngredientRenderer.class);
+         if (renderer != null) {
+            return renderer;
+         } else if (type == VanillaTypes.ITEM_STACK) {
+            return ITEM_RENDERER;
+         } else if (type != null && type == Services.PLATFORM.jeiFluidType()) {
+            return fluidRenderer();
+         } else {
+            return CatalogProxy.empty(IIngredientRenderer.class);
+         }
       });
       h.put("getRegisteredIngredientTypes", (p, a) -> {
          List<Object> types = new ArrayList<>(List.of(VanillaTypes.ITEM_STACK, Services.PLATFORM.jeiFluidType()));

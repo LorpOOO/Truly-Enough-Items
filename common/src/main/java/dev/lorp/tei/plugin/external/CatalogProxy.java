@@ -26,6 +26,8 @@ public final class CatalogProxy {
       }
    };
 
+   private static final Set<String> UNHANDLED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
    private CatalogProxy() {
    }
 
@@ -98,7 +100,16 @@ public final class CatalogProxy {
                   case "toString":
                      return "TEI-JEI[" + iface.getSimpleName() + "]";
                   default:
-                     return method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : fallback(method, proxy);
+                     if (method.isDefault()) {
+                        return InvocationHandler.invokeDefault(proxy, method, args);
+                     }
+
+                     if (UNHANDLED.size() < 512 && UNHANDLED.add(iface.getName() + "#" + method.getName())) {
+                        dev.lorp.tei.TrulyEnoughItems.LOGGER
+                           .debug("[TEI] JEI emulation: unhandled call {}.{} returns a placeholder", iface.getSimpleName(), method.getName());
+                     }
+
+                     return fallback(method, proxy);
                }
             }
          }
