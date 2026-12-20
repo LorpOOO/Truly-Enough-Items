@@ -104,7 +104,14 @@ public final class DisplayRenderer {
    @Nullable
    public static DisplayRenderer.Hover render(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick) {
       int[] b = bounds(d);
-      return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + overflowRight(d), y + b[1] + b[3] + 3);
+      return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + overflowRight(d), y + b[1] + b[3] + 3, true);
+   }
+
+   /** Like {@link #render} but without TEI's panel background, for drawing a display inside another mod's own frame. */
+   @Nullable
+   public static DisplayRenderer.Hover renderEmbedded(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick) {
+      int[] b = bounds(d);
+      return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + overflowRight(d), y + b[1] + b[3] + 3, false);
    }
 
    private static int[] bounds(TeiDisplay d) {
@@ -147,7 +154,7 @@ public final class DisplayRenderer {
       DisplayRenderer.Hover var13;
       try {
          int[] b = bounds(d);
-         var13 = content(g, d, 0, 0, lmx, lmy, tick, b[0] - 3, b[1] - 3, b[0] + b[2] + overflowRight(d), b[1] + b[3] + 3);
+         var13 = content(g, d, 0, 0, lmx, lmy, tick, b[0] - 3, b[1] - 3, b[0] + b[2] + overflowRight(d), b[1] + b[3] + 3, true);
       } finally {
          g.pose().popPose();
       }
@@ -156,12 +163,16 @@ public final class DisplayRenderer {
    }
 
    @Nullable
-   private static DisplayRenderer.Hover content(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick, int sx0, int sy0, int sx1, int sy1) {
+   private static DisplayRenderer.Hover content(
+      GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick, int sx0, int sy0, int sx1, int sy1, boolean panel
+   ) {
       Minecraft mc = Minecraft.getInstance();
       Font font = mc.font;
       int[] b = bounds(d);
       RenderSystem.enableDepthTest();
-      TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
+      if (panel) {
+         TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
+      }
       DisplayRenderer.Fail known = FAILS.isEmpty() ? null : FAILS.get(d);
       if (known != null && known.count >= 5) {
          return failed(g, d, known.last, x, y, mx, my);

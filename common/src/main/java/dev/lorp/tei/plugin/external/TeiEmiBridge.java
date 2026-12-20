@@ -343,7 +343,7 @@ public final class TeiEmiBridge {
       }
    }
 
-   /** Draws the whole display (background, slots, stacks, decorations) the way TEI's recipe screen does. */
+   /** Draws the display (slot backs, stacks, arrows, text, decorations) like TEI's recipe screen, minus TEI's panel. */
    static final class DisplayWidget extends Widget {
       private final TeiDisplay display;
 
@@ -359,7 +359,9 @@ public final class TeiEmiBridge {
       @Override
       public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
          try {
-            DisplayRenderer.render(g, this.display, 0, 0, mouseX, mouseY, CycleClock.tick());
+            // Only other mods draw through this widget (TEI's own screens draw displays directly), so leave out TEI's panel:
+            // the caller has its own frame. Slot backs, arrows, text and decorations stay.
+            DisplayRenderer.renderEmbedded(g, this.display, 0, 0, mouseX, mouseY, CycleClock.tick());
          } catch (Throwable t) {
             TrulyEnoughItems.LOGGER.debug("[TEI] Display {} failed to draw through the EMI bridge", this.display.id(), t);
          }
