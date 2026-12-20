@@ -183,19 +183,42 @@ public final class NeoForgePlatform implements Platform {
 
       for (ModFileScanData data : ModList.get().getAllScanData()) {
          String modId = "unknown";
+         List<String> modIds = new ArrayList<>();
 
          try {
-            modId = ((IModInfo)((IModFileInfo)data.getIModInfoData().getFirst()).getMods().getFirst()).getModId();
+            for (IModFileInfo file : data.getIModInfoData()) {
+               for (IModInfo mod : file.getMods()) {
+                  modIds.add(mod.getModId());
+               }
+            }
+
+            if (!modIds.isEmpty()) {
+               modId = modIds.getFirst();
+            }
          } catch (Throwable var9) {
          }
 
          for (AnnotationData a : data.getAnnotations()) {
             if (annotation.equals(a.annotationType())) {
-               out.add(new Platform.PluginCandidate(a.clazz().getClassName(), modId));
+               String className = a.clazz().getClassName();
+               out.add(new Platform.PluginCandidate(className, modIds.size() > 1 ? ownerOf(className, modIds, modId) : modId));
             }
          }
       }
 
       return out;
+   }
+
+   private static String ownerOf(String className, List<String> modIds, String fallback) {
+      List<String> segments = List.of(className.split("\\."));
+      String best = null;
+
+      for (String id : modIds) {
+         if (segments.contains(id) && (best == null || id.length() > best.length())) {
+            best = id;
+         }
+      }
+
+      return best != null ? best : fallback;
    }
 }

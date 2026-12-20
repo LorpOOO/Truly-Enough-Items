@@ -148,8 +148,8 @@ public final class FabricPlatform implements Platform {
             case "neoforge:item_exists" -> BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(c.get("item").getAsString()));
             case "tei:mod_version_range" -> VersionRanges.modInRange(c.get("modid").getAsString(), c.get("versionRange").getAsString());
             default -> {
-               TrulyEnoughItems.LOGGER.debug("[TEI] Unknown data condition {}, treated as met", type);
-               yield true;
+               TrulyEnoughItems.LOGGER.debug("[TEI] Unknown data condition {}, treated as not met", type);
+               yield false;
             }
          };
       } catch (RuntimeException e) {

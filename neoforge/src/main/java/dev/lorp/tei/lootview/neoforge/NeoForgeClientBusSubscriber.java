@@ -5,6 +5,7 @@ import dev.lorp.tei.lootview.manager.PluginManager;
 import dev.lorp.tei.lootview.network.RequestLootDataMessage;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.world.level.LevelAccessor;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.EventBusSubscriber.Bus;
@@ -15,7 +16,8 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 @EventBusSubscriber(
    modid = "tei",
-   bus = Bus.GAME
+   bus = Bus.GAME,
+   value = Dist.CLIENT
 )
 public class NeoForgeClientBusSubscriber {
    @SubscribeEvent
