@@ -103,16 +103,41 @@ public final class DisplayRenderer {
 
    @Nullable
    public static DisplayRenderer.Hover render(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick) {
-      int w = d.width();
-      int h = d.height();
-      int[] b = d.bounds();
-      return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + d.overflowRight(), y + b[1] + b[3] + 3);
+      int[] b = bounds(d);
+      return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + overflowRight(d), y + b[1] + b[3] + 3);
+   }
+
+   private static int[] bounds(TeiDisplay d) {
+      try {
+         int[] b = d.bounds();
+         if (b != null && b.length >= 4) {
+            return b;
+         }
+      } catch (Throwable var4) {
+      }
+
+      int w = 16;
+      int h = 16;
+
+      try {
+         w = d.width();
+         h = d.height();
+      } catch (Throwable var3) {
+      }
+
+      return new int[]{0, 0, w, h};
+   }
+
+   private static int overflowRight(TeiDisplay d) {
+      try {
+         return d.overflowRight();
+      } catch (Throwable var2) {
+         return 0;
+      }
    }
 
    @Nullable
    public static DisplayRenderer.Hover renderScaled(GuiGraphics g, TeiDisplay d, int x, int y, float scale, int mx, int my, long tick) {
-      int w = d.width();
-      int h = d.height();
       g.pose().pushPose();
       g.pose().translate((float)x, (float)y, 0.0F);
       g.pose().scale(scale, scale, 1.0F);
@@ -121,8 +146,8 @@ public final class DisplayRenderer {
 
       DisplayRenderer.Hover var13;
       try {
-         int[] b = d.bounds();
-         var13 = content(g, d, 0, 0, lmx, lmy, tick, b[0] - 3, b[1] - 3, b[0] + b[2] + d.overflowRight(), b[1] + b[3] + 3);
+         int[] b = bounds(d);
+         var13 = content(g, d, 0, 0, lmx, lmy, tick, b[0] - 3, b[1] - 3, b[0] + b[2] + overflowRight(d), b[1] + b[3] + 3);
       } finally {
          g.pose().popPose();
       }
@@ -134,12 +159,17 @@ public final class DisplayRenderer {
    private static DisplayRenderer.Hover content(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick, int sx0, int sy0, int sx1, int sy1) {
       Minecraft mc = Minecraft.getInstance();
       Font font = mc.font;
-      int w = d.width();
-      int h = d.height();
-      int[] b = d.bounds();
+      int[] b = bounds(d);
       RenderSystem.enableDepthTest();
       TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
+      DisplayRenderer.Fail known = FAILS.isEmpty() ? null : FAILS.get(d);
+      if (known != null && known.count >= 5) {
+         return failed(g, d, known.last, x, y, mx, my);
+      }
 
+      com.mojang.blaze3d.vertex.PoseStack.Pose top = g.pose().last();
+      org.joml.Matrix4f savedPose = new org.joml.Matrix4f(top.pose());
+      org.joml.Matrix3f savedNormal = new org.joml.Matrix3f(top.normal());
       DisplayRenderer.Hover hover = null;
       boolean clip = !offscreen;
       poseScissor++;
@@ -148,6 +178,8 @@ public final class DisplayRenderer {
       }
 
       try {
+         int w = d.width();
+         int h = d.height();
          d.renderBackground(g, x, y);
          dev.lorp.tei.api.TeiMenus.Menu menu = d instanceof dev.lorp.tei.api.SimpleDisplay sdm && sdm.menuOwned() ? null : dev.lorp.tei.api.TeiMenus.get(d.category().id());
          if (menu != null) {
@@ -241,8 +273,28 @@ public final class DisplayRenderer {
                hover = new DisplayRenderer.Hover(null, null, extra, d.tooltipImage(mx - x, my - y));
             }
          }
+
+         if (known != null) {
+            FAILS.remove(d);
+         }
       } catch (Throwable t) {
          BATCH.discard();
+
+         try {
+            while (g.pose().last() != top && !g.pose().clear()) {
+               g.pose().popPose();
+            }
+
+            if (g.pose().last() == top) {
+               top.pose().set(savedPose);
+               top.normal().set(savedNormal);
+            }
+         } catch (Throwable var30) {
+         }
+
+         DisplayRenderer.Fail f = FAILS.computeIfAbsent(d, k -> new DisplayRenderer.Fail());
+         f.count++;
+         f.last = t;
          hover = failed(g, d, t, x, y, mx, my);
       } finally {
          if (clip) {
@@ -256,6 +308,12 @@ public final class DisplayRenderer {
    }
 
    private static final java.util.Set<TeiDisplay> FAILED = java.util.Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+   private static final Map<TeiDisplay, DisplayRenderer.Fail> FAILS = new MapMaker().weakKeys().makeMap();
+
+   private static final class Fail {
+      int count;
+      Throwable last;
+   }
 
    public static int failedCount() {
       return FAILED.size();
@@ -267,7 +325,7 @@ public final class DisplayRenderer {
          dev.lorp.tei.TrulyEnoughItems.LOGGER.warn("[TEI] Recipe {} ({}) failed to draw", d.id(), d.category().id(), t);
       }
 
-      int[] b = d.bounds();
+      int[] b = bounds(d);
       int x0 = x + b[0];
       int y0 = y + b[1];
       g.pose().pushPose();
