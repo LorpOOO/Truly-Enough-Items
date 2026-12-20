@@ -14,7 +14,7 @@ final class FabricClientNetwork {
    }
 
    static boolean canSend(Type<?> type) {
-      return ClientPlayNetworking.canSend(type);
+      return ClientPlayNetworking.canSend(type) && FabricNetwork.versionMatches(ClientPlayNetworking.getSendable(), type);
    }
 
    static void init() {
@@ -27,5 +27,7 @@ final class FabricClientNetwork {
 
    private static <T extends CustomPacketPayload> void register(Net.Registration<T> r) {
       ClientPlayNetworking.registerGlobalReceiver(r.type(), (payload, ctx) -> r.handler().accept(payload, FabricNetwork.context(ctx.player(), ctx.client())));
+      ClientPlayNetworking.registerGlobalReceiver(FabricNetwork.marker(r), (payload, ctx) -> {
+      });
    }
 }
