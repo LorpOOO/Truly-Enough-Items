@@ -18,6 +18,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -57,6 +58,11 @@ public final class NeoForgeNetwork implements Net.Sender {
       NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> ServerHooks.fire(ServerHooks.STARTED, e.getServer()));
       NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> ServerHooks.fire(ServerHooks.STOPPING, e.getServer()));
       NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> ServerHooks.fire(ServerHooks.STOPPED, e.getServer()));
+      NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+         if (e.getEntity() instanceof ServerPlayer player) {
+            ServerHooks.fireDisconnect(player);
+         }
+      });
       NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
          for (Function<Provider, PreparableReloadListener> factory : ServerHooks.RELOAD_LISTENERS) {
             e.addListener(factory.apply(e.getRegistryAccess()));

@@ -9,6 +9,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Function;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
@@ -61,6 +62,7 @@ public final class FabricNetwork implements Net.Sender {
       });
       ServerLifecycleEvents.SERVER_STOPPING.register(s -> ServerHooks.fire(ServerHooks.STOPPING, s));
       ServerLifecycleEvents.SERVER_STOPPED.register(s -> ServerHooks.fire(ServerHooks.STOPPED, s));
+      ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ServerHooks.fireDisconnect(handler.player));
       ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> ServerHooks.fireDatapackSync(player.server, List.of(player)));
       int n = 0;
 

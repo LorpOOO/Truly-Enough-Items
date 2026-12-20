@@ -9,9 +9,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -21,19 +23,39 @@ public final class TransferNetwork {
 
    public static void init() {
       register();
+      dev.lorp.tei.platform.ServerHooks.DISCONNECT.add(player -> LAST_FILL.remove(player.getUUID()));
+      dev.lorp.tei.platform.ServerHooks.STOPPED.add(server -> LAST_FILL.clear());
    }
 
    private static void register() {
       Net.toServer(TransferNetwork.FillPayload.TYPE, TransferNetwork.FillPayload.CODEC, "1", (payload, ctx) -> ctx.enqueueWork(() -> apply(payload, ctx)));
    }
 
-   private static final java.util.Map<java.util.UUID, Long> LAST_FILL = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final int FILLS_PER_TICK = 4;
+   private static final java.util.Map<java.util.UUID, long[]> LAST_FILL = new java.util.concurrent.ConcurrentHashMap<>();
+
+   private static boolean rateLimited(ServerPlayer player) {
+      long now = player.serverLevel().getGameTime();
+      long[] e = LAST_FILL.computeIfAbsent(player.getUUID(), k -> new long[]{Long.MIN_VALUE, 0L});
+      if (e[0] != now) {
+         e[0] = now;
+         e[1] = 0L;
+      }
+
+      return ++e[1] > FILLS_PER_TICK;
+   }
+
+   private static boolean isPlayerSlot(Slot s) {
+      return s.container instanceof Inventory;
+   }
+
+   private static boolean canTake(Player player, Slot s) {
+      return isPlayerSlot(s) ? s.mayPickup(player) : !(s instanceof ResultSlot) && s.allowModification(player);
+   }
 
    private static void apply(TransferNetwork.FillPayload p, Net.Context ctx) {
       if (ctx.player() instanceof ServerPlayer player && !player.isSpectator()) {
-         long now = player.serverLevel().getGameTime();
-         Long last = LAST_FILL.put(player.getUUID(), now);
-         if (last != null && last == now) {
+         if (rateLimited(player)) {
             return;
          }
 
@@ -41,6 +63,25 @@ public final class TransferNetwork {
          if (menu != null && menu.containerId == p.containerId() && menu.stillValid(player)) {
             List<Slot> slots = new ArrayList<>();
             List<Slot> crafting = new ArrayList<>();
+            java.util.Set<Slot> craftingSet = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            Slot output = p.output() >= 0 && p.output() < menu.slots.size() ? (Slot)menu.slots.get(p.output()) : null;
+            if (output != null && isPlayerSlot(output)) {
+               output = null;
+            }
+
+            for (int i : p.crafting()) {
+               Slot s = i >= 0 && i < menu.slots.size() ? (Slot)menu.slots.get(i) : null;
+               if (s != null && (s == output || isPlayerSlot(s) || s instanceof ResultSlot || !craftingSet.add(s))) {
+                  s = null;
+               }
+
+               crafting.add(s);
+            }
+
+            if (output != null && craftingSet.contains(output)) {
+               output = null;
+            }
+
             java.util.Set<Integer> seen = new java.util.HashSet<>();
 
             for (int i : p.slots()) {
@@ -49,15 +90,13 @@ public final class TransferNetwork {
                }
 
                if (seen.add(i)) {
-                  slots.add((Slot)menu.slots.get(i));
+                  Slot s = (Slot)menu.slots.get(i);
+                  if (s != output && !craftingSet.contains(s) && (isPlayerSlot(s) || !(s instanceof ResultSlot))) {
+                     slots.add(s);
+                  }
                }
             }
 
-            for (int i : p.crafting()) {
-               crafting.add(i >= 0 && i < menu.slots.size() ? (Slot)menu.slots.get(i) : null);
-            }
-
-            Slot output = p.output() >= 0 && p.output() < menu.slots.size() ? (Slot)menu.slots.get(p.output()) : null;
             List<ItemStack> stacks = new ArrayList<>();
 
             for (ItemStack s : p.stacks()) {
@@ -71,7 +110,7 @@ public final class TransferNetwork {
             List<ItemStack> rubble = new ArrayList<>();
 
             for (Slot s : crafting) {
-               if (s != null && s.mayPickup(player) && !s.getItem().isEmpty()) {
+               if (s != null && canTake(player, s) && !s.getItem().isEmpty()) {
                   ItemStack taken = s.getItem();
                   rubble.add(taken.copy());
                   s.set(ItemStack.EMPTY);
@@ -113,7 +152,7 @@ public final class TransferNetwork {
                      label226:
                      if (sx != null && sx.mayPlace(stack) && stack.getCount() <= sx.getMaxStackSize(stack) && stack.getCount() <= stack.getMaxStackSize()) {
                         if (!sx.getItem().isEmpty()) {
-                           if (!sx.mayPickup(player)) {
+                           if (!canTake(player, sx)) {
                               player.getInventory().placeItemBackInInventory(stack);
                               break label226;
                            }
@@ -177,7 +216,7 @@ public final class TransferNetwork {
             return grabbed;
          }
 
-         if (!craftingSet.contains(s) && s.mayPickup(player)) {
+         if (!craftingSet.contains(s) && canTake(player, s)) {
             ItemStack st = s.getItem();
             if (ItemStack.isSameItemSameComponents(stack, st)) {
                int wanted = amount - grabbed;
