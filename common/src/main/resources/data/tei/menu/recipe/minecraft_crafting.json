@@ -1,0 +1,11 @@
+{
+  "category": "minecraft:crafting",
+  "title": "tei.category.minecraft.crafting",
+  "icon": "minecraft:crafting_table",
+  "width": 118,
+  "height": 54,
+  "order": 0,
+  "workstations": [
+    "minecraft:crafting_table"
+  ]
+}

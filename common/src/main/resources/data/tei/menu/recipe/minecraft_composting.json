@@ -1,0 +1,52 @@
+{
+  "category": "minecraft:composting",
+  "title": "tei.category.minecraft.composting",
+  "icon": "minecraft:composter",
+  "width": 108,
+  "height": 18,
+  "order": 91,
+  "workstations": [
+    "minecraft:composter"
+  ],
+  "replace": true,
+  "for_each": "compostables",
+  "recipe_tree": false,
+  "slots": [
+    {
+      "x": 0,
+      "y": 0,
+      "source": "{item}"
+    },
+    {
+      "x": 90,
+      "y": 0,
+      "role": "output",
+      "stacks": "minecraft:bone_meal"
+    }
+  ],
+  "decorations": [
+    {
+      "type": "text",
+      "x": 32,
+      "y": 5,
+      "text": "{chance:percent}",
+      "color": "#FFFFFF",
+      "shadow": true,
+      "align": "center",
+      "max_width": 26
+    },
+    {
+      "type": "arrow",
+      "x": 46,
+      "y": 1
+    },
+    {
+      "type": "text",
+      "x": 74,
+      "y": 5,
+      "text": "x7",
+      "color": "#FFFFFF",
+      "shadow": true
+    }
+  ]
+}

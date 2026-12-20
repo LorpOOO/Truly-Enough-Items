@@ -1,0 +1,33 @@
+{
+  "category": "minecraft:stonecutting",
+  "title": "tei.category.minecraft.stonecutting",
+  "icon": "minecraft:stonecutter",
+  "width": 76,
+  "height": 18,
+  "order": 20,
+  "workstations": [
+    "minecraft:stonecutter"
+  ],
+  "replace": true,
+  "recipe_type": "minecraft:stonecutting",
+  "slots": [
+    {
+      "x": 0,
+      "y": 0,
+      "source": "ingredient:0"
+    },
+    {
+      "x": 58,
+      "y": 0,
+      "role": "output",
+      "source": "result"
+    }
+  ],
+  "decorations": [
+    {
+      "type": "arrow",
+      "x": 26,
+      "y": 1
+    }
+  ]
+}

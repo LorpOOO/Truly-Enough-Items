@@ -121,7 +121,7 @@ public class SimpleDisplay implements TeiDisplay {
    public List<Component> tooltip(int relX, int relY) {
       for (SimpleDisplay.TooltipArea a : this.tooltips) {
          if (relX >= a.x && relX < a.x + a.w && relY >= a.y && relY < a.y + a.h) {
-            return a.lines;
+            return a.shiftLines != null && net.minecraft.client.gui.screens.Screen.hasShiftDown() ? a.shiftLines : a.lines;
          }
       }
 
@@ -164,8 +164,13 @@ public class SimpleDisplay implements TeiDisplay {
          return this;
       }
 
+      public SimpleDisplay.Builder tooltip(int x, int y, int w, int h, List<Component> lines, List<Component> shiftLines) {
+         this.tooltips.add(new SimpleDisplay.TooltipArea(x, y, w, h, List.copyOf(lines), List.copyOf(shiftLines)));
+         return this;
+      }
+
       public SimpleDisplay.Builder tooltip(int x, int y, int w, int h, List<Component> lines) {
-         this.tooltips.add(new SimpleDisplay.TooltipArea(x, y, w, h, List.copyOf(lines)));
+         this.tooltips.add(new SimpleDisplay.TooltipArea(x, y, w, h, List.copyOf(lines), null));
          return this;
       }
 
@@ -210,6 +215,6 @@ public class SimpleDisplay implements TeiDisplay {
       void render(GuiGraphics var1, Font var2, int var3, int var4);
    }
 
-   public static record TooltipArea(int x, int y, int w, int h, List<Component> lines) {
+   public static record TooltipArea(int x, int y, int w, int h, List<Component> lines, @org.jetbrains.annotations.Nullable List<Component> shiftLines) {
    }
 }

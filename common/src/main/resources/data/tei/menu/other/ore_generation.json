@@ -1,0 +1,8 @@
+{
+  "category": "tei:ore_generation",
+  "title": "tei.category.tei.ore_generation",
+  "icon": "minecraft:deepslate_diamond_ore",
+  "width": 160,
+  "height": 54,
+  "order": 110
+}

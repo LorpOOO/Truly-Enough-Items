@@ -1,0 +1,9 @@
+{
+  "category": "tei:tags",
+  "title": "tei.category.tei.tags",
+  "icon": "minecraft:name_tag",
+  "width": 144,
+  "height": 42,
+  "order": 95,
+  "last": true
+}

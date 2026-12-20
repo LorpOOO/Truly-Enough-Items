@@ -1,0 +1,31 @@
+{
+  "category": "tei:oxidizing",
+  "title": "tei.category.tei.oxidizing",
+  "icon": "minecraft:weathered_copper",
+  "width": 82,
+  "height": 18,
+  "order": 61,
+  "replace": true,
+  "for_each": "oxidation",
+  "recipe_tree": false,
+  "slots": [
+    {
+      "x": 0,
+      "y": 0,
+      "source": "{from}"
+    },
+    {
+      "x": 64,
+      "y": 0,
+      "role": "output",
+      "source": "{to}"
+    }
+  ],
+  "decorations": [
+    {
+      "type": "arrow",
+      "x": 28,
+      "y": 1
+    }
+  ]
+}

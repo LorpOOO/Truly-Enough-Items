@@ -1,0 +1,11 @@
+{
+  "category": "tei:villager_trades",
+  "title": "tei.category.tei.villager_trades",
+  "width": 160,
+  "height": 140,
+  "order": 85,
+  "workstations": [
+    "minecraft:villager_spawn_egg",
+    "minecraft:wandering_trader_spawn_egg"
+  ]
+}

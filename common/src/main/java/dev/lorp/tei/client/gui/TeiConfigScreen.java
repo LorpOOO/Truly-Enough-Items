@@ -331,7 +331,16 @@ public final class TeiConfigScreen extends Screen {
       this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> this.close()).bounds(x + w / 2 + 2, this.height - 30, w / 2 - 2, 20).build());
       this.addRenderableWidget(
          Button.builder(Component.translatable("tei.config.presets"), b -> this.minecraft.setScreen(new TeiConfigScreen.PresetScreen(this)))
-            .bounds(x + w / 2 + 2, this.height - 52, w / 2 - 24, 20)
+            .bounds(x + w / 2 + 2, this.height - 52, w / 2 - 46, 20)
+            .build()
+      );
+      this.addRenderableWidget(
+         Button.builder(Component.literal("\u21BA"), b -> {
+               TeiConfig.resetAll();
+               this.rebuildWidgets();
+            })
+            .bounds(x + w - 42, this.height - 52, 20, 20)
+            .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("tei.config.reset_defaults")))
             .build()
       );
       this.globalX = x + w - 20;

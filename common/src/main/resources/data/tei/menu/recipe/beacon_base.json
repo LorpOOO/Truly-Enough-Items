@@ -1,0 +1,18 @@
+{
+  "category": "tei:beacon_base",
+  "title": "tei.category.tei.beacon_base",
+  "icon": "minecraft:iron_block",
+  "width": 144,
+  "order": 71,
+  "workstations": ["minecraft:beacon"],
+  "replace": true,
+  "recipes": [
+    {
+      "id": "tei:beacon_base",
+      "layout": [
+        { "x": 63, "y": 0, "role": "catalyst", "source": "workstation" },
+        { "x": 0, "y": 24, "grid": 8, "stacks": "#block:minecraft:beacon_base_blocks" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "category": "tei:enchantments",
+  "title": "tei.category.tei.enchantments",
+  "icon": "minecraft:enchanted_book",
+  "width": 160,
+  "height": 54,
+  "order": 80
+}

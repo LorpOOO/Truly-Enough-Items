@@ -1,0 +1,8 @@
+{
+  "category": "tei:structures",
+  "title": "tei.category.tei.structures",
+  "icon": "minecraft:filled_map",
+  "width": 162,
+  "height": 60,
+  "order": 110
+}

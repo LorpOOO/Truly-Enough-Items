@@ -1,0 +1,11 @@
+{
+  "category": "minecraft:smithing",
+  "title": "tei.category.minecraft.smithing",
+  "icon": "minecraft:smithing_table",
+  "width": 112,
+  "height": 18,
+  "order": 30,
+  "workstations": [
+    "minecraft:smithing_table"
+  ]
+}

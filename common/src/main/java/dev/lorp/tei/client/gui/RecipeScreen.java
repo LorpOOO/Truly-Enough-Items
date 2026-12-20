@@ -465,9 +465,12 @@ public final class RecipeScreen extends Screen {
             (showsLast(cx) ? tags : out).add(new RecipeScreen.Group(cx, List.copyOf(lx)));
          }
       });
+      tags.sort(java.util.Comparator.comparingInt(g -> DROPS_LAST.contains(g.category().id()) ? 1 : 0));
       out.addAll(tags);
       return out;
    }
+
+   private static final java.util.Set<ResourceLocation> DROPS_LAST = java.util.Set.of(TrulyEnoughItems.id("block_loot"), TrulyEnoughItems.id("plant_loot"));
 
    private static final java.util.Set<ResourceLocation> SHOWN_LAST = java.util.Set.of(
       TrulyEnoughItems.id("world_interaction"), TrulyEnoughItems.id("block_loot"), TrulyEnoughItems.id("plant_loot")

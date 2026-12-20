@@ -1,0 +1,68 @@
+{
+  "category": "minecraft:fuel",
+  "title": "tei.category.minecraft.fuel",
+  "icon": "minecraft:coal",
+  "width": 144,
+  "height": 18,
+  "order": 90,
+  "workstations": [
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:smoker"
+  ],
+  "replace": true,
+  "for_each": "fuel",
+  "recipe_tree": false,
+  "slots": [
+    {
+      "x": 18,
+      "y": 0,
+      "role": "output",
+      "source": "{item}"
+    }
+  ],
+  "decorations": [
+    {
+      "type": "flame",
+      "x": 1,
+      "y": 1,
+      "time": "{burn_time:ms}"
+    },
+    {
+      "type": "text",
+      "x": 38,
+      "y": 5,
+      "text": {
+        "translate": "tei.recipe.fuel.smelts",
+        "with": [
+          "{smelts}"
+        ]
+      },
+      "color": "#FFFFFF",
+      "shadow": true,
+      "max_width": 106
+    }
+  ],
+  "tooltips": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "lines": [
+        {
+          "translate": "tei.recipe.fuel.burns",
+          "with": [
+            {
+              "translate": "tei.time",
+              "with": [
+                "{burn_time:sec}",
+                "{burn_time}"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

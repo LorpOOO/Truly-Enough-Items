@@ -1,0 +1,149 @@
+{
+  "category": "minecraft:grindstone",
+  "title": "tei.category.minecraft.grindstone",
+  "icon": "minecraft:grindstone",
+  "width": 116,
+  "height": 56,
+  "order": 51,
+  "workstations": [
+    "minecraft:grindstone"
+  ],
+  "replace": true,
+  "recipe_tree": false,
+  "click_areas": [
+    {
+      "screen": "minecraft:grindstone",
+      "x": 92,
+      "y": 31,
+      "width": 28,
+      "height": 21
+    }
+  ],
+  "pages": [
+    {
+      "for_each": "grindstone_disenchant",
+      "id_prefix": "tei:grindstone/disenchant/",
+      "slots": [
+        {
+          "x": 18,
+          "y": 3,
+          "source": {
+            "item": "minecraft:enchanted_book",
+            "stored_enchantments": {
+              "{enchantment}": "{level}"
+            }
+          },
+          "background": false
+        },
+        {
+          "x": 18,
+          "y": 24,
+          "source": "none",
+          "background": false
+        },
+        {
+          "x": 98,
+          "y": 18,
+          "role": "output",
+          "source": "minecraft:book",
+          "background": false
+        }
+      ],
+      "background": [
+        {
+          "type": "texture",
+          "texture": "minecraft:textures/gui/container/grindstone.png",
+          "x": 0,
+          "y": 0,
+          "u": 30,
+          "v": 15,
+          "width": 116,
+          "height": 56
+        }
+      ]
+    },
+    {
+      "for_each": "anvil_combine",
+      "id_prefix": "tei:grindstone/repair/",
+      "slots": [
+        {
+          "x": 18,
+          "y": 3,
+          "source": {
+            "item": "{item}",
+            "damage": 0.75
+          },
+          "background": false
+        },
+        {
+          "x": 18,
+          "y": 24,
+          "source": {
+            "item": "{item}",
+            "damage": 0.75
+          },
+          "background": false
+        },
+        {
+          "x": 98,
+          "y": 18,
+          "role": "output",
+          "source": {
+            "item": "{item}",
+            "damage": 0.45
+          },
+          "background": false
+        }
+      ],
+      "background": [
+        {
+          "type": "texture",
+          "texture": "minecraft:textures/gui/container/grindstone.png",
+          "x": 0,
+          "y": 0,
+          "u": 30,
+          "v": 15,
+          "width": 116,
+          "height": 56
+        }
+      ]
+    },
+    {
+      "for_each": "anvil_enchant",
+      "id_prefix": "tei:grindstone/disenchant_item/",
+      "slots": [
+        {
+          "x": 18,
+          "y": 3,
+          "source": "{results}",
+          "background": false
+        },
+        {
+          "x": 18,
+          "y": 24,
+          "source": "none",
+          "background": false
+        },
+        {
+          "x": 98,
+          "y": 18,
+          "role": "output",
+          "source": "{item}",
+          "background": false
+        }
+      ],
+      "background": [
+        {
+          "type": "texture",
+          "texture": "minecraft:textures/gui/container/grindstone.png",
+          "x": 0,
+          "y": 0,
+          "u": 30,
+          "v": 15,
+          "width": 116,
+          "height": 56
+        }
+      ]
+    }
+  ]
+}

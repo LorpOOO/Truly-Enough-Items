@@ -1,0 +1,8 @@
+{
+  "category": "tei:geode_generation",
+  "title": "tei.category.tei.geode_generation",
+  "icon": "minecraft:budding_amethyst",
+  "width": 160,
+  "height": 90,
+  "order": 111
+}

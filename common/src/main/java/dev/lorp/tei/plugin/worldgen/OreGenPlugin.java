@@ -342,13 +342,12 @@ public final class OreGenPlugin implements ITeiPlugin {
          if (list.size() > 1) {
             lines.add(Component.translatable("tei.ores.biomes", new Object[]{list.size()}).withStyle(ChatFormatting.GRAY));
 
-            for (int i = 0; i < Math.min(list.size(), 12); i++) {
-               lines.add(Component.literal(" ").append(OreGenPlugin.biomeName(list.get(i))).withStyle(ChatFormatting.DARK_GRAY));
+            List<Component> names = new ArrayList<>(list.size());
+            for (var b : list) {
+               names.add(OreGenPlugin.biomeName(b));
             }
 
-            if (list.size() > 12) {
-               lines.add(Component.translatable("tei.ores.more", new Object[]{list.size() - 12}).withStyle(ChatFormatting.DARK_GRAY));
-            }
+            dev.lorp.tei.client.LongList.append(lines, names, 12, ChatFormatting.DARK_GRAY);
          }
 
          if (!this.info.dimensions().isEmpty()) {

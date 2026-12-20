@@ -1,0 +1,72 @@
+{
+  "category": "minecraft:campfire_cooking",
+  "title": "tei.category.minecraft.campfire_cooking",
+  "icon": "minecraft:campfire",
+  "width": 82,
+  "height": 48,
+  "order": 13,
+  "workstations": [
+    "minecraft:campfire",
+    "minecraft:soul_campfire"
+  ],
+  "replace": true,
+  "recipe_type": "minecraft:campfire_cooking",
+  "slots": [
+    {
+      "x": 0,
+      "y": 14,
+      "source": "ingredient:0"
+    },
+    {
+      "x": 56,
+      "y": 10,
+      "role": "output",
+      "large": true,
+      "source": "result"
+    }
+  ],
+  "decorations": [
+    {
+      "type": "text",
+      "x": 41,
+      "y": 1,
+      "text": {
+        "translate": "tei.time",
+        "with": [
+          "{cooking_time:sec}",
+          "{cooking_time}"
+        ]
+      },
+      "color": "#FFFFFF",
+      "shadow": true,
+      "align": "center",
+      "max_width": 82
+    },
+    {
+      "type": "arrow",
+      "x": 24,
+      "y": 15,
+      "time": "{cooking_time:ms}"
+    },
+    {
+      "type": "flame",
+      "x": 1,
+      "y": 34,
+      "full": true
+    },
+    {
+      "type": "text",
+      "x": 26,
+      "y": 38,
+      "text": {
+        "translate": "tei.recipe.experience",
+        "with": [
+          "{experience}"
+        ]
+      },
+      "color": "#FFFFFF",
+      "shadow": true,
+      "max_width": 56
+    }
+  ]
+}

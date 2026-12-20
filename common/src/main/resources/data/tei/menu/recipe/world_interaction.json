@@ -1,0 +1,807 @@
+{
+  "category": "tei:world_interaction",
+  "title": "tei.category.tei.world_interaction",
+  "icon": "minecraft:grass_block",
+  "width": 125,
+  "height": 18,
+  "order": 60,
+  "last": true,
+  "replace": true,
+  "recipe_tree": false,
+  "pages": [
+    {
+      "for_each": "stripping",
+      "id_prefix": "tei:world/strip/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{from}"
+        },
+        {
+          "x": 49,
+          "y": 0,
+          "source": "#minecraft:axes"
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "role": "output",
+          "source": "{to}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 27,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 75,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "waxing",
+      "id_prefix": "tei:world/wax/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{from}"
+        },
+        {
+          "x": 49,
+          "y": 0,
+          "source": "minecraft:honeycomb"
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "role": "output",
+          "source": "{to}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 27,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 75,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "unwaxing",
+      "id_prefix": "tei:world/unwax/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{from}"
+        },
+        {
+          "x": 49,
+          "y": 0,
+          "source": "#minecraft:axes"
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "role": "output",
+          "source": "{to}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 27,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 75,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "scraping",
+      "id_prefix": "tei:world/scrape/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{from}"
+        },
+        {
+          "x": 49,
+          "y": 0,
+          "source": "#minecraft:axes"
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "role": "output",
+          "source": "{to}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 27,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 75,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "flattening",
+      "id_prefix": "tei:world/path/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{from}"
+        },
+        {
+          "x": 49,
+          "y": 0,
+          "source": "#minecraft:shovels"
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "role": "output",
+          "source": "{to}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 27,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 75,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "recipes": [
+        {
+          "id": "tei:world/till/minecraft/dirt",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:dirt"
+            },
+            {
+              "x": 49,
+              "y": 0,
+              "stacks": "#minecraft:hoes"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:farmland"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 27,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 75,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/till/minecraft/grass_block",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:grass_block"
+            },
+            {
+              "x": 49,
+              "y": 0,
+              "stacks": "#minecraft:hoes"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:farmland"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 27,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 75,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/till/minecraft/dirt_path",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:dirt_path"
+            },
+            {
+              "x": 49,
+              "y": 0,
+              "stacks": "#minecraft:hoes"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:farmland"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 27,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 75,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/till/minecraft/coarse_dirt",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:coarse_dirt"
+            },
+            {
+              "x": 49,
+              "y": 0,
+              "stacks": "#minecraft:hoes"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:dirt"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 27,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 75,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/till/minecraft/rooted_dirt",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:rooted_dirt"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "#minecraft:hoes"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:dirt"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:hanging_roots"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/shearing/minecraft/pumpkin",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:pumpkin"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "minecraft:shears",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:pumpkin_seeds 4"
+            },
+            {
+              "x": 107,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:carved_pumpkin"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/fluid_spring/minecraft/water",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "fluid:minecraft:water"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/fluid_interaction/minecraft/cobblestone",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "fluid:minecraft:lava",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:cobblestone"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/fluid_interaction/minecraft/stone",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "fluid:minecraft:lava",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:stone"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/fluid_interaction/minecraft/obsidian",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "fluid:minecraft:lava"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:obsidian"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/fluid_interaction/minecraft/basalt",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "fluid:minecraft:lava",
+              "role": "catalyst"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "minecraft:soul_soil",
+              "role": "catalyst",
+              "note": "tei.world.basalt.soul_soil"
+            },
+            {
+              "x": 78,
+              "y": 0,
+              "stacks": "minecraft:blue_ice",
+              "role": "catalyst",
+              "note": "tei.world.basalt.blue_ice"
+            },
+            {
+              "x": 128,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:basalt"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "plus",
+              "x": 61,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 100,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/unique/minecraft/water_bottle",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:glass_bottle"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": "fluid:minecraft:water",
+              "role": "catalyst"
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": {
+                "item": "minecraft:potion",
+                "potion": "minecraft:water"
+              }
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "id": "tei:world/unique/minecraft/mud",
+          "layout": [
+            {
+              "x": 0,
+              "y": 0,
+              "stacks": "minecraft:dirt"
+            },
+            {
+              "x": 39,
+              "y": 0,
+              "stacks": {
+                "item": "minecraft:potion",
+                "potion": "minecraft:water"
+              }
+            },
+            {
+              "x": 89,
+              "y": 0,
+              "role": "output",
+              "stacks": "minecraft:mud"
+            }
+          ],
+          "decorations": [
+            {
+              "type": "plus",
+              "x": 22,
+              "y": 3
+            },
+            {
+              "type": "arrow",
+              "x": 61,
+              "y": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "for_each": "dye_colors",
+      "id_prefix": "tei:world/concrete/minecraft/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{\"item\":\"minecraft:{color}_concrete_powder\"}"
+        },
+        {
+          "x": 39,
+          "y": 0,
+          "stacks": "fluid:minecraft:water",
+          "role": "catalyst"
+        },
+        {
+          "x": 89,
+          "y": 0,
+          "role": "output",
+          "source": "{\"item\":\"minecraft:{color}_concrete\"}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 22,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 61,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "fluids",
+      "id_prefix": "tei:world/bucket_filling/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "stacks": "minecraft:bucket"
+        },
+        {
+          "x": 39,
+          "y": 0,
+          "source": "fluid:{fluid}"
+        },
+        {
+          "x": 89,
+          "y": 0,
+          "role": "output",
+          "source": "{bucket}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 22,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 61,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "#minecraft:dyeable",
+      "id_prefix": "tei:world/cauldron_washing/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "[{\"item\":\"{item}\",\"dyed\":\"white\"},{\"item\":\"{item}\",\"dyed\":\"orange\"},{\"item\":\"{item}\",\"dyed\":\"magenta\"},{\"item\":\"{item}\",\"dyed\":\"light_blue\"},{\"item\":\"{item}\",\"dyed\":\"yellow\"},{\"item\":\"{item}\",\"dyed\":\"lime\"},{\"item\":\"{item}\",\"dyed\":\"pink\"},{\"item\":\"{item}\",\"dyed\":\"gray\"},{\"item\":\"{item}\",\"dyed\":\"light_gray\"},{\"item\":\"{item}\",\"dyed\":\"cyan\"},{\"item\":\"{item}\",\"dyed\":\"purple\"},{\"item\":\"{item}\",\"dyed\":\"blue\"},{\"item\":\"{item}\",\"dyed\":\"brown\"},{\"item\":\"{item}\",\"dyed\":\"green\"},{\"item\":\"{item}\",\"dyed\":\"red\"},{\"item\":\"{item}\",\"dyed\":\"black\"}]"
+        },
+        {
+          "x": 39,
+          "y": 0,
+          "stacks": "minecraft:cauldron",
+          "role": "catalyst"
+        },
+        {
+          "x": 78,
+          "y": 0,
+          "stacks": "fluid:minecraft:water"
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "role": "output",
+          "source": "{item}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 22,
+          "y": 3
+        },
+        {
+          "type": "plus",
+          "x": 61,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 100,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "for_each": "tall_flowers",
+      "id_prefix": "tei:world/flower_duping/",
+      "slots": [
+        {
+          "x": 0,
+          "y": 0,
+          "source": "{item}",
+          "role": "catalyst"
+        },
+        {
+          "x": 39,
+          "y": 0,
+          "stacks": "minecraft:bone_meal"
+        },
+        {
+          "x": 89,
+          "y": 0,
+          "role": "output",
+          "source": "{item}"
+        }
+      ],
+      "decorations": [
+        {
+          "type": "plus",
+          "x": 22,
+          "y": 3
+        },
+        {
+          "type": "arrow",
+          "x": 61,
+          "y": 1
+        }
+      ]
+    }
+  ]
+}

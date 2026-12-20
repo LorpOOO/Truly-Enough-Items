@@ -53,7 +53,7 @@ public final class StructurePlugin implements ITeiPlugin {
    @Override
    public void register(TeiRegistry r) {
       List<StructureInfo> structures = StructureData.structures();
-      if (!structures.isEmpty()) {
+      if (!structures.isEmpty() && !dev.lorp.tei.api.TeiMenus.replaced(STRUCTURES)) {
          r.addCategory(STRUCTURES);
          Map<ResourceLocation, LootInfo> loot = new HashMap<>();
 
@@ -127,6 +127,7 @@ public final class StructurePlugin implements ITeiPlugin {
       int mobRows = eggs.isEmpty() ? 0 : (eggs.size() - 1) / 9 + 1;
       List<Component> titleTip = titleTooltip(s, title, otherMobs);
       List<Component> biomeTip = biomeTooltip(s);
+      List<Component> biomeTipAll = biomeTooltip(s, true);
       List<Component> placeTip = placementTooltip(s);
       Component dims = dimensions(s);
       Component biomeLine = Component.translatable("tei.structure.biomes", new Object[]{s.biomes().size()}).withStyle(ChatFormatting.UNDERLINE);
@@ -163,7 +164,7 @@ public final class StructurePlugin implements ITeiPlugin {
          }
 
          b.tooltip(0, 0, 162, 20, titleTip);
-         b.tooltip(0, 21, 79, 10, biomeTip);
+         b.tooltip(0, 21, 79, 10, biomeTip, biomeTipAll);
          b.tooltip(81, 21, 81, 10, placeTip);
          b.decorate((g, font, x, y, mx, my, tick) -> {
             g.renderItem(icon, x, y + 1);
@@ -245,6 +246,10 @@ public final class StructurePlugin implements ITeiPlugin {
    }
 
    private static List<Component> biomeTooltip(StructureInfo s) {
+      return biomeTooltip(s, false);
+   }
+
+   private static List<Component> biomeTooltip(StructureInfo s, boolean expanded) {
       List<Component> lines = new ArrayList<>();
       if (s.biomes().isEmpty()) {
          lines.add(Component.translatable("tei.structure.no_biomes"));
@@ -253,24 +258,18 @@ public final class StructurePlugin implements ITeiPlugin {
          lines.add(Component.translatable("tei.structure.biomes", new Object[]{s.biomes().size()}));
          List<ResourceLocation> biomes = s.biomes();
 
-         for (int i = 0; i < biomes.size() && i < 30; i++) {
-            ResourceLocation b = biomes.get(i);
-            lines.add(
-               Component.literal(" ")
-                  .append(Component.translatableWithFallback("biome." + b.getNamespace() + "." + b.getPath(), prettyLast(b)))
-                  .withStyle(ChatFormatting.GRAY)
-            );
+         List<Component> names = new ArrayList<>(biomes.size());
+         for (ResourceLocation b : biomes) {
+            names.add(Component.translatableWithFallback("biome." + b.getNamespace() + "." + b.getPath(), prettyLast(b)));
          }
 
-         if (biomes.size() > 30) {
-            lines.add(Component.translatable("tei.structure.biomes.more", new Object[]{biomes.size() - 30}).withStyle(ChatFormatting.DARK_GRAY));
-         }
+         dev.lorp.tei.client.LongList.append(lines, names, 30, ChatFormatting.GRAY, expanded);
 
          return lines;
       }
    }
 
-   private static Component placementLine(StructureInfo s) {
+   public static Component placementLine(StructureInfo s) {
       if (s.sets().isEmpty()) {
          return Component.translatable("tei.structure.no_placement");
       } else {
@@ -320,7 +319,7 @@ public final class StructurePlugin implements ITeiPlugin {
       }
    }
 
-   private static Component dimensions(StructureInfo s) {
+   public static Component dimensions(StructureInfo s) {
       if (s.dimensions().isEmpty()) {
          return Component.translatable("tei.structure.dimension.unknown");
       } else {
@@ -339,7 +338,7 @@ public final class StructurePlugin implements ITeiPlugin {
       }
    }
 
-   private static Component name(ResourceLocation id) {
+   public static Component name(ResourceLocation id) {
       String ns = id.getNamespace();
       String path = id.getPath();
       String dotted = path.replace('/', '.');
@@ -360,7 +359,7 @@ public final class StructurePlugin implements ITeiPlugin {
       return Component.literal(prettyLast(id));
    }
 
-   private static Item icon(ResourceLocation id) {
+   public static Item icon(ResourceLocation id) {
       String path = id.getPath();
 
       for (Entry<String, Item> e : ICONS.entrySet()) {
@@ -372,7 +371,7 @@ public final class StructurePlugin implements ITeiPlugin {
       return Items.FILLED_MAP;
    }
 
-   private static String prettyLast(ResourceLocation id) {
+   public static String prettyLast(ResourceLocation id) {
       String[] parts = id.getPath().split("/");
       return capitalize(parts[parts.length - 1].replace('_', ' '));
    }
