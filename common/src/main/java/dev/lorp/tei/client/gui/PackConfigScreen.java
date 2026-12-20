@@ -71,6 +71,7 @@ public final class PackConfigScreen extends Screen {
    private String newFileName = "";
    private final List<TeiConfigSpec.ConfigValue<?>> owned = List.of(
       TeiConfig.HIDDEN_CATEGORIES,
+      TeiConfig.CATEGORY_ORDER,
       TeiConfig.DISABLED_TEI_RECIPES,
       TeiConfig.DEV_MODE,
       TeiConfig.LOG_UNTRANSLATED_TAGS,
@@ -681,6 +682,10 @@ public final class PackConfigScreen extends Screen {
       } catch (Exception var7) {
          TrulyEnoughItems.LOGGER.error("[TEI] Could not save pack settings", var7);
          this.status = Component.translatable("tei.pack.error.write", new Object[]{String.valueOf(var7.getMessage())}).withStyle(ChatFormatting.RED);
+         if (!written.isEmpty()) {
+            TeiGroups.reloadConfig();
+         }
+
          return;
       }
 
@@ -694,8 +699,14 @@ public final class PackConfigScreen extends Screen {
    }
 
    private void cancel() {
+      boolean sourcesChanged = !java.util.Objects.equals(TeiConfig.DISABLED_TEI_RECIPES.get(), this.ownedOriginals.get(this.owned.indexOf(TeiConfig.DISABLED_TEI_RECIPES)));
+
       for (int i = 0; i < this.owned.size(); i++) {
          restoreOne(this.owned.get(i), this.ownedOriginals.get(i));
+      }
+
+      if (sourcesChanged) {
+         IndexManager.markDirty();
       }
 
       TeiConfig.SPEC.save();
