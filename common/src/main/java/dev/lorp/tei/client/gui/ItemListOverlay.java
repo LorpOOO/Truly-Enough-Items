@@ -127,6 +127,7 @@ public final class ItemListOverlay {
    private EditBox search;
    private boolean highlight;
    private long lastSearchClick;
+   private long unpinAllArmedAt;
    private final List<String> searchHistory = new ArrayList<>();
    private int searchHistoryIndex;
    private int configX = 2;
@@ -2348,7 +2349,10 @@ public final class ItemListOverlay {
                         List.of(
                            Component.translatable("tei.favorites.unpin_all"),
                            Component.translatable("tei.favorites.unpin_all_hint").withStyle(ChatFormatting.GRAY),
-                           Component.translatable("tei.favorites.special.add_hint").withStyle(ChatFormatting.GRAY)
+                           Component.translatable("tei.favorites.special.add_hint").withStyle(ChatFormatting.GRAY),
+                           System.currentTimeMillis() - this.unpinAllArmedAt < 3000L
+                              ? Component.translatableWithFallback("tei.favorites.unpin_all_confirm", "Click again to clear").withStyle(ChatFormatting.RED)
+                              : Component.translatableWithFallback("tei.favorites.unpin_all_twice", "Click twice to clear").withStyle(ChatFormatting.DARK_GRAY)
                         ),
                         mx,
                         my
@@ -3268,6 +3272,13 @@ public final class ItemListOverlay {
 
             if (p.overUnpinAll(mx, my)) {
                this.click();
+               long now = System.currentTimeMillis();
+               if (now - this.unpinAllArmedAt >= 3000L) {
+                  this.unpinAllArmedAt = now;
+                  return true;
+               }
+
+               this.unpinAllArmedAt = 0L;
                Favorites.clear();
                if (Screen.hasShiftDown()) {
                   PinnedRecipes.clear();

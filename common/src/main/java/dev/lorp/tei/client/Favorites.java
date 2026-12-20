@@ -144,18 +144,34 @@ public final class Favorites {
    }
 
    public static void clear() {
-      try {
-         Path f = file();
-         if (Files.isRegularFile(f)) {
-            Files.copy(f, f.resolveSibling(f.getFileName() + ".cleared.bak"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-         }
-      } catch (Exception var1) {
-         TrulyEnoughItems.LOGGER.warn("[TEI] Could not back up favorites before clearing", var1);
+      if (!ENTRIES.isEmpty() || !UNDECODED.isEmpty()) {
+         backupBeforeClear(file());
       }
 
       ENTRIES.clear();
       UNDECODED.clear();
       save();
+   }
+
+   static void backupBeforeClear(Path f) {
+      try {
+         if (Files.isRegularFile(f)) {
+            for (int i = 2; i >= 1; i--) {
+               Path from = clearedBackup(f, i);
+               if (Files.exists(from)) {
+                  Files.move(from, clearedBackup(f, i + 1), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+               }
+            }
+
+            Files.copy(f, clearedBackup(f, 1), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+         }
+      } catch (Exception var3) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not back up {} before clearing", f.getFileName(), var3);
+      }
+   }
+
+   private static Path clearedBackup(Path f, int n) {
+      return f.resolveSibling(f.getFileName() + (n == 1 ? ".cleared.bak" : ".cleared." + n + ".bak"));
    }
 
    public static void remove(Favorites.Entry entry) {

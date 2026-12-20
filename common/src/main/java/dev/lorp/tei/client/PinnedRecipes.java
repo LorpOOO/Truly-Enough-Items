@@ -40,6 +40,10 @@ public final class PinnedRecipes {
 
    public static void clear() {
       load();
+      if (!PINS.isEmpty() && !readOnly) {
+         Favorites.backupBeforeClear(file());
+      }
+
       PINS.clear();
       save();
    }
