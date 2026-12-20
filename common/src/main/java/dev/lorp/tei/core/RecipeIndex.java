@@ -122,6 +122,15 @@ public final class RecipeIndex {
 
    private static String sortKey(TeiDisplay d) {
       if (d.id() == null) {
+         for (TeiSlot slot : d.slots()) {
+            if (slot.role() == TeiSlot.Role.OUTPUT && !slot.stacks().isEmpty()) {
+               ItemStack first = slot.stacks().getFirst();
+               if (!first.isEmpty()) {
+                  return "~" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(first.getItem()) + "x" + first.getCount();
+               }
+            }
+         }
+
          return "~";
       } else {
          String ns = recipeNamespace(d.id());
@@ -156,6 +165,17 @@ public final class RecipeIndex {
    }
 
    public static RecipeIndex build(List<ITeiPlugin> plugins, final RecipeManager recipes, final RegistryAccess access, List<ItemStack> itemList) {
+      return build(plugins, recipes, access, itemList, removalFilter, () -> false);
+   }
+
+   public static RecipeIndex build(
+      List<ITeiPlugin> plugins,
+      final RecipeManager recipes,
+      final RegistryAccess access,
+      List<ItemStack> itemList,
+      @Nullable Predicate<TeiDisplay> removed,
+      java.util.function.BooleanSupplier cancelled
+   ) {
       long start = System.nanoTime();
       final Map<ResourceLocation, TeiCategory> cats = new ConcurrentHashMap<>();
       final ConcurrentLinkedQueue<TeiDisplay> out = new ConcurrentLinkedQueue<>();
@@ -181,6 +201,10 @@ public final class RecipeIndex {
          }
       };
       plugins.parallelStream().forEach(p -> {
+         if (cancelled.getAsBoolean()) {
+            return;
+         }
+
          long ps = System.nanoTime();
 
          try {
@@ -191,6 +215,11 @@ public final class RecipeIndex {
 
          IndexTimings.REGISTER_NS.put(p.id().toString(), System.nanoTime() - ps);
       });
+      if (cancelled.getAsBoolean()) {
+         TrulyEnoughItems.LOGGER.info("[TEI] Stale index build stopped after plugin registration");
+         return EMPTY;
+      }
+
       List<TeiCategory> categories = new ArrayList<>(cats.values());
       categories.sort(
          Comparator.comparingInt(RecipeIndex::categoryRank)
@@ -204,7 +233,6 @@ public final class RecipeIndex {
          order.put(categories.get(i).id(), i);
       }
 
-      Predicate<TeiDisplay> removed = removalFilter;
       java.util.concurrent.atomic.AtomicInteger broken = new java.util.concurrent.atomic.AtomicInteger();
       List<TeiDisplay> displays = out.parallelStream()
          .map(d -> safeKeyed(d, order, removed, broken))
@@ -260,10 +288,16 @@ public final class RecipeIndex {
    private static record SortKeyed(TeiDisplay display, int category, int rank, String key) {
    }
 
+   private static final java.util.concurrent.atomic.AtomicBoolean REMOVAL_FAILED = new java.util.concurrent.atomic.AtomicBoolean();
+
    private static boolean isRemoved(Predicate<TeiDisplay> filter, TeiDisplay d) {
       try {
          return filter.test(d);
       } catch (Throwable var3) {
+         if (!REMOVAL_FAILED.getAndSet(true)) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] A recipe removal filter threw; the display is kept (logged once)", var3);
+         }
+
          return false;
       }
    }
@@ -272,22 +306,30 @@ public final class RecipeIndex {
       Reference2ObjectOpenHashMap<Item, IntArrayList> o = new Reference2ObjectOpenHashMap();
       Reference2ObjectOpenHashMap<Item, IntArrayList> in = new Reference2ObjectOpenHashMap();
 
+      int broken = 0;
+
       for (int i = 0; i < displays.size(); i++) {
-         for (TeiSlot s : displays.get(i).slots()) {
-            Reference2ObjectOpenHashMap<Item, IntArrayList> target = s.role() == TeiSlot.Role.OUTPUT ? o : in;
+         try {
+            for (TeiSlot s : displays.get(i).slots()) {
+               Reference2ObjectOpenHashMap<Item, IntArrayList> target = s.role() == TeiSlot.Role.OUTPUT ? o : in;
 
-            for (ItemStack st : s.stacks()) {
-               if (!st.isEmpty()) {
-                  IntArrayList l = target.get(st.getItem());
-                  if (l == null) {
-                     l = new IntArrayList(4);
-                     target.put(st.getItem(), l);
-                  }
+               for (ItemStack st : s.stacks()) {
+                  if (!st.isEmpty()) {
+                     IntArrayList l = target.get(st.getItem());
+                     if (l == null) {
+                        l = new IntArrayList(4);
+                        target.put(st.getItem(), l);
+                     }
 
-                  if (l.isEmpty() || l.getInt(l.size() - 1) != i) {
-                     l.add(i);
+                     if (l.isEmpty() || l.getInt(l.size() - 1) != i) {
+                        l.add(i);
+                     }
                   }
                }
+            }
+         } catch (Throwable t) {
+            if (broken++ == 0) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] A display threw while grouping its slots (further ones counted silently)", t);
             }
          }
       }
@@ -431,6 +473,44 @@ public final class RecipeIndex {
             this.hidden = next.isEmpty() ? Set.of() : Collections.unmodifiableSet(next);
             RecipeVisibility.bump();
          }
+      }
+   }
+
+   public synchronized void removeDisplays(Collection<? extends TeiDisplay> list) {
+      if (!list.isEmpty()) {
+         Set<TeiDisplay> inAdded = RecipeIndex.Collections2.identitySet(this.added);
+         List<TeiDisplay> base = new ArrayList<>();
+         Set<TeiDisplay> drop = RecipeIndex.Collections2.identitySet(List.of());
+
+         for (TeiDisplay d : list) {
+            if (inAdded.contains(d)) {
+               drop.add(d);
+            } else {
+               base.add(d);
+            }
+         }
+
+         if (!drop.isEmpty()) {
+            List<TeiDisplay> kept = new ArrayList<>(this.added.size());
+
+            for (TeiDisplay d : this.added) {
+               if (!drop.contains(d)) {
+                  kept.add(d);
+               }
+            }
+
+            this.added = kept.isEmpty() ? List.of() : List.copyOf(kept);
+            if (!this.hidden.isEmpty()) {
+               Set<TeiDisplay> next = RecipeIndex.Collections2.identitySet(new ArrayList<>(this.hidden));
+               if (next.removeAll(drop)) {
+                  this.hidden = next.isEmpty() ? Set.of() : Collections.unmodifiableSet(next);
+               }
+            }
+
+            RecipeVisibility.bump();
+         }
+
+         this.hideDisplays(base);
       }
    }
 

@@ -2877,30 +2877,38 @@ public final class CatalogPlugin extends SlicedBridge {
          }
       }
 
+      @Nullable
       private IIngredientHelper helper() {
          return CatalogPlugin.HELPERS.get(this.type);
       }
 
       @Override
       public String name(Object ingredient) {
-         return this.helper().getDisplayName(ingredient);
+         IIngredientHelper h = this.helper();
+         return h == null ? String.valueOf(ingredient) : h.getDisplayName(ingredient);
       }
 
       @Override
       public String namespace(Object ingredient) {
-         return this.helper().getDisplayModId(ingredient);
+         IIngredientHelper h = this.helper();
+         return h == null ? "" : h.getDisplayModId(ingredient);
       }
 
       @Override
       public String uid(Object ingredient) {
-         Object uid;
-         try {
-            uid = this.helper().getUid(ingredient, UidContext.Ingredient);
-         } catch (Throwable var4) {
-            uid = this.helper().getResourceLocation(ingredient);
-         }
+         IIngredientHelper h = this.helper();
+         if (h == null) {
+            return String.valueOf(ingredient);
+         } else {
+            Object uid;
+            try {
+               uid = h.getUid(ingredient, UidContext.Ingredient);
+            } catch (Throwable var4) {
+               uid = h.getResourceLocation(ingredient);
+            }
 
-         return String.valueOf(uid);
+            return String.valueOf(uid);
+         }
       }
    }
 

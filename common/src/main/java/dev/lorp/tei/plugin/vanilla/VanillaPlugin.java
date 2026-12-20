@@ -335,7 +335,7 @@ public final class VanillaPlugin implements ITeiPlugin {
       r.addDisplays(
          list.parallelStream()
             .map(
-               h -> {
+               h -> guard(h, () -> {
                   AbstractCookingRecipe recipe = (AbstractCookingRecipe)h.value();
                   ItemStack out = result(recipe, access);
                   if (!out.isEmpty() && !recipe.getIngredients().isEmpty()) {
@@ -364,7 +364,7 @@ public final class VanillaPlugin implements ITeiPlugin {
                   } else {
                      return null;
                   }
-               }
+               })
             )
             .filter(Objects::nonNull)
             .toList()
@@ -552,7 +552,13 @@ public final class VanillaPlugin implements ITeiPlugin {
       List<ItemStack> boneMeal = List.of(new ItemStack(Items.BONE_MEAL));
 
       for (Item item : BuiltInRegistries.ITEM) {
-         float compostChance = Services.PLATFORM.compostChance(item);
+         float compostChance;
+         try {
+            compostChance = Services.PLATFORM.compostChance(item);
+         } catch (Throwable var7) {
+            continue;
+         }
+
          if (!(compostChance <= 0.0F)) {
             Component chance = Component.literal(TeiDraw.number((double)(compostChance * 100.0F)) + "%");
             out.add(

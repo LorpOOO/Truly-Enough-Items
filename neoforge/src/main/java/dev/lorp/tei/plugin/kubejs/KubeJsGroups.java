@@ -44,11 +44,19 @@ public final class KubeJsGroups implements TeiGroups.Provider {
 
       if (remote != null) {
          for (Group g : remote.itemData().groupedEntries()) {
-            out.add(new TeiGroups.Group(g.groupId(), g.description(), itemMatcher(g.filter()::test), null));
+            try {
+               out.add(new TeiGroups.Group(g.groupId(), g.description(), itemMatcher(g.filter()::test), null));
+            } catch (Throwable var8) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] KubeJS item group skipped: {}", var8.toString());
+            }
          }
 
          for (dev.latvian.mods.kubejs.recipe.viewer.server.FluidData.Group g : remote.fluidData().groupedEntries()) {
-            out.add(new TeiGroups.Group(g.groupId(), g.description(), fluidMatcher(g.filter()::test), null));
+            try {
+               out.add(new TeiGroups.Group(g.groupId(), g.description(), fluidMatcher(g.filter()::test), null));
+            } catch (Throwable var8) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] KubeJS fluid group skipped: {}", var8.toString());
+            }
          }
       }
 
@@ -63,19 +71,35 @@ public final class KubeJsGroups implements TeiGroups.Provider {
       }
    }
 
-   private static Predicate<ItemStack> itemMatcher(Predicate<ItemStack> filter) {
-      return s -> !ModIngredientStacks.isCarrier(s) && filter.test(s);
-   }
+   private static final java.util.concurrent.atomic.AtomicBoolean PREDICATE_FAILED = new java.util.concurrent.atomic.AtomicBoolean();
 
-   private static Predicate<ItemStack> fluidMatcher(Predicate<FluidStack> filter) {
+   private static Predicate<ItemStack> guarded(Predicate<ItemStack> matcher) {
       return s -> {
-         Fluid f = FluidIngredients.fluidOf(s);
-         return f != null && filter.test(new FluidStack(f, 1000));
+         try {
+            return matcher.test(s);
+         } catch (Throwable var3) {
+            if (!PREDICATE_FAILED.getAndSet(true)) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] A KubeJS group filter threw; treated as no match (logged once)", var3);
+            }
+
+            return false;
+         }
       };
    }
 
+   private static Predicate<ItemStack> itemMatcher(Predicate<ItemStack> filter) {
+      return guarded(s -> !ModIngredientStacks.isCarrier(s) && filter.test(s));
+   }
+
+   private static Predicate<ItemStack> fluidMatcher(Predicate<FluidStack> filter) {
+      return guarded(s -> {
+         Fluid f = FluidIngredients.fluidOf(s);
+         return f != null && filter.test(new FluidStack(f, 1000));
+      });
+   }
+
    private static Predicate<ItemStack> customMatcher(Predicate filter) {
-      return s -> {
+      return guarded(s -> {
          ModIngredientStacks.Entry e = ModIngredientStacks.entry(s);
          if (e != null && !"tei:fluid".equals(e.typeId())) {
             try {
@@ -86,7 +110,7 @@ public final class KubeJsGroups implements TeiGroups.Provider {
          } else {
             return false;
          }
-      };
+      });
    }
 
    public static final class Event implements GroupEntriesKubeEvent {

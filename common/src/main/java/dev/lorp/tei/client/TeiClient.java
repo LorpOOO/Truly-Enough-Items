@@ -55,7 +55,7 @@ public final class TeiClient {
       LootData.onChange = IndexManager::markDirty;
       dev.lorp.tei.api.TeiMenus.onReload = () -> {
          if (net.minecraft.client.Minecraft.getInstance().level != null) {
-            IndexManager.markDirty();
+            IndexManager.markDirtyUnlessUnprepared();
          }
       };
       OreData.onChange = IndexManager::markDirty;

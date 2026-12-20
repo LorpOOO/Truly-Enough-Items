@@ -26,6 +26,7 @@ final class WidgetDisplayRemovals {
    static Predicate<TeiDisplay> of(List<Predicate<EmiRecipe>> removals, Map<ResourceLocation, EmiRecipeCategory> categoryByTeiId) {
       List<Predicate<EmiRecipe>> list = List.copyOf(removals);
       Map<ResourceLocation, EmiRecipeCategory> made = new ConcurrentHashMap<>();
+      java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean();
       return d -> {
          if (d instanceof WidgetDisplay) {
             return false;
@@ -47,6 +48,10 @@ final class WidgetDisplayRemovals {
                         return true;
                      }
                   } catch (Throwable var10) {
+                     if (!failed.getAndSet(true)) {
+                        dev.lorp.tei.TrulyEnoughItems.LOGGER
+                           .warn("[TEI] EMI recipe removal predicate {} threw on {}; ignored (logged once)", p.getClass().getName(), d.id(), var10);
+                     }
                   }
                }
 

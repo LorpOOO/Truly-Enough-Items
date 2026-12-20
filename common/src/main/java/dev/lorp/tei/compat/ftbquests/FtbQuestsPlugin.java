@@ -86,7 +86,7 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
       RecipeIndex index = IndexManager.get();
       if (IndexManager.isBuilding()) {
          return false;
-      } else if (self == null || !self.present || index == RecipeIndex.EMPTY) {
+      } else if (self == null || !self.present || index == RecipeIndex.EMPTY || disabled(self)) {
          return true;
       } else {
          FtbQuestsEntries.Snapshot next = FtbQuestsData.read();
@@ -123,9 +123,17 @@ public final class FtbQuestsPlugin implements ITeiPlugin {
          }
 
          self.data = next;
-         index.hideDisplays(remove);
+         index.removeDisplays(remove);
          index.addDisplays(add);
          return true;
+      }
+   }
+
+   private static boolean disabled(FtbQuestsPlugin self) {
+      try {
+         return dev.lorp.tei.client.TeiConfig.isTeiRecipesDisabled(self.id());
+      } catch (Throwable var2) {
+         return false;
       }
    }
 

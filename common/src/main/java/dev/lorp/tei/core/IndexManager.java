@@ -98,6 +98,17 @@ public final class IndexManager {
       dirtyAt = System.nanoTime();
    }
 
+   /**
+    * Marks the index dirty for data that plugins read during prepare or register, unless the pending build has not prepared
+    * any plugin yet: that build will read the new data itself, so a second full rebuild is not needed. Main thread only.
+    */
+   public static void markDirtyUnlessUnprepared() {
+      IndexManager.Build b = pending;
+      if (b == null || b.plugin > 0 || b.prepared) {
+         markDirty();
+      }
+   }
+
    public static void onJoin() {
       dirty = true;
       dirtyAt = System.nanoTime();
@@ -159,9 +170,9 @@ public final class IndexManager {
       itemsOnly = false;
       dirty = false;
       building = false;
+      failedBuilds = 0;
       joinHold = false;
       recipesSinceJoin = false;
-      background = null;
 
       for (ITeiPlugin p : PluginManager.plugins()) {
          try {
@@ -300,6 +311,11 @@ public final class IndexManager {
                   pending = null;
                   building = false;
                   joinHold = false;
+                  if (failedBuilds++ < 1) {
+                     TrulyEnoughItems.LOGGER.warn("[TEI] Retrying the index preparation once");
+                     dirty = true;
+                     dirtyAt = System.nanoTime();
+                  }
                   if (b.sample) {
                      IndexTimings.stopSampling();
                   }
@@ -454,7 +470,10 @@ public final class IndexManager {
       RegistryAccess access = b.access;
       long t0 = b.t0;
       long buildStart = System.nanoTime();
-      CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(() -> RecipeIndex.build(plugins, recipes, access, items), POOL)
+      java.util.function.Predicate<dev.lorp.tei.api.TeiDisplay> removed = RecipeIndex.removalFilter;
+      CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(
+            () -> RecipeIndex.build(plugins, recipes, access, items, removed, () -> gen != GENERATION.get()), POOL
+         )
          .whenComplete((index, error) -> mc.execute(() -> {
                if (gen == GENERATION.get()) {
                   building = false;

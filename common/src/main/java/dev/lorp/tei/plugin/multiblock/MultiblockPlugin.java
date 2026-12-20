@@ -73,7 +73,25 @@ public final class MultiblockPlugin implements ITeiPlugin {
       Class<?> recipes = Class.forName("aztech.modern_industrialization.compat.rei.machines.ReiMachineRecipes");
       List<?> shapes = (List<?>)recipes.getField("multiblockShapes").get(null);
 
+      int broken = 0;
+
       for (Object shape : List.copyOf(shapes)) {
+         try {
+            shape(access, shape, out);
+         } catch (Throwable t) {
+            if (broken++ == 0) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] Skipping a Modern Industrialization multiblock shape (further ones counted silently): {}", t.toString());
+            }
+         }
+      }
+
+      if (broken > 1) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Skipped {} Modern Industrialization multiblock shapes", broken);
+      }
+   }
+
+   private static void shape(RegistryAccess access, Object shape, List<MultiblockDisplay.Structure> out) throws Exception {
+      {
          ResourceLocation machine = (ResourceLocation)call(shape, "machine");
          Object template = call(shape, "shapeTemplate");
          String alternative = (String)call(shape, "alternative");

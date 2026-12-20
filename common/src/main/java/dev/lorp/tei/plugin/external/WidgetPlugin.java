@@ -754,7 +754,7 @@ public final class WidgetPlugin extends SlicedBridge {
       private final Map<EmiRecipe, ResourceLocation> teiIds = new IdentityHashMap<>();
       private final Map<ResourceLocation, ResourceLocation> catIds = new HashMap<>();
       private final Set<String> shownMods = new HashSet<>();
-      private final Map<String, ResourceLocation> seen = new HashMap<>();
+      private final Map<CopyKey, ResourceLocation> seen = new HashMap<>();
       private int copies;
       private int order = 400;
       @Nullable
@@ -827,7 +827,7 @@ public final class WidgetPlugin extends SlicedBridge {
 
             try {
                WidgetDisplay d = new WidgetDisplay(r, this.tc, id, WidgetPlugin.this.decorators);
-               String key = copyKey(r, d);
+               CopyKey key = copyKey(r, d);
                ResourceLocation kept = key == null ? null : this.seen.putIfAbsent(key, id);
                if (kept != null) {
                   this.teiIds.put(r, kept);
@@ -863,7 +863,7 @@ public final class WidgetPlugin extends SlicedBridge {
       }
 
       @Nullable
-      private static String copyKey(EmiRecipe r, WidgetDisplay d) {
+      private static CopyKey copyKey(EmiRecipe r, WidgetDisplay d) {
          net.minecraft.world.item.crafting.RecipeHolder<?> backing;
          try {
             backing = r.getBackingRecipe();
@@ -875,15 +875,73 @@ public final class WidgetPlugin extends SlicedBridge {
             return null;
          }
 
-         StringBuilder sb = new StringBuilder(backing.id().toString()).append('|').append(d.category().id());
+         int h = backing.id().hashCode() * 31 + d.category().id().hashCode();
          for (dev.lorp.tei.api.TeiSlot slot : d.slots()) {
-            sb.append('|').append(slot.role().ordinal()).append(',').append(slot.x()).append(',').append(slot.y());
+            h = ((h * 31 + slot.role().ordinal()) * 31 + slot.x()) * 31 + slot.y();
             for (ItemStack st : slot.stacks()) {
-               sb.append(';').append(BuiltInRegistries.ITEM.getKey(st.getItem())).append('x').append(st.getCount()).append('#').append(dev.lorp.tei.core.StackIdentity.hash(st));
+               h = ((h * 31 + System.identityHashCode(st.getItem())) * 31 + st.getCount()) * 31 + dev.lorp.tei.core.StackIdentity.hash(st);
             }
          }
 
-         return sb.toString();
+         return new CopyKey(backing.id(), d.category().id(), d, h);
+      }
+
+      private static final class CopyKey {
+         final ResourceLocation backing;
+         final ResourceLocation category;
+         final WidgetDisplay display;
+         final int hash;
+
+         CopyKey(ResourceLocation backing, ResourceLocation category, WidgetDisplay display, int hash) {
+            this.backing = backing;
+            this.category = category;
+            this.display = display;
+            this.hash = hash;
+         }
+
+         @Override
+         public int hashCode() {
+            return this.hash;
+         }
+
+         @Override
+         public boolean equals(Object o) {
+            if (this == o) {
+               return true;
+            } else if (o instanceof CopyKey k && k.hash == this.hash && k.backing.equals(this.backing) && k.category.equals(this.category)) {
+               List<dev.lorp.tei.api.TeiSlot> a = this.display.slots();
+               List<dev.lorp.tei.api.TeiSlot> b = k.display.slots();
+               if (a.size() != b.size()) {
+                  return false;
+               } else {
+                  for (int i = 0; i < a.size(); i++) {
+                     dev.lorp.tei.api.TeiSlot sa = a.get(i);
+                     dev.lorp.tei.api.TeiSlot sb = b.get(i);
+                     if (sa.role() != sb.role() || sa.x() != sb.x() || sa.y() != sb.y()) {
+                        return false;
+                     }
+
+                     List<ItemStack> la = sa.stacks();
+                     List<ItemStack> lb = sb.stacks();
+                     if (la.size() != lb.size()) {
+                        return false;
+                     }
+
+                     for (int j = 0; j < la.size(); j++) {
+                        ItemStack x = la.get(j);
+                        ItemStack y = lb.get(j);
+                        if (x.getItem() != y.getItem() || x.getCount() != y.getCount() || dev.lorp.tei.core.StackIdentity.hash(x) != dev.lorp.tei.core.StackIdentity.hash(y)) {
+                           return false;
+                        }
+                     }
+                  }
+
+                  return true;
+               }
+            } else {
+               return false;
+            }
+         }
       }
 
       private void finish() {

@@ -141,7 +141,23 @@ final class WidgetDataLoaders {
    private static Predicate<String> matcher(String id) {
       if (id.length() > 1 && id.startsWith("/") && id.endsWith("/")) {
          Pattern pat = Pattern.compile(id.substring(1, id.length() - 1));
-         return s -> pat.matcher(s).find();
+         java.util.concurrent.atomic.AtomicBoolean tooSlow = new java.util.concurrent.atomic.AtomicBoolean();
+         return s -> {
+            if (tooSlow.get()) {
+               return false;
+            } else {
+               Boolean found = dev.lorp.tei.core.SearchIndex.boundedFind(pat, s);
+               if (found == null) {
+                  if (!tooSlow.getAndSet(true)) {
+                     TrulyEnoughItems.LOGGER.warn("[TEI] EMI recipe filter regex /{}/ is too expensive and was stopped", pat.pattern());
+                  }
+
+                  return false;
+               } else {
+                  return found;
+               }
+            }
+         };
       } else {
          return id::equals;
       }

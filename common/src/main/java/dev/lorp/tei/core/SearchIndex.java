@@ -37,8 +37,11 @@ public final class SearchIndex {
    private final List<ItemStack> items;
    private final String[] namespaces;
    private final String[] ids;
-   private final Map<String, String> modNames = new HashMap<>();
+   private final Map<String, String> modNames = new java.util.concurrent.ConcurrentHashMap<>();
    private volatile String[] names;
+   @Nullable
+   private volatile long[] nameRetryAt;
+   private static final long NAME_RETRY_NS = 5000000000L;
    private volatile String[] tooltips;
    private volatile String[] aliases;
    private volatile int aliasVersion = -1;
@@ -62,6 +65,10 @@ public final class SearchIndex {
 
       for (int i = 0; i < items.size(); i++) {
          String ns = ModIngredientStacks.namespace(items.get(i));
+         if (ns == null) {
+            ns = "";
+         }
+
          this.namespaces[i] = ns;
          this.ids[i] = ModIngredientStacks.id(items.get(i));
          this.modNames.computeIfAbsent(ns, SearchIndex::modName);
@@ -76,13 +83,16 @@ public final class SearchIndex {
 
    public void refreshNames() {
       String[] n = new String[this.items.size()];
+      java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean();
       IntStream.range(0, n.length).parallel().forEach(i -> {
          try {
             n[i] = ModIngredientStacks.hoverName(this.items.get(i)).getString().toLowerCase(Locale.ROOT);
          } catch (Throwable var4) {
-            n[i] = "";
+            n[i] = null;
+            failed.set(true);
          }
       });
+      this.nameRetryAt = failed.get() ? new long[n.length] : null;
       this.names = n;
       this.tooltips = null;
       this.partialTooltips = null;
@@ -92,6 +102,79 @@ public final class SearchIndex {
       try {
          TeiAliases.invalidate();
       } catch (Throwable var3) {
+      }
+   }
+
+   private String nameAt(String[] names, int i) {
+      String n = names[i];
+      if (n != null) {
+         return n;
+      } else {
+         long[] retry = this.nameRetryAt;
+         long now = System.nanoTime();
+         if (retry == null || retry.length != names.length || now - retry[i] < 0L) {
+            return "";
+         } else {
+            try {
+               n = ModIngredientStacks.hoverName(this.items.get(i)).getString().toLowerCase(Locale.ROOT);
+               names[i] = n;
+               return n;
+            } catch (Throwable var7) {
+               retry[i] = now + NAME_RETRY_NS;
+               return "";
+            }
+         }
+      }
+   }
+
+   private static final int REGEX_STEPS = 200000;
+   private static final RuntimeException REGEX_BUDGET = new RuntimeException("regex step budget exceeded", null, false, false) {
+   };
+
+   @Nullable
+   public static Boolean boundedFind(Pattern pattern, CharSequence s) {
+      try {
+         return pattern.matcher(new SearchIndex.BoundedChars(s, REGEX_STEPS)).find();
+      } catch (RuntimeException e) {
+         if (e == REGEX_BUDGET) {
+            return null;
+         } else {
+            throw e;
+         }
+      }
+   }
+
+   private static final class BoundedChars implements CharSequence {
+      private final CharSequence s;
+      private int budget;
+
+      BoundedChars(CharSequence s, int budget) {
+         this.s = s;
+         this.budget = budget;
+      }
+
+      @Override
+      public char charAt(int index) {
+         if (--this.budget < 0) {
+            throw REGEX_BUDGET;
+         } else {
+            return this.s.charAt(index);
+         }
+      }
+
+      @Override
+      public int length() {
+         return this.s.length();
+      }
+
+      @Override
+      public CharSequence subSequence(int start, int end) {
+         return this.s.subSequence(start, end);
+      }
+
+      @Override
+      public String toString() {
+         return this.s.toString();
       }
    }
 
@@ -286,6 +369,7 @@ public final class SearchIndex {
       Map<Item, List<Component>> m = creativeTabNames;
       if (m == null) {
          m = new IdentityHashMap<>();
+         boolean failed = false;
 
          try {
             for (net.minecraft.world.item.CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
@@ -301,9 +385,10 @@ public final class SearchIndex {
                }
             }
          } catch (Throwable ignored) {
+            failed = true;
          }
 
-         if (!m.isEmpty()) {
+         if (!failed && !m.isEmpty()) {
             creativeTabNames = m;
          }
       }
@@ -427,6 +512,7 @@ public final class SearchIndex {
       Map<Item, String> m = creativeTabs;
       if (m == null) {
          m = new IdentityHashMap<>();
+         boolean failed = false;
 
          try {
             for (net.minecraft.world.item.CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
@@ -439,9 +525,12 @@ public final class SearchIndex {
                }
             }
          } catch (Throwable ignored) {
+            failed = true;
          }
 
-         creativeTabs = m;
+         if (!failed && !m.isEmpty()) {
+            creativeTabs = m;
+         }
       }
 
       return m.get(stack.getItem());
@@ -736,7 +825,7 @@ public final class SearchIndex {
 
       @Override
       public String name() {
-         return this.names[this.i];
+         return this.index.nameAt(this.names, this.i);
       }
 
       @Override
@@ -746,7 +835,8 @@ public final class SearchIndex {
 
       @Override
       public String modName() {
-         return this.index.modNames.getOrDefault(this.index.namespaces[this.i], "");
+         String ns = this.index.namespaces[this.i];
+         return ns == null ? "" : this.index.modNames.getOrDefault(ns, "");
       }
 
       @Override
@@ -801,7 +891,8 @@ public final class SearchIndex {
 
             @Override
             public String modName() {
-               return SearchIndex.this.modNames.computeIfAbsent(this.namespace(), SearchIndex::modName);
+               String ns = this.namespace();
+               return ns == null ? "" : SearchIndex.this.modNames.computeIfAbsent(ns, SearchIndex::modName);
             }
 
             @Override
@@ -925,11 +1016,24 @@ public final class SearchIndex {
          this.regex = regex;
       }
 
+      volatile boolean regexTooSlow;
+
       boolean match(String s) {
          if (s == null) {
             return false;
+         } else if (this.regex == null) {
+            return s.contains(this.text);
+         } else if (this.regexTooSlow) {
+            return false;
          } else {
-            return this.regex != null ? this.regex.matcher(s).find() : s.contains(this.text);
+            Boolean found = SearchIndex.boundedFind(this.regex, s);
+            if (found == null) {
+               this.regexTooSlow = true;
+               dev.lorp.tei.TrulyEnoughItems.LOGGER.warn("[TEI] Search regex /{}/ is too expensive and was stopped", this.regex.pattern());
+               return false;
+            } else {
+               return found;
+            }
          }
       }
 

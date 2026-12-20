@@ -117,8 +117,8 @@ public final class EffectDataLoader extends SimpleJsonResourceReloadListener {
                } else {
                   TrulyEnoughItems.LOGGER.warn("[TEI] Effect data {} has an unknown type '{}'", id, type);
                }
-            } catch (Exception var18) {
-               TrulyEnoughItems.LOGGER.error("[TEI] Couldn't load effect data {}: {}", id, var18.getMessage());
+            } catch (Throwable var18) {
+               TrulyEnoughItems.LOGGER.error("[TEI] Couldn't load effect data {}: {}", id, var18.toString());
             }
          }
       }

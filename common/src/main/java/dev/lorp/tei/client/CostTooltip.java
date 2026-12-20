@@ -33,27 +33,39 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
    private static final int PADDING = 8;
    private static final int MAX_DEPTH = 16;
 
-   private static TeiDisplay lastDisplay;
-   private static Item lastItem;
+   private static final int CACHE_SIZE = 64;
+   private static final Map<CostTooltip.Key, java.util.Optional<CostTooltip>> CACHE = new LinkedHashMap<>(16, 0.75F, true) {
+      @Override
+      protected boolean removeEldestEntry(Entry<CostTooltip.Key, java.util.Optional<CostTooltip>> eldest) {
+         return this.size() > CACHE_SIZE;
+      }
+   };
    private static Object lastIndex;
-   private static int lastVersion = -1;
-   @Nullable
-   private static CostTooltip lastResult;
+   private static int[] lastVersions = new int[0];
+
+   private record Key(TeiDisplay display, Item item) {
+   }
 
    @Nullable
    public static CostTooltip of(TeiDisplay d, Item output) {
-      Object index = dev.lorp.tei.core.IndexManager.get();
-      int version = dev.lorp.tei.client.gui.RecipeTreeScreen.stateVersion();
-      if (d == lastDisplay && output == lastItem && index == lastIndex && version == lastVersion) {
-         return lastResult;
+      dev.lorp.tei.core.RecipeIndex index = dev.lorp.tei.core.IndexManager.get();
+      int[] versions = new int[]{
+         dev.lorp.tei.client.gui.RecipeTreeScreen.stateVersion(), index.tree().invalidations(), dev.lorp.tei.core.RecipeVisibility.version(), PackData.version()
+      };
+      if (index != lastIndex || !java.util.Arrays.equals(versions, lastVersions)) {
+         CACHE.clear();
+         lastIndex = index;
+         lastVersions = versions;
+      }
+
+      CostTooltip.Key key = new CostTooltip.Key(d, output);
+      java.util.Optional<CostTooltip> cached = CACHE.get(key);
+      if (cached != null) {
+         return cached.orElse(null);
       }
 
       CostTooltip result = compute(d, output);
-      lastDisplay = d;
-      lastItem = output;
-      lastIndex = index;
-      lastVersion = version;
-      lastResult = result;
+      CACHE.put(key, java.util.Optional.ofNullable(result));
       return result;
    }
 
@@ -62,6 +74,7 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
       RecipeTree.Plan plan = RecipeTree.planOf(output, d);
       if (plan != null && !plan.inputs().isEmpty()) {
          Map<Object, Long> best = null;
+         Map<Object, java.util.Optional<RecipeTree.Plan>> plans = new java.util.HashMap<>();
          long bestBatches = 1L;
          long bestLeft = Long.MAX_VALUE;
 
@@ -70,7 +83,7 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
             Map<Object, Long> surplus = new LinkedHashMap<>();
 
             for (RecipeTree.Input in : plan.inputs()) {
-               walk(in.item(), in.count() * b, raw, surplus, new HashSet<>(), 0);
+               walk(in.item(), in.count() * b, raw, surplus, new HashSet<>(), 0, plans);
             }
 
             long left = surplus.values().stream().mapToLong(Long::longValue).sum();
@@ -102,7 +115,16 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
       }
    }
 
-   private static void walk(Object item, long amount, Map<Object, Long> raw, Map<Object, Long> surplus, Set<Object> path, int depth) {
+   @Nullable
+   private static RecipeTree.Plan defaultPlan(Object item) {
+      ResourceLocation id = DefaultRecipes.get(item);
+      TeiDisplay def = id != null ? IndexManager.get().byRecipeId(id) : null;
+      return def != null ? RecipeTree.planOf(item, def) : null;
+   }
+
+   private static void walk(
+      Object item, long amount, Map<Object, Long> raw, Map<Object, Long> surplus, Set<Object> path, int depth, Map<Object, java.util.Optional<RecipeTree.Plan>> plans
+   ) {
       long have = surplus.getOrDefault(item, 0L);
       if (have > 0L) {
          long use = Math.min(have, amount);
@@ -113,9 +135,17 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
          }
       }
 
-      ResourceLocation id = DefaultRecipes.get(item);
-      TeiDisplay def = id != null ? IndexManager.get().byRecipeId(id) : null;
-      RecipeTree.Plan p = def != null && depth < 16 && !path.contains(item) ? RecipeTree.planOf(item, def) : null;
+      RecipeTree.Plan p = null;
+      if (depth < 16 && !path.contains(item)) {
+         java.util.Optional<RecipeTree.Plan> known = plans.get(item);
+         if (known == null) {
+            known = java.util.Optional.ofNullable(defaultPlan(item));
+            plans.put(item, known);
+         }
+
+         p = known.orElse(null);
+      }
+
       if (p != null && !p.inputs().isEmpty()) {
          long crafts = (amount + p.outputCount() - 1L) / p.outputCount();
          long extra = crafts * p.outputCount() - amount;
@@ -126,7 +156,7 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
          path.add(item);
 
          for (RecipeTree.Input in : p.inputs()) {
-            walk(in.item(), in.count() * crafts, raw, surplus, path, depth + 1);
+            walk(in.item(), in.count() * crafts, raw, surplus, path, depth + 1, plans);
          }
 
          path.remove(item);
