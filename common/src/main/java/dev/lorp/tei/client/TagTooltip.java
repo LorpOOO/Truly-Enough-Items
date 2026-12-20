@@ -32,6 +32,7 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
    private static final int MAX_DISPLAYED = 63;
    private static final Map<List<ItemStack>, Optional<TagKey<Item>>> CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static volatile int generation;
+   private static final Map<List<ItemStack>, TagKey<Item>> KNOWN = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static final Map<List<TeiFluidStack>, Optional<TagKey<Fluid>>> FLUID_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static final Map<List<ItemStack>, Optional<List<TagTooltip.Entry>>> LIST_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
    private static final Map<List<TeiFluidStack>, Optional<List<TagTooltip.Entry>>> FLUID_LIST_CACHE = new com.google.common.collect.MapMaker().weakKeys().makeMap();
@@ -57,8 +58,26 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
       FLUID_LIST_CACHE.clear();
    }
 
+   public static void remember(List<ItemStack> stacks, @Nullable TagKey<Item> tag) {
+      if (tag == null || stacks.isEmpty()) {
+         KNOWN.remove(stacks);
+      } else {
+         KNOWN.put(stacks, tag);
+      }
+   }
+
+   @Nullable
+   public static TagKey<Item> known(List<ItemStack> stacks) {
+      return stacks.isEmpty() ? null : KNOWN.get(stacks);
+   }
+
    @Nullable
    public static TagKey<Item> find(List<ItemStack> stacks) {
+      TagKey<Item> known = known(stacks);
+      if (known != null) {
+         return known;
+      }
+
       return stacks.size() < 2 ? null : CACHE.computeIfAbsent(stacks, s -> {
          Map<Item, ItemStack> seen = new HashMap<>();
 

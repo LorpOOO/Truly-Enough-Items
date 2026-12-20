@@ -666,6 +666,20 @@ public final class RecipeTreeScreen extends Screen {
       this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
    }
 
+   public static void setPick(List<Object> alts, Object pick) {
+      if (alts.size() < 2 || !alts.contains(pick)) {
+         return;
+      }
+
+      if (pick == alts.getFirst()) {
+         TAG_PICKS.remove(alts);
+      } else {
+         TAG_PICKS.put(List.copyOf(alts), pick);
+      }
+
+      changed();
+   }
+
    private void pickTag(List<Object> alts, Object current, int steps) {
       Object shown = TAG_PICKS.getOrDefault(alts, current);
       int at = alts.indexOf(shown);
@@ -1155,6 +1169,21 @@ public final class RecipeTreeScreen extends Screen {
             }
 
             this.relayout();
+            return true;
+         } else if (h != null && button == 0 && h.node != null && h.node.part != null && h.node.part.alts().size() > 1) {
+            List<ItemStack> choices = new ArrayList<>();
+            for (Object k : h.node.part.alts()) {
+               ItemStack st = TreeKey.stack(k);
+               if (!st.isEmpty()) {
+                  choices.add(st);
+               }
+            }
+
+            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            if (!RecipeScreen.openAlternatives(choices, h.node.part.alts())) {
+               RecipeScreen.openResolve(h.node.stack, h.node.plan != null ? h.node.plan.display() : null);
+            }
+
             return true;
          } else if (h != null && button == 0) {
             ItemStack target = h.node != null ? h.node.stack : h.stack;

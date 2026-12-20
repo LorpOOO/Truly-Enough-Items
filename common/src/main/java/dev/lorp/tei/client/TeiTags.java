@@ -240,8 +240,8 @@ public final class TeiTags {
 
       if (!untranslated.isEmpty()) {
          untranslated.sort(null);
-         TrulyEnoughItems.LOGGER.warn("[TEI] {} untranslated tag(s): #{}", untranslated.size(), String.join(", #", untranslated));
-         TrulyEnoughItems.LOGGER.info("[TEI]  Tag warning can be disabled in the config, EMI docs describe how to add a translation or exclude tags.");
+         TrulyEnoughItems.LOGGER.info("[TEI] {} tag(s) have no translation and use their id as the name", untranslated.size());
+         TrulyEnoughItems.LOGGER.debug("[TEI] Untranslated tags: #{}", String.join(", #", untranslated));
       }
    }
 

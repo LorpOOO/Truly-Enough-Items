@@ -47,6 +47,7 @@ def unpackJeiApi = tasks.register('unpackJeiApi', Sync) {
 sourceSets.main.output.dir(layout.buildDirectory.dir('jeiApi'), builtBy: unpackJeiApi)
 
 dependencies {
+    compileOnly(project(':common')) { transitive = false }
     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     jeiApi("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }

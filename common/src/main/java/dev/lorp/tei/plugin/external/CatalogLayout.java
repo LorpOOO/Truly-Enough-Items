@@ -252,6 +252,25 @@ final class CatalogLayout {
          return this;
       }
 
+      @Override
+      public IRecipeSlotBuilder addIngredients(net.minecraft.world.item.crafting.Ingredient ingredient) {
+         boolean fresh = this.s.stacks.isEmpty();
+         for (ItemStack st : ingredient.getItems()) {
+            CatalogLayout.addTyped(this.s, mezz.jei.api.constants.VanillaTypes.ITEM_STACK, st);
+         }
+
+         net.minecraft.tags.TagKey<net.minecraft.world.item.Item> tag = null;
+         if (fresh) {
+            net.minecraft.world.item.crafting.Ingredient.Value[] values = ingredient.values;
+            if (values != null && values.length == 1 && values[0] instanceof net.minecraft.world.item.crafting.Ingredient.TagValue tv) {
+               tag = tv.tag();
+            }
+         }
+
+         dev.lorp.tei.client.TagTooltip.remember(this.s.stacks, tag);
+         return this;
+      }
+
       public <I> IRecipeSlotBuilder addIngredient(IIngredientType<I> type, I ingredient) {
          CatalogLayout.markFluidType(this.s, type);
          CatalogLayout.addTyped(this.s, type, ingredient);

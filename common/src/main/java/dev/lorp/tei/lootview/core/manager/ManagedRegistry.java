@@ -61,7 +61,7 @@ public class ManagedRegistry<K, V> {
 
    public void logMissing() {
       if (this.missing != null) {
-         this.missing.forEach(t -> LOGGER.warn("Missing {} for {}", this.label, this.keyNameGetter.apply((K)t)));
+         this.missing.forEach(t -> LOGGER.debug("Missing {} for {}", this.label, this.keyNameGetter.apply((K)t)));
       }
    }
 

@@ -394,6 +394,10 @@ final class WidgetDisplay implements TeiDisplay {
          }
       }
 
+      if (ing instanceof dev.emi.emi.api.stack.TagEmiIngredient t && t.key.registry() == net.minecraft.core.registries.Registries.ITEM) {
+         dev.lorp.tei.client.TagTooltip.remember(items, (net.minecraft.tags.TagKey<net.minecraft.world.item.Item>)t.key);
+      }
+
       return items;
    }
 

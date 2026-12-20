@@ -24,6 +24,8 @@ public final class ModIngredientStacks {
    private static final Map<String, ModIngredientStacks.Entry> BY_KEY = new ConcurrentHashMap<>();
    private static final Map<String, ItemStack> CARRIERS = new ConcurrentHashMap<>();
    private static final Set<String> LIST_KEYS = ConcurrentHashMap.newKeySet();
+   private static final Map<ItemStack, Object> ISSUED = new com.google.common.collect.MapMaker().weakKeys().concurrencyLevel(4).makeMap();
+   private static final Map<Class<?>, java.util.Optional<java.lang.reflect.Method>> AMOUNT_GETTERS = new ConcurrentHashMap<>();
 
    private ModIngredientStacks() {
    }
@@ -32,6 +34,7 @@ public final class ModIngredientStacks {
       BY_KEY.clear();
       CARRIERS.clear();
       LIST_KEYS.clear();
+      ISSUED.clear();
    }
 
    public static ItemStack carrier(String typeId, Object type, Object ingredient, ModIngredientStacks.Handler handler) {
@@ -47,17 +50,63 @@ public final class ModIngredientStacks {
          BY_KEY.put(key, new ModIngredientStacks.Entry(typeId, type, ingredient, handler));
       }
 
-      return CARRIERS.computeIfAbsent(key, k -> {
+      ItemStack out = CARRIERS.computeIfAbsent(key, k -> {
          CompoundTag tag = new CompoundTag();
          tag.putString("tei_ingredient", k);
          ItemStack s = new ItemStack(CARRIER);
          s.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
          return s;
       }).copy();
+      ISSUED.put(out, ingredient);
+      return out;
+   }
+
+   public static ItemStack byKey(String key) {
+      ItemStack s = CARRIERS.get(key);
+      return s == null ? ItemStack.EMPTY : s.copy();
+   }
+
+   public static long amount(ItemStack stack) {
+      Object ing = ISSUED.get(stack);
+      if (ing == null) {
+         ModIngredientStacks.Entry e = entry(stack);
+         ing = e == null ? null : e.ingredient();
+      }
+
+      if (ing == null) {
+         return 1L;
+      }
+
+      java.util.Optional<java.lang.reflect.Method> m = AMOUNT_GETTERS.computeIfAbsent(ing.getClass(), ModIngredientStacks::amountGetter);
+      if (m.isPresent()) {
+         try {
+            long v = ((Number)m.get().invoke(ing)).longValue();
+            return v > 0L ? v : 1L;
+         } catch (Throwable ignored) {
+         }
+      }
+
+      return 1L;
+   }
+
+   private static java.util.Optional<java.lang.reflect.Method> amountGetter(Class<?> c) {
+      for (String name : new String[]{"amount", "getAmount", "count", "getCount"}) {
+         try {
+            java.lang.reflect.Method m = c.getMethod(name);
+            Class<?> r = m.getReturnType();
+            if (r == int.class || r == long.class || r == short.class || Number.class.isAssignableFrom(r)) {
+               m.setAccessible(true);
+               return java.util.Optional.of(m);
+            }
+         } catch (Throwable ignored) {
+         }
+      }
+
+      return java.util.Optional.empty();
    }
 
    @Nullable
-   private static String keyOf(ItemStack stack) {
+   public static String keyOf(ItemStack stack) {
       if (stack != null && stack.is(CARRIER)) {
          CustomData cd = (CustomData)stack.get(DataComponents.CUSTOM_DATA);
          if (cd != null && cd.contains("tei_ingredient")) {

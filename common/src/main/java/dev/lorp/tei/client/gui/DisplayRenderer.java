@@ -295,12 +295,10 @@ public final class DisplayRenderer {
       if (!s.stacks().isEmpty()) {
          g.pose().pushPose();
          g.pose().translate(0.0F, 0.0F, 200.0F);
-         if (s.stacks().size() > 1) {
-            if (info.tag != null) {
-               TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy + 12, 0, 252, 4, 4);
-            } else {
-               TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy, 8, 252, 4, 4);
-            }
+         if (info.tag != null) {
+            TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy + 12, 0, 252, 4, 4);
+         } else if (s.stacks().size() > 1) {
+            TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy, 8, 252, 4, 4);
          }
 
          if (info.notConsumed) {
@@ -329,7 +327,7 @@ public final class DisplayRenderer {
          return info;
       } else {
          List<ItemStack> stacks = s.stacks();
-         TagKey<Item> tag = stacks.size() > 1 ? TagTooltip.find(stacks) : null;
+         TagKey<Item> tag = TagTooltip.find(stacks);
          List<TagTooltip.Entry> list = tag == null && stacks.size() > 1 ? TagTooltip.list(stacks) : null;
          int rem = -1;
 

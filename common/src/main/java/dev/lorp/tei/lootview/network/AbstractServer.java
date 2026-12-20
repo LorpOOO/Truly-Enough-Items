@@ -429,7 +429,7 @@ public abstract class AbstractServer {
                   LOGGER.warn("Failed to parse trade for villager {} with error {}", new Object[]{location, var12.getMessage(), var12});
                }
             } else {
-               LOGGER.warn("No trades defined for {}", location);
+               LOGGER.debug("No trades defined for {}", location);
             }
          }
 

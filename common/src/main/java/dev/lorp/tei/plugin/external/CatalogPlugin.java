@@ -1478,6 +1478,11 @@ public final class CatalogPlugin extends SlicedBridge {
          List<ItemStack> base = s.stacks.isEmpty() && !s.others.isEmpty() ? carriers(s) : s.stacks;
          boolean modDrawn = s.stacks.isEmpty() && !s.others.isEmpty() && base.isEmpty();
          List<ItemStack> stacks = !forDrawing || s.customRenderer == null && s.fluids.isEmpty() && !modDrawn ? base : List.of();
+         if (s.invisible) {
+            x = TeiSlot.HIDDEN;
+            y = TeiSlot.HIDDEN;
+         }
+
          return new TeiSlot(x, y, stacks, role, false, 0, s.fluidNote, back);
       }
 

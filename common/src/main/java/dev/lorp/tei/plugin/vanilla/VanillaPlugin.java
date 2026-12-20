@@ -243,7 +243,12 @@ public final class VanillaPlugin implements ITeiPlugin {
       TeiSlot slot = TeiSlot.input(x, y, stacks(ing));
       if (ing != null && !ing.isEmpty()) {
          Value[] values = ing.values;
-         return values.length == 1 && values[0] instanceof TagValue tv ? slot.withNote(Component.literal("#" + tv.tag().location())) : slot;
+         if (values.length == 1 && values[0] instanceof TagValue tv) {
+            dev.lorp.tei.client.TagTooltip.remember(slot.stacks(), tv.tag());
+            return slot.withNote(Component.literal("#" + tv.tag().location()));
+         }
+
+         return slot;
       } else {
          return slot;
       }

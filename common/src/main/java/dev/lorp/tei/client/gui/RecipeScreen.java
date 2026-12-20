@@ -82,6 +82,11 @@ public final class RecipeScreen extends Screen {
    @Nullable
    private TagKey<Item> slotPressTag;
    @Nullable
+   private List<ItemStack> slotPressAlts;
+   @Nullable
+   private static List<Object> pickAlts;
+   private static final String ALT_PREFIX = "alternatives/";
+   @Nullable
    static ItemStack resolve;
    private static boolean openingResolve;
    private boolean resolveHovered;
@@ -197,7 +202,46 @@ public final class RecipeScreen extends Screen {
       this.groups = groups;
    }
 
+   public static boolean openAlternatives(List<ItemStack> stacks, @Nullable List<Object> treeAlts) {
+      List<ItemStack> distinct = new ArrayList<>();
+      for (ItemStack st : stacks) {
+         if (!st.isEmpty() && distinct.stream().noneMatch(o -> dev.lorp.tei.core.StackIdentity.same(o, st))) {
+            distinct.add(st.copyWithCount(1));
+         }
+      }
+
+      if (distinct.size() < 2) {
+         return false;
+      }
+
+      int perPage = 32;
+      Component note = Component.translatable("tei.recipes.alternatives", distinct.size());
+      List<TeiDisplay> pages = new ArrayList<>();
+      for (int start = 0; start < distinct.size(); start += perPage) {
+         List<ItemStack> chunk = distinct.subList(start, Math.min(distinct.size(), start + perPage));
+         int rows = (chunk.size() - 1) / 8 + 1;
+         dev.lorp.tei.api.SimpleDisplay.Builder b = dev.lorp.tei.api.SimpleDisplay.builder(VanillaPlugin.TAGS, TrulyEnoughItems.id(ALT_PREFIX + start / perPage))
+            .size(144, rows * 18 + 24)
+            .recipeTree(false)
+            .slot(TeiSlot.input(63, 0, List.copyOf(distinct)).withNote(note));
+         for (int i = 0; i < chunk.size(); i++) {
+            b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(chunk.get(i))).withNote(note));
+         }
+
+         pages.add(b.build());
+      }
+
+      boolean ok = show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, pages)), null);
+      pickAlts = ok ? treeAlts : null;
+      return ok;
+   }
+
+   private static boolean isAlternatives(@Nullable TeiDisplay d) {
+      return d != null && d.id() != null && d.id().getNamespace().equals(TrulyEnoughItems.MOD_ID) && d.id().getPath().startsWith(ALT_PREFIX);
+   }
+
    public static boolean open(ItemStack shown, boolean uses) {
+      pickAlts = null;
       if (shown.isEmpty()) {
          return false;
       } else {
@@ -894,7 +938,8 @@ public final class RecipeScreen extends Screen {
             if (dh != null) {
                if (dh.stack() != null) {
                   this.hoveredStack = dh.stack();
-                  if (dh.slot() != null && dh.slot().role() == TeiSlot.Role.OUTPUT) {
+                  if (dh.slot() != null && (dh.slot().role() == TeiSlot.Role.OUTPUT
+                     || resolve != null && dh.slot().role() == TeiSlot.Role.INPUT && dev.lorp.tei.core.RecipeTree.alternativeInputs(d))) {
                      this.hoveredOutputOf = d;
                   }
                }
@@ -1485,6 +1530,10 @@ public final class RecipeScreen extends Screen {
                         this.slotPress = new Favorites.Entry(hs.copy(), this.hoveredOutputOf != null ? this.hoveredOutputOf.id() : null);
                         this.slotPressRecipe = this.hoveredOutputOf;
                         this.slotPressTag = this.hoveredTag();
+                        TeiSlot ps = this.tooltipHover != null ? this.tooltipHover.slot() : null;
+                        this.slotPressAlts = this.slotPressTag == null && ps != null && ps.role() != TeiSlot.Role.OUTPUT && ps.stacks().size() > 1
+                           ? ps.stacks()
+                           : null;
                         this.pressX = mx;
                         this.pressY = my;
                         return true;
@@ -1571,10 +1620,37 @@ public final class RecipeScreen extends Screen {
          this.slotPressRecipe = null;
          TagKey<Item> tag = this.slotPressTag;
          this.slotPressTag = null;
+         List<ItemStack> alts = this.slotPressAlts;
+         this.slotPressAlts = null;
+         if (pickAlts != null && isAlternatives(rec)) {
+            List<Object> treeAlts = pickAlts;
+            pickAlts = null;
+            Object picked = dev.lorp.tei.core.TreeKey.of(st);
+            this.click();
+            if (picked != null && treeAlts.contains(picked)) {
+               RecipeTreeScreen.setPick(treeAlts, picked);
+            }
+
+            this.minecraft.setScreen(this.parent);
+            openResolve(st, null);
+            return true;
+         }
+
          if (tag != null && resolve == null && openTag(tag)) {
+            return true;
+         } else if (resolve == null && alts != null && (rec == null || isAlternatives(rec)) && openAlternatives(alts, null)) {
+            this.click();
             return true;
          } else if (resolve != null && rec != null) {
             this.click();
+            if (st != null && !st.isEmpty() && dev.lorp.tei.core.RecipeTree.alternativeInputs(rec)) {
+               List<Object> inputAlts = dev.lorp.tei.core.RecipeTree.alternatives(rec);
+               Object picked = dev.lorp.tei.core.TreeKey.of(st);
+               if (picked != null && inputAlts.contains(picked)) {
+                  RecipeTreeScreen.setPick(inputAlts, picked);
+               }
+            }
+
             this.finishResolve(rec);
             return true;
          } else {

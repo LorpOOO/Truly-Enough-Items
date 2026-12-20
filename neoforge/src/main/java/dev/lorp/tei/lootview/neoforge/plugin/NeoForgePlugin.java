@@ -144,7 +144,7 @@ public class NeoForgePlugin implements IPlugin {
          }
       }
 
-      missingGLM.forEach(c -> LOGGER.warn("Missing GLM for {}", c.getName()));
+      missingGLM.forEach(c -> LOGGER.debug("Missing GLM for {}", c.getName()));
       return lootModifiers;
    }
 

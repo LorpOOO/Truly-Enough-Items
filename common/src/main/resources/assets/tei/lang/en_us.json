@@ -54,7 +54,7 @@
     "tei.tree.welcome":  "Welcome to the recipe tree",
     "tei.tree.no_tree":  "Press the tree button next to a recipe to view its tree",
     "tei.tree.truncated":  "Some branches loop or are too deep and were cut",
-    "tei.tree.click_hint":  "Left click: choose recipe · Right click a node: fold",
+    "tei.tree.click_hint":  "Left click: choose recipe (items with alternatives let you pick the item first) · Right click a node: fold",
     "tei.tree.via":  "Via: %s",
     "tei.tree.batch":  "Batch size: %s",
     "tei.tree.batch_hint":  "Scroll to change, Shift by 16, Ctrl doubles/halves · Click: fewest leftovers",

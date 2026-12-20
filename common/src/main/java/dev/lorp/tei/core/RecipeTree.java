@@ -56,7 +56,7 @@ public final class RecipeTree {
          ins.clear();
 
          for (TeiSlot sx : dx.slots()) {
-            Object first = sx.stacks().isEmpty() ? null : TreeKey.of(sx.stacks().getFirst());
+            Object first = sx.stacks().isEmpty() || sx.hidden() && sx.role() != TeiSlot.Role.OUTPUT ? null : TreeKey.of(sx.stacks().getFirst());
             if (first != null) {
                if (sx.role() == TeiSlot.Role.OUTPUT) {
                   outs.add(first);
@@ -170,9 +170,109 @@ public final class RecipeTree {
    }
 
    @Nullable
+   private static dev.lorp.tei.api.TeiMenus.Menu menuOf(TeiDisplay d) {
+      try {
+         return dev.lorp.tei.api.TeiMenus.get(d.category().id());
+      } catch (Throwable t) {
+         return null;
+      }
+   }
+
+   public static boolean alternativeInputs(TeiDisplay d) {
+      dev.lorp.tei.api.TeiMenus.Menu m = menuOf(d);
+      return m != null && m.alternativeInputs();
+   }
+
+   public static List<Object> alternatives(TeiDisplay d) {
+      List<Object> out = new ArrayList<>();
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.INPUT && !s.hidden()) {
+            for (ItemStack st : s.stacks()) {
+               Object k = TreeKey.of(st);
+               if (k != null && !out.contains(k)) {
+                  out.add(k);
+               }
+            }
+         }
+      }
+
+      return List.copyOf(out);
+   }
+
+   @Nullable
+   private static RecipeTree.Plan alternativePlan(Object item, TeiDisplay d, boolean full) {
+      long out = 0L;
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.OUTPUT) {
+            for (ItemStack st : s.stacks()) {
+               if (TreeKey.of(st) == item) {
+                  out += TreeKey.amount(d, s, st, item);
+                  break;
+               }
+            }
+         }
+      }
+
+      List<Object> alts = alternatives(d);
+      if (out <= 0L || alts.isEmpty() || alts.contains(item)) {
+         return null;
+      }
+
+      java.util.function.Function<List<Object>, Object> pick = slotPick;
+      Object chosen = pick == null ? null : pick.apply(alts);
+      if (chosen == null || !alts.contains(chosen)) {
+         chosen = alts.getFirst();
+      }
+
+      ItemStack rep = ItemStack.EMPTY;
+      TeiSlot repSlot = null;
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.INPUT && !s.hidden()) {
+            for (ItemStack st : s.stacks()) {
+               if (TreeKey.of(st) == chosen) {
+                  rep = st;
+                  repSlot = s;
+                  break;
+               }
+            }
+         }
+
+         if (repSlot != null) {
+            break;
+         }
+      }
+
+      if (repSlot == null) {
+         return null;
+      }
+
+      dev.lorp.tei.api.TeiMenus.Menu m = menuOf(d);
+      long c;
+      if (m != null && m.inputCountIsOutput()) {
+         out *= Math.max(1, rep.getCount());
+         c = 1L;
+      } else {
+         c = TreeKey.amount(d, repSlot, rep, chosen);
+      }
+
+      List<RecipeTree.Input> inputs = List.of(new RecipeTree.Input(chosen, c));
+      if (!full) {
+         return new RecipeTree.Plan(d, out, inputs, 1.0F, List.of());
+      }
+
+      float[] f = facts(d, repSlot);
+      List<Object> shownAlts = alts.size() > 1 ? alts : List.of();
+      return new RecipeTree.Plan(d, out, inputs, 1.0F, List.of(new RecipeTree.Part(chosen, c, f[0], false, null, 0L, shownAlts)));
+   }
+
+   @Nullable
    private static RecipeTree.Plan planOf(Object item, TeiDisplay d, boolean full) {
       if (item == null || item == ModIngredientStacks.CARRIER) {
          return null;
+      }
+
+      if (alternativeInputs(d)) {
+         return alternativePlan(item, d, full);
       }
 
       long out = 0L;
@@ -183,7 +283,7 @@ public final class RecipeTree {
       List<RecipeTree.Part> parts = new ArrayList<>();
 
       for (TeiSlot s : d.slots()) {
-         if (s.stacks().isEmpty()) {
+         if (s.stacks().isEmpty() || s.hidden() && s.role() != TeiSlot.Role.OUTPUT) {
             continue;
          }
 
@@ -256,7 +356,7 @@ public final class RecipeTree {
          boolean kept = catalyst || f[1] != 0.0F;
          Object rem = null;
          long remCount = 0L;
-         if (!kept && remainders && !TreeKey.isFluid(key)) {
+         if (!kept && remainders && !TreeKey.isFluid(key) && !TreeKey.isMod(key)) {
             ItemStack r = remainderOf(rep);
             if (!r.isEmpty()) {
                if (r.getItem() == rep.getItem()) {

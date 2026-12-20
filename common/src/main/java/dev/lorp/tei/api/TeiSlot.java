@@ -42,6 +42,12 @@ public record TeiSlot(int x, int y, List<ItemStack> stacks, TeiSlot.Role role, b
       return new TeiSlot(this.x, this.y, this.stacks, this.role, this.large, this.amount, this.note, false);
    }
 
+   public static final int HIDDEN = -10000;
+
+   public boolean hidden() {
+      return this.x <= HIDDEN;
+   }
+
    public int size() {
       return this.large ? 26 : 18;
    }
