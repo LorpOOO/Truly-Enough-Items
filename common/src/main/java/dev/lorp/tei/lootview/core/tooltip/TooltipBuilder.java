@@ -193,10 +193,15 @@ public class TooltipBuilder {
    }
 
    public TooltipNode build() {
+      return this.build(CorePluginManager.INSTANCE.serverRegistry.getTooltipCache());
+   }
+
+   /** Builds into the given palette; client-side nodes must pass the client palette (there is no server registry on a remote client). */
+   public TooltipNode build(TooltipNodePalette cache) {
       if (this.isEmptyForced) {
-         return TooltipNode.empty();
+         return TooltipNode.empty(cache);
       } else if (!this.forceVisible && this.values == null && this.componentValue == null && this.children.isEmpty()) {
-         return TooltipNode.empty();
+         return TooltipNode.empty(cache);
       } else {
          String finalKeyStr = this.rawKey;
          String[] finalValues = this.values;
@@ -242,9 +247,7 @@ public class TooltipBuilder {
             }
          }
 
-         return TooltipNode.getOrCreate(
-            CorePluginManager.INSTANCE.serverRegistry.getTooltipCache(), finalKeyStr, finalValues, finalComponent, finalFlags, finalChildren
-         );
+         return TooltipNode.getOrCreate(cache, finalKeyStr, finalValues, finalComponent, finalFlags, finalChildren);
       }
    }
 

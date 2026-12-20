@@ -12,9 +12,12 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.npc.VillagerTrades.ItemListing;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public class TradeNode extends ListNode {
    public static final ResourceLocation ID = Utils.modLoc("trade");
+   @Nullable
+   private TooltipNode tooltip;
 
    public TradeNode(IServerUtils utils, Int2ObjectMap<ItemListing[]> itemListingMap) {
       for (Entry<ItemListing[]> entry : itemListingMap.int2ObjectEntrySet().stream().sorted(Comparator.comparingInt(Entry::getIntKey)).toList()) {
@@ -26,6 +29,7 @@ public class TradeNode extends ListNode {
 
    public TradeNode(IClientUtils utils, RegistryFriendlyByteBuf buf) {
       super(utils, buf);
+      this.tooltip = TooltipNode.empty(utils.getTooltipCache());
    }
 
    public void encodeNode(IServerUtils utils, RegistryFriendlyByteBuf buf) {
@@ -34,7 +38,7 @@ public class TradeNode extends ListNode {
    @NotNull
    @Override
    public TooltipNode getTooltip() {
-      return TooltipNode.empty();
+      return this.tooltip != null ? this.tooltip : TooltipNode.empty();
    }
 
    @NotNull

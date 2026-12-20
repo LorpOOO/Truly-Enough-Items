@@ -11,10 +11,13 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.npc.VillagerTrades.ItemListing;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public class TradeLevelNode extends ListNode {
    public static final ResourceLocation ID = Utils.modLoc("trade_level");
    public final int level;
+   @Nullable
+   private TooltipNode tooltip;
 
    public TradeLevelNode(IServerUtils utils, int level, ItemListing[] itemListings) {
       this.level = level;
@@ -29,6 +32,7 @@ public class TradeLevelNode extends ListNode {
    public TradeLevelNode(IClientUtils utils, RegistryFriendlyByteBuf buf) {
       super(utils, buf);
       this.level = buf.readInt();
+      this.tooltip = TooltipBuilder.value(this.level).key(Lang.Value.LEVEL).build(utils.getTooltipCache());
    }
 
    public void encodeNode(IServerUtils utils, RegistryFriendlyByteBuf buf) {
@@ -38,7 +42,7 @@ public class TradeLevelNode extends ListNode {
    @NotNull
    @Override
    public TooltipNode getTooltip() {
-      return TooltipBuilder.value(this.level).build(Lang.Value.LEVEL);
+      return this.tooltip != null ? this.tooltip : TooltipBuilder.value(this.level).build(Lang.Value.LEVEL);
    }
 
    @NotNull
