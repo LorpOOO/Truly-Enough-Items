@@ -1852,6 +1852,9 @@ public final class ItemListOverlay {
 
    public static void resetStatics() {
       favSeen = null;
+      favRecipeIndex = 0;
+      EXPANDED.clear();
+      PinnedRecipes.reset();
    }
    private static final int SINGLE_ARROW = 12;
 

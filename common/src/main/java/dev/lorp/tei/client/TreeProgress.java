@@ -31,6 +31,15 @@ public final class TreeProgress {
    private TreeProgress() {
    }
 
+   public static void reset() {
+      entries = List.of();
+      INFO.clear();
+      version++;
+      seenState = -1;
+      seenInventory = Map.of();
+      lastCheck = 0L;
+   }
+
    public static List<Favorites.Entry> entries() {
       refresh();
       return entries;

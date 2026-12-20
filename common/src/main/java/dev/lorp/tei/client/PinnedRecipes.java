@@ -38,6 +38,12 @@ public final class PinnedRecipes {
       save();
    }
 
+   public static void reset() {
+      PINS.clear();
+      loaded = false;
+      readOnly = false;
+   }
+
    public static void clear() {
       load();
       if (!PINS.isEmpty() && !readOnly) {

@@ -62,6 +62,9 @@ public final class RecipeTreeScreen extends Screen {
       RecipeTree.slotPick = TAG_PICKS::get;
    }
    private static int levelCap = Integer.MAX_VALUE;
+   @Nullable
+   private static com.google.gson.JsonObject unresolved;
+   private static boolean readOnly;
    private static final Map<Object, List<TeiDisplay>> CANDIDATES = new HashMap<>();
    private static int candidatesVersion = -1;
    private final Screen parent;
@@ -115,6 +118,15 @@ public final class RecipeTreeScreen extends Screen {
       if (goal != null) {
          TeiDisplay now = goal.id() != null ? index.byRecipeId(goal.id()) : null;
          if (now == null) {
+            if (goal.id() != null && !goalStack.isEmpty()) {
+               com.google.gson.JsonObject g = new com.google.gson.JsonObject();
+               g.addProperty("goal", goal.id().toString());
+               g.addProperty("item", TreeKey.save(TreeKey.of(goalStack)));
+               g.addProperty("batches", batches);
+               g.addProperty("crafting", craftingMode);
+               stashGoal(g);
+            }
+
             goal = null;
             goalStack = ItemStack.EMPTY;
             clearGoalState();
@@ -182,7 +194,7 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private static void save() {
-      if (!loaded) {
+      if (!loaded || readOnly) {
          return;
       }
 
@@ -193,6 +205,12 @@ public final class RecipeTreeScreen extends Screen {
             o.addProperty("item", TreeKey.save(TreeKey.of(goalStack)));
             o.addProperty("batches", batches);
             o.addProperty("crafting", craftingMode);
+         } else if (unresolved != null && unresolved.has("goal")) {
+            for (String k : new String[]{"goal", "item", "batches", "crafting"}) {
+               if (unresolved.has(k)) {
+                  o.add(k, unresolved.get(k));
+               }
+            }
          }
 
          o.addProperty("auto", autoResolve);
@@ -202,6 +220,14 @@ public final class RecipeTreeScreen extends Screen {
                res.addProperty(TreeKey.save(item), d.id().toString());
             }
          });
+         if (unresolved != null && unresolved.has("resolutions")) {
+            for (Entry<String, com.google.gson.JsonElement> e : unresolved.getAsJsonObject("resolutions").entrySet()) {
+               if (!res.has(e.getKey())) {
+                  res.add(e.getKey(), e.getValue());
+               }
+            }
+         }
+
          o.add("resolutions", res);
          com.google.gson.JsonObject ex = new com.google.gson.JsonObject();
          EXCLUDED.forEach((item, set) -> {
@@ -243,19 +269,27 @@ public final class RecipeTreeScreen extends Screen {
 
       try {
          com.google.gson.JsonObject o = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(f)).getAsJsonObject();
+         com.google.gson.JsonObject keep = new com.google.gson.JsonObject();
+         com.google.gson.JsonObject keepRes = new com.google.gson.JsonObject();
          autoResolve = o.has("auto") && o.get("auto").getAsBoolean();
          if (o.has("resolutions")) {
             for (Entry<String, com.google.gson.JsonElement> e : o.getAsJsonObject("resolutions").entrySet()) {
                Object key = TreeKey.parse(e.getKey());
                net.minecraft.resources.ResourceLocation recipeId = net.minecraft.resources.ResourceLocation.tryParse(e.getValue().getAsString());
-               if (key != null && recipeId != null) {
-                  TeiDisplay d = index.byRecipeId(recipeId);
-                  if (d != null) {
-                     RESOLUTIONS.put(key, d);
-                  }
+               TeiDisplay d = key != null && recipeId != null ? index.byRecipeId(recipeId) : null;
+               if (d != null) {
+                  RESOLUTIONS.put(key, d);
+               } else if (recipeId != null) {
+                  keepRes.add(e.getKey(), e.getValue());
                }
             }
          }
+
+         if (keepRes.size() > 0) {
+            keep.add("resolutions", keepRes);
+         }
+
+         unresolved = keep;
 
          if (o.has("excluded")) {
             for (Entry<String, com.google.gson.JsonElement> e : o.getAsJsonObject("excluded").entrySet()) {
@@ -310,11 +344,50 @@ public final class RecipeTreeScreen extends Screen {
                goalStack = TreeKey.stack(key);
                batches = o.has("batches") ? Math.max(1L, o.get("batches").getAsLong()) : 1L;
                craftingMode = o.has("crafting") && o.get("crafting").getAsBoolean();
+            } else {
+               stashGoal(o);
             }
          }
       } catch (Exception e) {
          dev.lorp.tei.TrulyEnoughItems.LOGGER.warn("[TEI] Could not read recipe tree from {}", f, e);
+         readOnly = !dev.lorp.tei.client.ConfigIO.backupCorrupt(f);
       }
+   }
+
+   private static void stashGoal(com.google.gson.JsonObject from) {
+      if (unresolved == null) {
+         unresolved = new com.google.gson.JsonObject();
+      }
+
+      for (String k : new String[]{"goal", "item", "batches", "crafting"}) {
+         if (from.has(k)) {
+            unresolved.add(k, from.get(k));
+         }
+      }
+   }
+
+   private static void dropStashedGoal() {
+      if (unresolved != null) {
+         for (String k : new String[]{"goal", "item", "batches", "crafting"}) {
+            unresolved.remove(k);
+         }
+      }
+   }
+
+   public static void resetStatics() {
+      goal = null;
+      goalStack = ItemStack.EMPTY;
+      batches = 1L;
+      craftingMode = false;
+      loaded = false;
+      readOnly = false;
+      unresolved = null;
+      clearGoalState();
+      TAG_PICKS.clear();
+      CANDIDATES.clear();
+      candidatesVersion = -1;
+      stateVersion++;
+      dev.lorp.tei.client.TreeProgress.reset();
    }
 
    public static void setResolution(Object item, @Nullable TeiDisplay recipe) {
@@ -344,6 +417,7 @@ public final class RecipeTreeScreen extends Screen {
       goal = display;
       goalStack = stack.copyWithCount(1);
       batches = 1L;
+      dropStashedGoal();
       changed();
    }
 
@@ -1578,6 +1652,7 @@ public final class RecipeTreeScreen extends Screen {
             long now = System.currentTimeMillis();
             if (goal != null && now - this.clearArmedAt < 3000L) {
                this.clearArmedAt = 0L;
+               dropStashedGoal();
                goal = null;
                craftingMode = false;
                changed();
