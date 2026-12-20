@@ -501,6 +501,13 @@ public final class RecipeTree {
 
    public void invalidate() {
       this.costCache.clear();
+      this.invalidations++;
+   }
+
+   private volatile int invalidations;
+
+   public int invalidations() {
+      return this.invalidations;
    }
 
    public RecipeTree.Cost rawCost(Object item) {

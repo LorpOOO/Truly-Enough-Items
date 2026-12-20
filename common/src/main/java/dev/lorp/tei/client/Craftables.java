@@ -31,6 +31,8 @@ public final class Craftables {
    private static List<? extends String> lastCategories;
    private static boolean held;
    private static final Reference2IntOpenHashMap<Item> COUNTS = new Reference2IntOpenHashMap();
+   private static final long DEBOUNCE_NS = 150000000L;
+   private static long lastComputedAt;
    private static double heldX;
    private static double heldY;
 
@@ -97,7 +99,10 @@ public final class Craftables {
          List<? extends String> categories = TeiConfig.CRAFTABLES_CATEGORIES.get();
          if (sig == lastSignature && index == lastIndex && grid == lastGrid && categories == lastCategories) {
             return cached;
+         } else if (index == lastIndex && grid == lastGrid && categories == lastCategories && System.nanoTime() - lastComputedAt < DEBOUNCE_NS) {
+            return cached;
          } else {
+            lastComputedAt = System.nanoTime();
             lastSignature = sig;
             lastIndex = index;
             lastGrid = grid;
@@ -152,6 +157,23 @@ public final class Craftables {
    }
 
    private static boolean satisfiable(TeiDisplay d, Reference2IntOpenHashMap<Item> counts) {
+      for (TeiSlot s : d.slots()) {
+         if (s.role() == TeiSlot.Role.INPUT && !s.stacks().isEmpty()) {
+            boolean possible = false;
+
+            for (ItemStack alt : s.stacks()) {
+               if (counts.getInt(alt.getItem()) >= Math.max(1, alt.getCount())) {
+                  possible = true;
+                  break;
+               }
+            }
+
+            if (!possible) {
+               return false;
+            }
+         }
+      }
+
       Reference2IntOpenHashMap<Item> left = new Reference2IntOpenHashMap(counts);
       boolean any = false;
 
