@@ -83,7 +83,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
                try {
                   addType(r, access, typeId, recipes, order++);
                } catch (Throwable var9) {
-                  TrulyEnoughItems.LOGGER.debug("[TEI] generic recipe type {} failed", typeId, var9);
+                  TrulyEnoughItems.LOGGER.warn("[TEI] Generic recipe type {} failed", typeId, var9);
                }
             }
          }
@@ -93,6 +93,8 @@ public final class GenericRecipePlugin implements ITeiPlugin {
    private static List<? extends RecipeHolder<?>> getAll(TeiRegistry r, RecipeType<?> type) {
       return r.recipeManager().getAllRecipesFor((RecipeType)type);
    }
+
+   private static final java.util.concurrent.atomic.AtomicInteger RECIPE_FAILURES = new java.util.concurrent.atomic.AtomicInteger();
 
    private static void addType(TeiRegistry r, RegistryAccess access, ResourceLocation typeId, List<? extends RecipeHolder<?>> recipes, int order) {
       ItemStack icon = ItemStack.EMPTY;
@@ -152,30 +154,36 @@ public final class GenericRecipePlugin implements ITeiPlugin {
       TeiCategory cat = new TeiCategory(typeId, title, catIcon, w, h, workstations, order);
 
       for (RecipeHolder<?> holderx : recipes) {
-         if (!CatalogPlugin.coveredRecipes.contains(holderx.id()) && !WidgetPlugin.coveredRecipes.contains(holderx.id())) {
-            Recipe<?> recipe = holderx.value();
-            ItemStack out = result(recipe, access);
-            List<Ingredient> ings = ingredients(recipe);
-            if (!out.isEmpty() || !ings.isEmpty()) {
-               SimpleDisplay.Builder b = SimpleDisplay.builder(cat, holderx.id());
-               int n = Math.min(ings.size(), 9);
-               int top = (h - rows * 18) / 2;
+         try {
+            if (!CatalogPlugin.coveredRecipes.contains(holderx.id()) && !WidgetPlugin.coveredRecipes.contains(holderx.id())) {
+               Recipe<?> recipe = holderx.value();
+               ItemStack out = result(recipe, access);
+               List<Ingredient> ings = ingredients(recipe);
+               if (!out.isEmpty() || !ings.isEmpty()) {
+                  SimpleDisplay.Builder b = SimpleDisplay.builder(cat, holderx.id());
+                  int n = Math.min(ings.size(), 9);
+                  int top = (h - rows * 18) / 2;
 
-               for (int i = 0; i < n; i++) {
-                  Ingredient ing = ings.get(i);
-                  b.slot(
-                     TeiSlot.input(
-                        i % cols * 18, top + i / cols * 18, Arrays.stream(ing.getItems()).filter(s -> !s.isEmpty()).<ItemStack>map(ItemStack::copy).toList()
-                     )
-                  );
+                  for (int i = 0; i < n; i++) {
+                     Ingredient ing = ings.get(i);
+                     b.slot(
+                        TeiSlot.input(
+                           i % cols * 18, top + i / cols * 18, Arrays.stream(ing.getItems()).filter(s -> !s.isEmpty()).<ItemStack>map(ItemStack::copy).toList()
+                        )
+                     );
+                  }
+
+                  if (!out.isEmpty()) {
+                     b.slot(TeiSlot.largeOutput(outX, (h - 26) / 2, List.of(out)));
+                  }
+
+                  b.decorate((g, font, x, y, mx, my, tick) -> TeiDraw.emptyArrow(g, x + arrowX, y + (h - 17) / 2));
+                  displays.add(b.build());
                }
-
-               if (!out.isEmpty()) {
-                  b.slot(TeiSlot.largeOutput(outX, (h - 26) / 2, List.of(out)));
-               }
-
-               b.decorate((g, font, x, y, mx, my, tick) -> TeiDraw.emptyArrow(g, x + arrowX, y + (h - 17) / 2));
-               displays.add(b.build());
+            }
+         } catch (Throwable t) {
+            if (RECIPE_FAILURES.getAndIncrement() < 10) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] Skipping generic recipe {}: {}", holderx.id(), t.toString());
             }
          }
       }

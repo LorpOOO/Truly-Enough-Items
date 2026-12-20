@@ -272,22 +272,30 @@ public final class RecipeIndex {
       Reference2ObjectOpenHashMap<Item, IntArrayList> o = new Reference2ObjectOpenHashMap();
       Reference2ObjectOpenHashMap<Item, IntArrayList> in = new Reference2ObjectOpenHashMap();
 
+      int broken = 0;
+
       for (int i = 0; i < displays.size(); i++) {
-         for (TeiSlot s : displays.get(i).slots()) {
-            Reference2ObjectOpenHashMap<Item, IntArrayList> target = s.role() == TeiSlot.Role.OUTPUT ? o : in;
+         try {
+            for (TeiSlot s : displays.get(i).slots()) {
+               Reference2ObjectOpenHashMap<Item, IntArrayList> target = s.role() == TeiSlot.Role.OUTPUT ? o : in;
 
-            for (ItemStack st : s.stacks()) {
-               if (!st.isEmpty()) {
-                  IntArrayList l = target.get(st.getItem());
-                  if (l == null) {
-                     l = new IntArrayList(4);
-                     target.put(st.getItem(), l);
-                  }
+               for (ItemStack st : s.stacks()) {
+                  if (!st.isEmpty()) {
+                     IntArrayList l = target.get(st.getItem());
+                     if (l == null) {
+                        l = new IntArrayList(4);
+                        target.put(st.getItem(), l);
+                     }
 
-                  if (l.isEmpty() || l.getInt(l.size() - 1) != i) {
-                     l.add(i);
+                     if (l.isEmpty() || l.getInt(l.size() - 1) != i) {
+                        l.add(i);
+                     }
                   }
                }
+            }
+         } catch (Throwable t) {
+            if (broken++ == 0) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] A display threw while grouping its slots (further ones counted silently)", t);
             }
          }
       }

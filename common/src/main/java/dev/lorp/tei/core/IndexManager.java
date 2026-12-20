@@ -159,6 +159,7 @@ public final class IndexManager {
       itemsOnly = false;
       dirty = false;
       building = false;
+      failedBuilds = 0;
       joinHold = false;
       recipesSinceJoin = false;
       background = null;
@@ -300,6 +301,11 @@ public final class IndexManager {
                   pending = null;
                   building = false;
                   joinHold = false;
+                  if (failedBuilds++ < 1) {
+                     TrulyEnoughItems.LOGGER.warn("[TEI] Retrying the index preparation once");
+                     dirty = true;
+                     dirtyAt = System.nanoTime();
+                  }
                   if (b.sample) {
                      IndexTimings.stopSampling();
                   }
