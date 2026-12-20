@@ -69,6 +69,7 @@ public abstract class AbstractServer {
 
    public void clearChunks() {
       this.lastSync.clear();
+      this.deferredSync.clear();
       this.chunks = List.of();
    }
 
@@ -148,25 +149,47 @@ public abstract class AbstractServer {
    }
 
    private final java.util.Map<java.util.UUID, Long> lastSync = new java.util.concurrent.ConcurrentHashMap<>();
+   private final java.util.Set<java.util.UUID> deferredSync = java.util.concurrent.ConcurrentHashMap.newKeySet();
    private static final long SYNC_COOLDOWN_MS = 2000L;
 
    public final void syncLootTables(Player player) {
       if (player instanceof ServerPlayer serverPlayer) {
          long now = System.currentTimeMillis();
-         Long last = this.lastSync.put(serverPlayer.getUUID(), now);
-         if (last != null && now - last < SYNC_COOLDOWN_MS) {
-            this.lastSync.put(serverPlayer.getUUID(), last);
+         java.util.UUID uuid = serverPlayer.getUUID();
+         this.lastSync.values().removeIf(t -> now - t >= SYNC_COOLDOWN_MS);
+         Long last = this.lastSync.get(uuid);
+         if (last != null) {
+            // Throttled: answer once the cooldown ends (one pending answer per player) instead of dropping the request,
+            // which left the client waiting for its 30 s timeout.
+            if (this.deferredSync.add(uuid)) {
+               net.minecraft.server.MinecraftServer server = serverPlayer.server;
+               long delay = Math.max(1L, SYNC_COOLDOWN_MS - (now - last));
+               java.util.concurrent.CompletableFuture.delayedExecutor(delay, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> server.execute(() -> {
+                  // A stopped server runs the task inline on the timer thread: only sync on the server thread.
+                  if (server.isSameThread() && this.deferredSync.remove(uuid)) {
+                     ServerPlayer current = server.getPlayerList().getPlayer(uuid);
+                     if (current != null) {
+                        this.syncLootTables(current);
+                     }
+                  }
+               }));
+            }
+
             return;
          }
 
+         this.lastSync.put(uuid, now);
+         List<LootDataChunkMessage> currentChunks = this.chunks;
          LOGGER.info("Started syncing loot info to {}", player.getScoreboardName());
-         this.sendStartMessage(serverPlayer, new StartMessage(this.chunks.size()));
+         this.sendStartMessage(serverPlayer, new StartMessage(currentChunks.size()));
 
-         for (LootDataChunkMessage message : this.chunks) {
+         for (LootDataChunkMessage message : currentChunks) {
             try {
                this.sendLootDataChunkMessage(serverPlayer, message);
             } catch (Throwable var6) {
-               LOGGER.warn("Failed to send message with error: {}", var6.getMessage(), var6);
+               // The client cannot use partial data; stop here and let Done tell it to retry.
+               LOGGER.warn("Failed to send loot data chunk {} to {}; aborting this sync: {}", new Object[]{message.index(), player.getScoreboardName(), var6.getMessage(), var6});
+               break;
             }
          }
 

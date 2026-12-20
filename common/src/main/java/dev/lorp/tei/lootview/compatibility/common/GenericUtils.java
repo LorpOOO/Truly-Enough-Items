@@ -77,6 +77,7 @@ public class GenericUtils {
    private static final ResourceLocation TEXTURE_LOC = ResourceLocation.fromNamespaceAndPath("tei", "textures/gui/widgets.png");
    private static final int WIDGET_SIZE = 36;
    private static final int DOTS_WIDTH = Minecraft.getInstance().font.width("...");
+   private static final long MAX_DECOMPRESSED_BYTES = 512L << 20;
    private static CompletableFuture<byte[]> teiRequestedFor;
 
    public static void forgetRequest() {
@@ -155,8 +156,19 @@ public class GenericUtils {
          ByteBuf decompressedBuf = Unpooled.buffer();
 
          try (GZIPInputStream gzip = new GZIPInputStream(bis)) {
-            decompressedBuf.writeBytes(gzip.readAllBytes());
+            // Bounded: a broken or hostile server cannot make the client inflate without limit.
+            byte[] chunk = new byte[65536];
+            int read;
+
+            while ((read = gzip.read(chunk)) != -1) {
+               if ((long)decompressedBuf.writerIndex() + read > MAX_DECOMPRESSED_BYTES) {
+                  throw new IOException("Decompressed loot data exceeds " + MAX_DECOMPRESSED_BYTES + " bytes");
+               }
+
+               decompressedBuf.writeBytes(chunk, 0, read);
+            }
          } catch (IOException var18) {
+            decompressedBuf.release();
             throw new RuntimeException(var18);
          }
 
@@ -300,7 +312,9 @@ public class GenericUtils {
       }
 
       long now = System.currentTimeMillis();
-      if (futureData == teiRequestedFor && now - teiRequestedAt < 30000L) {
+      // The 30 s timeout counts from the request or the last Start/chunk message, whichever is later.
+      long lastActivity = Math.max(teiRequestedAt, PluginManager.getInstance().clientRegistry.getLastDataActivityAt());
+      if (futureData == teiRequestedFor && now - lastActivity < 30000L) {
          teiMissed = true;
       } else {
          boolean retry = false;
@@ -445,11 +459,11 @@ public class GenericUtils {
       for (int i = 0; i < tradeDataCount; i++) {
          ResourceLocation location = buf.readResourceLocation();
          IDataNode dataNode = utils.getDataNodeFactory(TradeNode.ID).apply(utils, buf);
-         List<Item> inputs = ((ArrayList<ResourceLocation>)buf.readCollection(ArrayList::new, FriendlyByteBuf::readResourceLocation))
+         List<Item> inputs = ((ArrayList<ResourceLocation>)buf.readCollection(boundedList(buf), FriendlyByteBuf::readResourceLocation))
             .stream()
             .<Item>map(BuiltInRegistries.ITEM::get)
             .toList();
-         List<Item> outputs = ((ArrayList<ResourceLocation>)buf.readCollection(ArrayList::new, FriendlyByteBuf::readResourceLocation))
+         List<Item> outputs = ((ArrayList<ResourceLocation>)buf.readCollection(boundedList(buf), FriendlyByteBuf::readResourceLocation))
             .stream()
             .<Item>map(BuiltInRegistries.ITEM::get)
             .toList();
@@ -457,15 +471,26 @@ public class GenericUtils {
       }
 
       IDataNode dataNode = utils.getDataNodeFactory(TradeNode.ID).apply(utils, buf);
-      List<Item> inputs = ((ArrayList<ResourceLocation>)buf.readCollection(ArrayList::new, FriendlyByteBuf::readResourceLocation))
+      List<Item> inputs = ((ArrayList<ResourceLocation>)buf.readCollection(boundedList(buf), FriendlyByteBuf::readResourceLocation))
          .stream()
          .<Item>map(BuiltInRegistries.ITEM::get)
          .toList();
-      List<Item> outputs = ((ArrayList<ResourceLocation>)buf.readCollection(ArrayList::new, FriendlyByteBuf::readResourceLocation))
+      List<Item> outputs = ((ArrayList<ResourceLocation>)buf.readCollection(boundedList(buf), FriendlyByteBuf::readResourceLocation))
          .stream()
          .<Item>map(BuiltInRegistries.ITEM::get)
          .toList();
       tradeData.put(ResourceLocation.withDefaultNamespace("empty"), new GenericUtils.TradeData(dataNode, inputs, outputs));
+   }
+
+   // A collection cannot hold more entries than there are bytes left, so a bogus size fails instead of pre-allocating.
+   private static <T> java.util.function.IntFunction<ArrayList<T>> boundedList(FriendlyByteBuf buf) {
+      return size -> {
+         if (size < 0 || size > buf.readableBytes()) {
+            throw new io.netty.handler.codec.DecoderException("Collection size " + size + " exceeds the remaining " + buf.readableBytes() + " bytes");
+         } else {
+            return new ArrayList<>(size);
+         }
+      };
    }
 
    public static record LootData(IDataNode node, List<ItemStack> items) {
