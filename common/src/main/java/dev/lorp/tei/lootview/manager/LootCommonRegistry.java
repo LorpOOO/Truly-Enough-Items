@@ -31,6 +31,11 @@ public class LootCommonRegistry extends CoreCommonRegistry<LootViewConfig> imple
       this.entityVariants.put(type, factory);
    }
 
+   @Override
+   public boolean hasEntityVariants(EntityType<?> type) {
+      return this.entityVariants.get(type).isPresent();
+   }
+
    @NotNull
    @Override
    public List<Entity> createEntities(EntityType<?> type, Level level) {

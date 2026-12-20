@@ -419,6 +419,11 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    }
 
    @Override
+   public boolean hasEntityVariants(EntityType<?> type) {
+      return this.commonUtils.hasEntityVariants(type);
+   }
+
+   @Override
    public void printRegistrationInfo() {
       super.printRegistrationInfo();
       this.prepareLootModifiers();

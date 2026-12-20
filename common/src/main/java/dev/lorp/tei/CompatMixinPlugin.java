@@ -111,7 +111,10 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       }
 
       for (MethodNode handler : mixin.methods) {
-         if (isInjector(handler)) {
+         // Only optional injectors: a required one that misses its target already fails the launch, and
+         // MixinExtras wrappers (WrapOperation/WrapWithCondition) are linked after this hook runs, so checking
+         // them here reports false failures.
+         if (isOptionalInjector(handler)) {
             boolean applied = false;
             boolean found = false;
 
@@ -132,15 +135,19 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       }
    }
 
-   private static boolean isInjector(MethodNode m) {
-      return hasInjectorAnnotation(m.invisibleAnnotations) || hasInjectorAnnotation(m.visibleAnnotations);
+   private static boolean isOptionalInjector(MethodNode m) {
+      return hasOptionalInjectorAnnotation(m.invisibleAnnotations) || hasOptionalInjectorAnnotation(m.visibleAnnotations);
    }
 
-   private static boolean hasInjectorAnnotation(List<AnnotationNode> annotations) {
+   private static boolean hasOptionalInjectorAnnotation(List<AnnotationNode> annotations) {
       if (annotations != null) {
          for (AnnotationNode a : annotations) {
-            if (a.desc.startsWith("Lorg/spongepowered/asm/mixin/injection/") || a.desc.startsWith("Lcom/llamalad7/mixinextras/injector/")) {
-               return true;
+            if (a.desc.startsWith("Lorg/spongepowered/asm/mixin/injection/") && a.values != null) {
+               for (int i = 0; i + 1 < a.values.size(); i += 2) {
+                  if ("require".equals(a.values.get(i)) && a.values.get(i + 1) instanceof Integer r && r == 0) {
+                     return true;
+                  }
+               }
             }
          }
       }

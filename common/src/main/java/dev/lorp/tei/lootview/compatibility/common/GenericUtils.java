@@ -218,7 +218,8 @@ public class GenericUtils {
       for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
          if (config.disabledEntities.stream().anyMatch(f -> f.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entityType)))) {
             lootData.remove(entityType.getDefaultLootTable().location());
-         } else if (entityType != EntityType.PLAYER) {
+         } else if (entityType != EntityType.PLAYER && (lootData.containsKey(entityType.getDefaultLootTable().location()) || clientRegistry.hasEntityVariants(entityType))) {
+            // Only build entities the server sent loot for: building one runs its mod's constructor.
             for (Entity entity : clientRegistry.createEntities(entityType, level)) {
                if (entity instanceof Mob) {
                   Mob mob = (Mob)entity;

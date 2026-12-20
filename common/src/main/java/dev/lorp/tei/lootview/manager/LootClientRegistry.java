@@ -188,6 +188,11 @@ public class LootClientRegistry
       return this.commonUtils.createEntities(type, level);
    }
 
+   @Override
+   public boolean hasEntityVariants(EntityType<?> type) {
+      return this.commonUtils.hasEntityVariants(type);
+   }
+
    @NotNull
    @Override
    public ICoreClientRegistry.IWidgetFactory<IDataNode, IWidgetUtils> getMissingWidgetFactory() {

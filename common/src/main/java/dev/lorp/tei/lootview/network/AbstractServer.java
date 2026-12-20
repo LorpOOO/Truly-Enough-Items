@@ -27,9 +27,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
@@ -320,6 +322,22 @@ public abstract class AbstractServer {
       return lootNodes;
    }
 
+   /**
+    * Building an entity runs its mod's constructor (and whatever that hooks into), so only build types that can have loot:
+    * a loot table under the default key, registered variants, or, when entity loot modifiers exist, a non-misc mob type.
+    * Hooks, projectiles, items and other misc entities without a table are skipped. {@code disabledEntities} in
+    * {@code config/tei/loot_common.json} skips any type outright.
+    */
+   private static boolean mayHaveLoot(LootServerRegistry serverRegistry, EntityType<?> type, Set<ResourceLocation> knownTables, boolean entityModifiers) {
+      try {
+         return knownTables.contains(type.getDefaultLootTable().location())
+            || serverRegistry.hasEntityVariants(type)
+            || entityModifiers && type.getCategory() != net.minecraft.world.entity.MobCategory.MISC;
+      } catch (Throwable t) {
+         return false;
+      }
+   }
+
    @NotNull
    private static Map<ResourceLocation, IDataNode> processEntities(
       LootServerRegistry serverRegistry,
@@ -332,11 +350,13 @@ public abstract class AbstractServer {
       Map<ResourceLocation, List<Item>> lootTableItems
    ) {
       Map<ResourceLocation, IDataNode> lootNodes = new HashMap<>();
+      Set<ResourceLocation> knownTables = new HashSet<>(lootTables.keySet());
+      knownTables.addAll(fakeLootTables.keySet());
 
       for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
          if (config.disabledEntities.stream().anyMatch(f -> f.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entityType)))) {
             lootTables.remove(entityType.getDefaultLootTable().location());
-         } else if (entityType != EntityType.PLAYER) {
+         } else if (entityType != EntityType.PLAYER && mayHaveLoot(serverRegistry, entityType, knownTables, !entityLootModifiers.isEmpty())) {
             for (Entity entity : serverRegistry.createEntities(entityType, level)) {
                if (entity instanceof Mob) {
                   Mob mob = (Mob)entity;
