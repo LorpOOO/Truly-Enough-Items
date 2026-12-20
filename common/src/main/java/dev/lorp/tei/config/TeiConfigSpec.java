@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +19,7 @@ public final class TeiConfigSpec {
    private final List<TeiConfigSpec.ConfigValue<?>> values;
    private final Map<List<String>, String> comments;
    private final List<Runnable> loadListeners = new ArrayList<>();
+   private final Map<String, String[]> unknown = new LinkedHashMap<>();
    @Nullable
    private Path file;
    private boolean loaded;
@@ -48,12 +48,22 @@ public final class TeiConfigSpec {
       this.file = path;
       if (Files.isRegularFile(path)) {
          try {
-            Map<String, String> raw = TeiConfigSpec.Toml.read(Files.readString(path, StandardCharsets.UTF_8));
+            Map<String, String[]> parts = new LinkedHashMap<>();
+            Map<String, String> raw = TeiConfigSpec.Toml.read(Files.readString(path, StandardCharsets.UTF_8), parts);
+            this.unknown.clear();
 
             for (TeiConfigSpec.ConfigValue<?> v : this.values) {
-               String text = raw.get(String.join(".", v.path));
-               if (text != null) {
-                  v.parseInto(text);
+               String key = String.join(".", v.path);
+               String text = raw.remove(key);
+               if (text != null && !v.parseInto(text)) {
+                  LOG.warn("[TEI] Ignoring invalid value {} = {} in {}; using {}", key, text, path.getFileName(), TeiConfigSpec.Toml.write(v.get()));
+               }
+            }
+
+            for (Map.Entry<String, String> e : raw.entrySet()) {
+               String[] sk = parts.get(e.getKey());
+               if (sk != null && !sk[0].isEmpty()) {
+                  this.unknown.put(e.getKey(), new String[]{sk[0], sk[1], e.getValue()});
                }
             }
          } catch (Exception var6) {
@@ -96,11 +106,23 @@ public final class TeiConfigSpec {
             out.append(indent).append(v.path.getLast()).append(" = ").append(TeiConfigSpec.Toml.write(v.get())).append('\n');
          }
 
+         if (!this.unknown.isEmpty()) {
+            out.append("\n#Keys this TEI version does not know (kept as they were)\n");
+            String last = null;
+
+            for (String[] u : this.unknown.values()) {
+               if (!u[0].equals(last)) {
+                  last = u[0];
+                  out.append('[').append(u[0]).append("]\n");
+               }
+
+               String key = u[1].matches("[A-Za-z0-9_-]+") ? u[1] : TeiConfigSpec.Toml.quote(u[1]);
+               out.append('\t').append(key).append(" = ").append(u[2]).append('\n');
+            }
+         }
+
          try {
-            Files.createDirectories(this.file.getParent());
-            Path tmp = this.file.resolveSibling(this.file.getFileName() + ".tmp");
-            Files.writeString(tmp, out.toString().stripLeading(), StandardCharsets.UTF_8);
-            Files.move(tmp, this.file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            dev.lorp.tei.client.ConfigIO.writeAtomic(this.file, out.toString().stripLeading());
          } catch (IOException var11) {
             LOG.warn("[TEI] Could not write {}: {}", this.file, var11.toString());
          }
@@ -210,6 +232,10 @@ public final class TeiConfigSpec {
          return this.def;
       }
 
+      public boolean isValid(Object value) {
+         return value != null && this.validator.test(value);
+      }
+
       public List<String> getPath() {
          return this.path;
       }
@@ -217,10 +243,13 @@ public final class TeiConfigSpec {
       public void save() {
       }
 
-      void parseInto(String text) {
+      boolean parseInto(String text) {
          Object parsed = TeiConfigSpec.Toml.parse(text, this.def);
          if (parsed != null && this.validator.test(parsed)) {
             this.value = (T)parsed;
+            return true;
+         } else {
+            return false;
          }
       }
    }
@@ -247,7 +276,7 @@ public final class TeiConfigSpec {
       private Toml() {
       }
 
-      static Map<String, String> read(String text) {
+      static Map<String, String> read(String text, @Nullable Map<String, String[]> parts) {
          Map<String, String> out = new LinkedHashMap<>();
          String section = "";
          String pendingKey = null;
@@ -273,6 +302,10 @@ public final class TeiConfigSpec {
                      }
 
                      String full = section.isEmpty() ? key : section + "." + key;
+                     if (parts != null) {
+                        parts.put(full, new String[]{section, key});
+                     }
+
                      String value = line.substring(eq + 1).trim();
                      if (value.startsWith("[") && !balanced(new StringBuilder(value))) {
                         pendingKey = full;
@@ -421,7 +454,7 @@ public final class TeiConfigSpec {
          }
       }
 
-      private static String quote(String s) {
+      static String quote(String s) {
          return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
       }
    }

@@ -60,6 +60,14 @@ dependencies {
     compileOnly('curse.maven:architectury-api-419699:5786327') { transitive = false }
 }
 
+def modVersion = project.version.toString()
+processResources {
+    inputs.property 'version', modVersion
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand 'version': modVersion
+    }
+}
+
 tasks.named('jar') {
     manifest.attributes(
         'Implementation-Title': 'Truly Enough Items',

@@ -1893,6 +1893,8 @@ public final class RecipeScreen extends Screen {
    public static void clearStatics() {
       resolve = null;
       openingResolve = false;
+      pickAlts = null;
+      RecipeTreeScreen.resetStatics();
    }
 
    public void onClose() {

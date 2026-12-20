@@ -23,7 +23,10 @@ public final class TeiGlobalConfig {
 
    public static File getGlobalFolder() {
       String s = switch (Util.getPlatform()) {
-         case WINDOWS -> System.getenv("APPDATA") + "/.minecraft";
+         case WINDOWS -> {
+            String appData = System.getenv("APPDATA");
+            yield (appData != null && !appData.isBlank() ? appData : System.getProperty("user.home") + "/AppData/Roaming") + "/.minecraft";
+         }
          case OSX -> System.getProperty("user.home") + "/Library/Application Support/minecraft";
          default -> System.getProperty("user.home") + "/.minecraft";
       };
@@ -64,10 +67,11 @@ public final class TeiGlobalConfig {
       try {
          File folder = getGlobalFolder();
          folder.mkdirs();
-         Files.writeString(flagFile().toPath(), "#global {\n\tuse-global: " + useGlobal + ";\n}\n", StandardCharsets.UTF_8);
+         ConfigIO.writeAtomic(flagFile().toPath(), "#global {\n\tuse-global: " + useGlobal + ";\n}\n");
          useGlobalConfig = useGlobal;
          if (useGlobal) {
             if (configFile().isFile()) {
+               backupLocal();
                load();
             } else {
                write();
@@ -75,6 +79,25 @@ public final class TeiGlobalConfig {
          }
       } catch (Exception var2) {
          LOG.error("[tei] Error writing global config", var2);
+      }
+   }
+
+   public static boolean hasGlobalFile() {
+      try {
+         return configFile().isFile();
+      } catch (Exception var1) {
+         return false;
+      }
+   }
+
+   private static void backupLocal() {
+      try {
+         java.nio.file.Path local = dev.lorp.tei.platform.Services.PLATFORM.configDir().resolve("tei-client.toml");
+         if (Files.isRegularFile(local)) {
+            Files.copy(local, local.resolveSibling("tei-client.toml.before-global.bak"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+         }
+      } catch (Exception var1) {
+         LOG.warn("[tei] Could not back up the local config before switching to the global one", var1);
       }
    }
 
@@ -104,10 +127,10 @@ public final class TeiGlobalConfig {
             }
 
             for (Object o : list) {
-               sb.append('\t').append(key).append(": \"").append(o).append("\";\n");
+               sb.append('\t').append(key).append(": \"").append(escape(String.valueOf(o))).append("\";\n");
             }
          } else if (value instanceof String s) {
-            sb.append('\t').append(key).append(": \"").append(s).append("\";\n");
+            sb.append('\t').append(key).append(": \"").append(escape(s)).append("\";\n");
          } else if (value instanceof Enum<?> e) {
             sb.append('\t').append(key).append(": ").append(e.name()).append(";\n");
          } else {
@@ -122,7 +145,7 @@ public final class TeiGlobalConfig {
       }
 
       getGlobalFolder().mkdirs();
-      Files.writeString(configFile().toPath(), out.toString(), StandardCharsets.UTF_8);
+      ConfigIO.writeAtomic(configFile().toPath(), out.toString());
    }
 
    private static void load() throws Exception {
@@ -148,14 +171,39 @@ public final class TeiGlobalConfig {
             try {
                apply(v, values);
             } catch (Exception var8) {
-               LOG.warn("[tei] Ignoring bad global config value {}", key);
+               LOG.warn("[tei] Ignoring bad global config value {} ({})", key, var8.toString());
             }
          }
       }
    }
 
+   private static String escape(String s) {
+      return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
+   }
+
    private static String unquote(String s) {
-      return s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"") ? s.substring(1, s.length() - 1) : s;
+      if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+         String in = s.substring(1, s.length() - 1);
+         if (in.indexOf('\\') < 0) {
+            return in;
+         }
+
+         StringBuilder out = new StringBuilder(in.length());
+
+         for (int i = 0; i < in.length(); i++) {
+            char c = in.charAt(i);
+            if (c == '\\' && i + 1 < in.length()) {
+               char n = in.charAt(++i);
+               out.append(n == 'n' ? '\n' : n);
+            } else {
+               out.append(c);
+            }
+         }
+
+         return out.toString();
+      } else {
+         return s;
+      }
    }
 
    private static void apply(TeiConfigSpec.ConfigValue<?> v, List<String> values) {
@@ -172,13 +220,22 @@ public final class TeiGlobalConfig {
 
          parsed = list;
       } else if (current instanceof Boolean) {
-         parsed = Boolean.parseBoolean(values.get(0));
+         String b = values.get(0).trim();
+         if (!b.equals("true") && !b.equals("false")) {
+            throw new IllegalArgumentException("not a boolean: " + b);
+         }
+
+         parsed = Boolean.parseBoolean(b);
       } else if (current instanceof Integer) {
          parsed = Integer.parseInt(values.get(0));
       } else if (current instanceof Enum<?> e) {
          parsed = Enum.valueOf(e.getDeclaringClass(), values.get(0));
       } else {
          parsed = unquote(values.get(0));
+      }
+
+      if (!v.isValid(parsed)) {
+         throw new IllegalArgumentException("out of range: " + parsed);
       }
 
       ((TeiConfigSpec.ConfigValue<Object>)v).set(parsed);

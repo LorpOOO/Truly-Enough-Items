@@ -23,18 +23,17 @@ public final class ClassPreloader {
    public static void start() {
       if (!started) {
          started = true;
-
-         List<String> names;
-         try {
-            names = collect();
-         } catch (Throwable var3) {
-            TrulyEnoughItems.LOGGER.debug("[TEI] Class preloading skipped", var3);
-            return;
-         }
-
          ClassLoader loader = TrulyEnoughItems.class.getClassLoader();
          Thread t = new Thread(() -> {
             long s = System.nanoTime();
+            List<String> names;
+            try {
+               names = collect();
+            } catch (Throwable var3) {
+               TrulyEnoughItems.LOGGER.debug("[TEI] Class preloading skipped", var3);
+               return;
+            }
+
             int ok = 0;
 
             for (String n : names) {

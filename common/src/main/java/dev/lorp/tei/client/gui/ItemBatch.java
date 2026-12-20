@@ -21,7 +21,20 @@ public final class ItemBatch {
 
    public void add(ItemStack stack, int x, int y) {
       Minecraft mc = Minecraft.getInstance();
-      BakedModel model = mc.getItemRenderer().getModel(stack, mc.level, mc.player, 0);
+      BakedModel model;
+
+      try {
+         model = mc.getItemRenderer().getModel(stack, mc.level, mc.player, 0);
+      } catch (Throwable var8) {
+         model = null;
+         if (!warned) {
+            warned = true;
+            TrulyEnoughItems.LOGGER.warn("[TEI] Model lookup for {} failed in the batched item list; drawing it on its own (logged once)", stack, var8);
+         } else {
+            TrulyEnoughItems.LOGGER.debug("[TEI] model lookup for {} failed", stack, var8);
+         }
+      }
+
       int n = this.count;
       if (n == this.stacks.length) {
          this.stacks = Arrays.copyOf(this.stacks, n * 2);
@@ -62,7 +75,23 @@ public final class ItemBatch {
                BakedModel eModel = this.models[i];
                int ex = this.pos[i * 2];
                int ey = this.pos[i * 2 + 1];
-               if (eModel.usesBlockLight() != flat) {
+               if (eModel == null) {
+                  if (flat) {
+                     try {
+                        buffers.endBatch();
+                     } catch (Throwable var16) {
+                     }
+
+                     try {
+                        g.renderItem(eStack, ex, ey);
+                     } catch (Throwable var15) {
+                     }
+
+                     if (any) {
+                        Lighting.setupForFlatItems();
+                     }
+                  }
+               } else if (eModel.usesBlockLight() != flat) {
                   if (!any) {
                      if (flat) {
                         Lighting.setupForFlatItems();

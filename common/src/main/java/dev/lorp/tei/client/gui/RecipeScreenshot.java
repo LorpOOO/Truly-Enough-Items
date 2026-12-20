@@ -35,7 +35,13 @@ public final class RecipeScreenshot {
    public static void take(TeiDisplay d) {
       ResourceLocation id = d.id();
       String path = id == null ? "unknown-recipe" : id.getNamespace() + "/" + id.getPath().replace("/", "_");
-      save("tei/recipes/" + path, d, true);
+
+      try {
+         save("tei/recipes/" + path, d, true);
+      } catch (Throwable var4) {
+         TrulyEnoughItems.LOGGER.error("[TEI] Failed to take recipe screenshot of {}", id, var4);
+         Minecraft.getInstance().gui.getChat().addMessage(Component.translatable("screenshot.failure", new Object[]{String.valueOf(var4.getMessage())}));
+      }
    }
 
    private static void save(String path, TeiDisplay d, boolean announce) {
@@ -101,9 +107,34 @@ public final class RecipeScreenshot {
    }
 
    private static void saveInner(String path, int width, int height, Consumer<GuiGraphics> renderer, boolean announce) {
+      try {
+         saveChecked(path, width, height, renderer, announce);
+      } catch (Throwable var7) {
+         TrulyEnoughItems.LOGGER.error("[TEI] Failed to save recipe screenshot {}", path, var7);
+         Minecraft mc = Minecraft.getInstance();
+
+         try {
+            mc.getMainRenderTarget().bindWrite(true);
+         } catch (Throwable var6) {
+         }
+
+         if (announce) {
+            mc.gui.getChat().addMessage(Component.translatable("screenshot.failure", new Object[]{String.valueOf(var7.getMessage())}));
+         }
+      }
+   }
+
+   private static void saveChecked(String path, int width, int height, Consumer<GuiGraphics> renderer, boolean announce) {
       Minecraft mc = Minecraft.getInstance();
       int configured = TeiConfig.RECIPE_SCREENSHOT_SCALE.get();
       int scale = configured < 1 ? Math.max(1, (int)mc.getWindow().getGuiScale()) : configured;
+      int maxTexture = RenderSystem.maxSupportedTextureSize();
+      int largest = Math.max(1, Math.max(width, height));
+      if (largest > maxTexture) {
+         throw new IllegalStateException("Recipe is " + width + "x" + height + ", larger than the maximum texture size " + maxTexture);
+      }
+
+      scale = Math.max(1, Math.min(scale, maxTexture / largest));
       RenderTarget fb = new TextureTarget(width * scale, height * scale, true, Minecraft.ON_OSX);
       fb.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
       fb.clear(Minecraft.ON_OSX);

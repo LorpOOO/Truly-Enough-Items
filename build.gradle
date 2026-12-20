@@ -15,7 +15,6 @@ subprojects {
     java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
     repositories {
-        mavenLocal()
         mavenCentral()
         maven {
             name = 'FTB'
@@ -34,6 +33,8 @@ subprojects {
             url = 'https://maven.architectury.dev/'
             content { includeGroup 'dev.architectury' }
         }
+        // Last, so a stale local artifact never shadows a remote one.
+        mavenLocal()
     }
 
     tasks.withType(JavaCompile).configureEach {

@@ -151,6 +151,11 @@ public final class TeiConfig {
       return new TeiConfig.Snapshot();
    }
 
+   public static void saveAll() {
+      SPEC.save();
+      TeiGlobalConfig.save();
+   }
+
    public static boolean isHidden(ResourceLocation category) {
       return HIDDEN_CATEGORIES.get().contains(category.toString());
    }
@@ -171,7 +176,7 @@ public final class TeiConfig {
       }
 
       DISABLED_TEI_RECIPES.set(list);
-      SPEC.save();
+      saveAll();
       dev.lorp.tei.core.IndexManager.markDirty();
    }
 
@@ -187,13 +192,13 @@ public final class TeiConfig {
       if (i >= 0 && j >= 0 && j < ids.size()) {
          Collections.swap(ids, i, j);
          CATEGORY_ORDER.set(ids);
-         SPEC.save();
+         saveAll();
       }
    }
 
    public static void resetCategoryOrder() {
       CATEGORY_ORDER.set(List.of());
-      SPEC.save();
+      saveAll();
    }
 
    public static void setHidden(ResourceLocation category, boolean hidden) {
@@ -204,7 +209,7 @@ public final class TeiConfig {
       }
 
       HIDDEN_CATEGORIES.set(list);
-      SPEC.save();
+      saveAll();
    }
 
    public static String enumName(Enum<?> e) {
@@ -527,7 +532,7 @@ public final class TeiConfig {
 
                try {
                   if (sub.length > 1) {
-                     rows = Integer.parseInt(sub[1]);
+                     rows = Math.min(Integer.parseInt(sub[1]), 100);
                   }
                } catch (NumberFormatException var10) {
                }
@@ -575,6 +580,11 @@ public final class TeiConfig {
 
       public int[] sizeValues() {
          int[] v = TeiConfig.parseInts(this.size.get(), this.defaultSize);
+
+         for (int i = 0; i < v.length; i++) {
+            v[i] = Mth.clamp(v[i], 1, 1000);
+         }
+
          if (this.columnsFromMaxColumns) {
             v[0] = TeiConfig.MAX_COLUMNS.get();
          }
@@ -592,7 +602,7 @@ public final class TeiConfig {
 
       public void setSize(int index, int value) {
          int[] v = this.sizeValues();
-         v[index] = Math.max(1, value);
+         v[index] = Mth.clamp(value, 1, 1000);
          if (this.columnsFromMaxColumns && index == 0) {
             v[0] = Mth.clamp(v[0], 1, 32);
             TeiConfig.MAX_COLUMNS.set(Integer.valueOf(v[0]));
@@ -602,12 +612,18 @@ public final class TeiConfig {
       }
 
       public int[] marginValues() {
-         return TeiConfig.parseInts(this.margins.get(), new int[]{2, 2, 2, 2});
+         int[] v = TeiConfig.parseInts(this.margins.get(), new int[]{2, 2, 2, 2});
+
+         for (int i = 0; i < v.length; i++) {
+            v[i] = Mth.clamp(v[i], -1000, 1000);
+         }
+
+         return v;
       }
 
       public void setMargin(int index, int value) {
          int[] v = this.marginValues();
-         v[index] = value;
+         v[index] = Mth.clamp(value, -1000, 1000);
          this.margins.set(TeiConfig.joinInts(v));
       }
 

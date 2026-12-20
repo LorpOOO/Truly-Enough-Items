@@ -26,6 +26,10 @@ public final class History {
    private static final List<ItemStack> CRAFT = new ArrayList<>();
    private static int version;
    private static Provider registries;
+   private static final long SAVE_INTERVAL_MS = 5000L;
+   private static boolean dirty;
+   private static boolean readOnly;
+   private static long lastSave;
 
    private History() {
    }
@@ -35,6 +39,10 @@ public final class History {
    }
 
    public static int version() {
+      if (dirty && System.currentTimeMillis() - lastSave >= SAVE_INTERVAL_MS) {
+         flush();
+      }
+
       return version;
    }
 
@@ -76,6 +84,7 @@ public final class History {
    }
 
    public static void clear() {
+      flush();
       registries = null;
       LOOKUP.clear();
       CRAFT.clear();
@@ -84,7 +93,9 @@ public final class History {
 
    public static void ensureLoaded(Provider provider) {
       if (provider != registries) {
+         flush();
          registries = provider;
+         readOnly = false;
          LOOKUP.clear();
          CRAFT.clear();
          version++;
@@ -97,6 +108,7 @@ public final class History {
                read(o.getAsJsonArray("crafts"), CRAFT, ops);
             } catch (Exception e) {
                TrulyEnoughItems.LOGGER.warn("[TEI] Could not read {}: {}", f, e.toString());
+               readOnly = !ConfigIO.backupCorrupt(f);
             }
          }
       }
@@ -118,7 +130,17 @@ public final class History {
    }
 
    private static void save() {
-      if (registries != null) {
+      dirty = true;
+      if (System.currentTimeMillis() - lastSave >= SAVE_INTERVAL_MS) {
+         flush();
+      }
+   }
+
+   public static void flush() {
+      if (dirty && registries != null && !readOnly) {
+         dirty = false;
+         lastSave = System.currentTimeMillis();
+
          try {
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
             JsonObject o = new JsonObject();

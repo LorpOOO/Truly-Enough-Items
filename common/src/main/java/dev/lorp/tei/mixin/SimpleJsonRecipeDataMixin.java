@@ -17,8 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class SimpleJsonRecipeDataMixin {
    @Inject(
       method = {"prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;"},
-      at = {@At("RETURN")},
-      require = 0
+      at = {@At("RETURN")}
    )
    private void tei$takeEffectData(ResourceManager manager, ProfilerFiller profiler, CallbackInfoReturnable<Map<ResourceLocation, JsonElement>> cir) {
       if ((Object)this instanceof RecipeManager) {

@@ -32,7 +32,7 @@ public abstract class GuiGraphicsMixin implements ScreenTooltips.TooltipInvoker 
       this.renderTooltipInternal(font, lines, x, y, positioner);
    }
 
-   @Inject(method = {"renderTooltipInternal"}, at = {@At("HEAD")}, require = 0)
+   @Inject(method = {"renderTooltipInternal"}, at = {@At("HEAD")})
    private void tei$captureTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner, CallbackInfo ci) {
       ScreenTooltips.captured((GuiGraphics)(Object)this, font, lines, x, y, positioner);
    }
@@ -43,8 +43,7 @@ public abstract class GuiGraphicsMixin implements ScreenTooltips.TooltipInvoker 
    @Inject(
       method = {"renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;IIII)V"},
       at = {@At("HEAD")},
-      cancellable = true,
-      require = 0
+      cancellable = true
    )
    private void tei$renderModIngredient(LivingEntity entity, Level level, ItemStack stack, int x, int y, int seed, int guiOffset, CallbackInfo ci) {
       if (!stack.isEmpty() && stack.is(ModIngredientStacks.CARRIER) && ModIngredientStacks.render((GuiGraphics)(Object)this, stack, x, y)) {
