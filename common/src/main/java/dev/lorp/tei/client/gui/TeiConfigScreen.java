@@ -69,6 +69,8 @@ public final class TeiConfigScreen extends Screen {
    private static final ResourceLocation CONFIG_TEXTURE = TrulyEnoughItems.id("textures/gui/widgets.png");
    private int globalX;
    private int globalY;
+   private long resetArmedAt;
+   private long globalArmedAt;
    private final List<TeiConfigScreen.Jump> jumps = new ArrayList<>();
 
    private static List<TeiBind> conflicts(TeiBind self, TeiBind.ModifiedKey key) {
@@ -336,8 +338,20 @@ public final class TeiConfigScreen extends Screen {
       );
       this.addRenderableWidget(
          Button.builder(Component.literal("\u21BA"), b -> {
-               TeiConfig.resetAll();
-               this.rebuildWidgets();
+               long now = System.currentTimeMillis();
+               if (now - this.resetArmedAt < 3000L) {
+                  this.resetArmedAt = 0L;
+                  TeiConfig.resetAll();
+                  this.rebuildWidgets();
+               } else {
+                  this.resetArmedAt = now;
+                  b.setMessage(Component.literal("\u21BA").withStyle(ChatFormatting.RED));
+                  b.setTooltip(
+                     net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatableWithFallback("tei.config.reset_defaults_confirm", "Click again to reset every setting to its default")
+                     )
+                  );
+               }
             })
             .bounds(x + w - 42, this.height - 52, 20, 20)
             .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("tei.config.reset_defaults")))
@@ -597,6 +611,11 @@ public final class TeiConfigScreen extends Screen {
 
    public void render(GuiGraphics g, int mx, int my, float pt) {
       this.updateChanges();
+      if (this.resetArmedAt != 0L && System.currentTimeMillis() - this.resetArmedAt >= 3000L) {
+         this.resetArmedAt = 0L;
+         this.rebuildWidgets();
+      }
+
       super.render(g, mx, my, pt);
       drawTitle(g, this.font, this.width / 2, 16);
       TeiConfigScreen.Group section = this.currentSection();
@@ -639,7 +658,19 @@ public final class TeiConfigScreen extends Screen {
       if (hoveredJump != null) {
          g.renderTooltip(this.font, Component.translatable("tei.config.group." + hoveredJump.id()), mx, my);
       } else if (globalHover) {
-         g.renderTooltip(this.font, this.wrap(Component.translatable("tei.config.global")), mx, my);
+         List<FormattedCharSequence> globalTip = this.wrap(Component.translatable("tei.config.global"));
+         if (System.currentTimeMillis() - this.globalArmedAt < 3000L) {
+            globalTip.addAll(
+               this.wrap(
+                  Component.translatableWithFallback(
+                        "tei.config.global_confirm", "Click again: load the global config over these settings (Revert undoes it until you close this screen)"
+                     )
+                     .withStyle(ChatFormatting.RED)
+               )
+            );
+         }
+
+         g.renderTooltip(this.font, globalTip, mx, my);
       }
 
       if (maxScroll > 0) {
@@ -723,6 +754,13 @@ public final class TeiConfigScreen extends Screen {
             return true;
          } else if (button == 0 && this.globalHovered(mx, my)) {
             this.click();
+            long now = System.currentTimeMillis();
+            if (!TeiGlobalConfig.useGlobalConfig && TeiGlobalConfig.hasGlobalFile() && now - this.globalArmedAt >= 3000L) {
+               this.globalArmedAt = now;
+               return true;
+            }
+
+            this.globalArmedAt = 0L;
             TeiGlobalConfig.setGlobalState(!TeiGlobalConfig.useGlobalConfig);
             this.rebuildWidgets();
             return true;
@@ -778,9 +816,7 @@ public final class TeiConfigScreen extends Screen {
             this.pushModifier(key);
          } else {
             this.pushModifier(0);
-            if (key == 256) {
-               this.activeBind.setBind(this.activeBindOffset, TeiBind.UNBOUND);
-            } else {
+            if (key != 256) {
                this.activeBind.setBind(this.activeBindOffset, TeiBind.key(key, this.activeModifiers));
             }
 
@@ -965,6 +1001,8 @@ public final class TeiConfigScreen extends Screen {
             }
          }
 
+         out.add(Component.translatableWithFallback("tei.config.bind_hint", "Right click: unbind · Esc while binding: cancel").withStyle(ChatFormatting.DARK_GRAY));
+
          return out.isEmpty() ? null : out;
       }
 
@@ -980,7 +1018,17 @@ public final class TeiConfigScreen extends Screen {
 
       @Override
       boolean mouseClicked(double mx, double my, int b) {
-         for (Button button : this.buttons) {
+         for (int i = 0; i < this.buttons.size(); i++) {
+            Button button = this.buttons.get(i);
+            if (b == 1 && button.visible && button.isMouseOver(mx, my)) {
+               if (!this.bind.boundKeys().get(i).isUnbound()) {
+                  TeiConfigScreen.this.click();
+                  this.bind.setBind(i, TeiBind.UNBOUND);
+               }
+
+               return true;
+            }
+
             if (button.mouseClicked(mx, my, b)) {
                return true;
             }

@@ -2440,7 +2440,7 @@ public final class ItemListOverlay {
    public static void toggleCheatMode() {
       boolean on = !Cheats.isCheatMode();
       TeiConfig.CHEAT_MODE.set(on ? TeiConfig.CheatMode.TRUE : TeiConfig.CheatMode.FALSE);
-      TeiConfig.SPEC.save();
+      TeiConfig.saveAll();
       Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(on ? "tei.cheat.turned_on" : "tei.cheat.turned_off"), false);
    }
 
