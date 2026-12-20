@@ -21,6 +21,9 @@ public final class StructureNetwork {
    private static final int CHUNK = 40;
    private static CompletableFuture<List<StructureInfo>> analysis;
    private static Object analysisKey;
+   private static CompletableFuture<List<StructureInfo>> analysisSource;
+   private static long analysisFailedAt;
+   private static final long RETRY_MS = 60000L;
    private static final Executor ANALYZER = r -> {
       Thread t = new Thread(r, "TEI-Structures");
       t.setDaemon(true);
@@ -44,6 +47,8 @@ public final class StructureNetwork {
    private static synchronized void clearCache() {
       analysis = null;
       analysisKey = null;
+      analysisSource = null;
+      analysisFailedAt = 0L;
    }
 
    private static void register() {
@@ -57,16 +62,27 @@ public final class StructureNetwork {
 
    private static synchronized CompletableFuture<List<StructureInfo>> analysis(MinecraftServer server) {
       Object key = server.getResourceManager();
-      if (analysis == null || analysisKey != key) {
+      boolean retry = analysisFailedAt != 0L && System.currentTimeMillis() - analysisFailedAt >= RETRY_MS;
+      if (analysis == null || analysisKey != key || retry) {
+         analysisFailedAt = 0L;
          StructureAnalyzer.Input input = StructureAnalyzer.capture(server);
-         analysis = CompletableFuture.<List<StructureInfo>>supplyAsync(() -> StructureAnalyzer.analyze(input), ANALYZER).exceptionally(t -> {
-            TrulyEnoughItems.LOGGER.warn("[TEI] Structure analysis failed", t);
+         CompletableFuture<List<StructureInfo>> future = CompletableFuture.supplyAsync(() -> StructureAnalyzer.analyze(input), ANALYZER);
+         analysis = future.exceptionally(t -> {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Structure analysis failed; it will be retried on a later sync", t);
+            markFailed(future);
             return List.of();
          });
+         analysisSource = future;
          analysisKey = key;
       }
 
       return analysis;
+   }
+
+   private static synchronized void markFailed(CompletableFuture<List<StructureInfo>> future) {
+      if (analysisSource == future) {
+         analysisFailedAt = Math.max(1L, System.currentTimeMillis());
+      }
    }
 
    private static synchronized boolean isCurrent(CompletableFuture<List<StructureInfo>> future) {
