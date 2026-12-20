@@ -32,7 +32,7 @@ public class EmiApi {
    }
 
    public static EmiRecipeManager getRecipeManager() {
-      return EmiRecipes.manager;
+      return dev.lorp.tei.plugin.external.TeiEmiBridge.MANAGER;
    }
 
    public static boolean isCheatMode() {
