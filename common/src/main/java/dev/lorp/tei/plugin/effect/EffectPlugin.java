@@ -335,39 +335,65 @@ public final class EffectPlugin implements ITeiPlugin {
          Map<MobEffect, List<ItemStack>> stews = new HashMap<>();
          Map<MobEffect, List<Holder<Potion>>> potions = new HashMap<>();
 
+         int broken = 0;
+
          for (Item item : BuiltInRegistries.ITEM) {
-            FoodProperties food = (FoodProperties)item.components().get(DataComponents.FOOD);
-            if (food != null) {
-               for (PossibleEffect pe : food.effects()) {
-                  MobEffectInstance inst = pe.effect();
-                  if (inst != null) {
-                     foods.computeIfAbsent((MobEffect)inst.getEffect().value(), k -> new ArrayList<>()).add(new ItemStack(item));
+            try {
+               FoodProperties food = (FoodProperties)item.components().get(DataComponents.FOOD);
+               if (food != null) {
+                  for (PossibleEffect pe : food.effects()) {
+                     MobEffectInstance inst = pe.effect();
+                     if (inst != null) {
+                        foods.computeIfAbsent((MobEffect)inst.getEffect().value(), k -> new ArrayList<>()).add(new ItemStack(item));
+                     }
                   }
                }
+            } catch (Throwable var12) {
+               broken++;
             }
          }
 
-         for (SuspiciousEffectHolder holder : SuspiciousEffectHolder.getAllEffectHolders()) {
-            SuspiciousStewEffects effects = holder.getSuspiciousEffects();
-            ItemStack stew = new ItemStack(Items.SUSPICIOUS_STEW);
-            stew.set(DataComponents.SUSPICIOUS_STEW_EFFECTS, effects);
-            Set<MobEffect> given = new HashSet<>();
+         try {
+            for (SuspiciousEffectHolder holder : SuspiciousEffectHolder.getAllEffectHolders()) {
+               try {
+                  SuspiciousStewEffects effects = holder.getSuspiciousEffects();
+                  ItemStack stew = new ItemStack(Items.SUSPICIOUS_STEW);
+                  stew.set(DataComponents.SUSPICIOUS_STEW_EFFECTS, effects);
+                  Set<MobEffect> given = new HashSet<>();
 
-            for (Entry e : effects.effects()) {
-               if (given.add((MobEffect)e.effect().value())) {
-                  stews.computeIfAbsent((MobEffect)e.effect().value(), k -> new ArrayList<>()).add(stew);
+                  for (Entry e : effects.effects()) {
+                     if (given.add((MobEffect)e.effect().value())) {
+                        stews.computeIfAbsent((MobEffect)e.effect().value(), k -> new ArrayList<>()).add(stew);
+                     }
+                  }
+               } catch (Throwable var11) {
+                  broken++;
                }
             }
+         } catch (Throwable var14) {
+            broken++;
          }
 
-         for (Holder<Potion> potion : r.registryAccess().registryOrThrow(Registries.POTION).holders().toList()) {
-            Set<MobEffect> given = new HashSet<>();
+         try {
+            for (Holder<Potion> potion : r.registryAccess().registryOrThrow(Registries.POTION).holders().toList()) {
+               try {
+                  Set<MobEffect> given = new HashSet<>();
 
-            for (MobEffectInstance ex : ((Potion)potion.value()).getEffects()) {
-               if (given.add((MobEffect)ex.getEffect().value())) {
-                  potions.computeIfAbsent((MobEffect)ex.getEffect().value(), k -> new ArrayList<>()).add(potion);
+                  for (MobEffectInstance ex : ((Potion)potion.value()).getEffects()) {
+                     if (given.add((MobEffect)ex.getEffect().value())) {
+                        potions.computeIfAbsent((MobEffect)ex.getEffect().value(), k -> new ArrayList<>()).add(potion);
+                     }
+                  }
+               } catch (Throwable var10) {
+                  broken++;
                }
             }
+         } catch (Throwable var13) {
+            broken++;
+         }
+
+         if (broken > 0) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Effect sources: skipped {} item(s), stew holder(s) or potion(s) that threw", broken);
          }
 
          return new EffectPlugin.Sources(foods, stews, potions);
