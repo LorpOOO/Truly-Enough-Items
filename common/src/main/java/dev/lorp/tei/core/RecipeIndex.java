@@ -122,6 +122,15 @@ public final class RecipeIndex {
 
    private static String sortKey(TeiDisplay d) {
       if (d.id() == null) {
+         for (TeiSlot slot : d.slots()) {
+            if (slot.role() == TeiSlot.Role.OUTPUT && !slot.stacks().isEmpty()) {
+               ItemStack first = slot.stacks().getFirst();
+               if (!first.isEmpty()) {
+                  return "~" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(first.getItem()) + "x" + first.getCount();
+               }
+            }
+         }
+
          return "~";
       } else {
          String ns = recipeNamespace(d.id());
@@ -156,6 +165,17 @@ public final class RecipeIndex {
    }
 
    public static RecipeIndex build(List<ITeiPlugin> plugins, final RecipeManager recipes, final RegistryAccess access, List<ItemStack> itemList) {
+      return build(plugins, recipes, access, itemList, removalFilter, () -> false);
+   }
+
+   public static RecipeIndex build(
+      List<ITeiPlugin> plugins,
+      final RecipeManager recipes,
+      final RegistryAccess access,
+      List<ItemStack> itemList,
+      @Nullable Predicate<TeiDisplay> removed,
+      java.util.function.BooleanSupplier cancelled
+   ) {
       long start = System.nanoTime();
       final Map<ResourceLocation, TeiCategory> cats = new ConcurrentHashMap<>();
       final ConcurrentLinkedQueue<TeiDisplay> out = new ConcurrentLinkedQueue<>();
@@ -181,6 +201,10 @@ public final class RecipeIndex {
          }
       };
       plugins.parallelStream().forEach(p -> {
+         if (cancelled.getAsBoolean()) {
+            return;
+         }
+
          long ps = System.nanoTime();
 
          try {
@@ -191,6 +215,11 @@ public final class RecipeIndex {
 
          IndexTimings.REGISTER_NS.put(p.id().toString(), System.nanoTime() - ps);
       });
+      if (cancelled.getAsBoolean()) {
+         TrulyEnoughItems.LOGGER.info("[TEI] Stale index build stopped after plugin registration");
+         return EMPTY;
+      }
+
       List<TeiCategory> categories = new ArrayList<>(cats.values());
       categories.sort(
          Comparator.comparingInt(RecipeIndex::categoryRank)
@@ -204,7 +233,6 @@ public final class RecipeIndex {
          order.put(categories.get(i).id(), i);
       }
 
-      Predicate<TeiDisplay> removed = removalFilter;
       java.util.concurrent.atomic.AtomicInteger broken = new java.util.concurrent.atomic.AtomicInteger();
       List<TeiDisplay> displays = out.parallelStream()
          .map(d -> safeKeyed(d, order, removed, broken))
@@ -260,10 +288,16 @@ public final class RecipeIndex {
    private static record SortKeyed(TeiDisplay display, int category, int rank, String key) {
    }
 
+   private static final java.util.concurrent.atomic.AtomicBoolean REMOVAL_FAILED = new java.util.concurrent.atomic.AtomicBoolean();
+
    private static boolean isRemoved(Predicate<TeiDisplay> filter, TeiDisplay d) {
       try {
          return filter.test(d);
       } catch (Throwable var3) {
+         if (!REMOVAL_FAILED.getAndSet(true)) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] A recipe removal filter threw; the display is kept (logged once)", var3);
+         }
+
          return false;
       }
    }

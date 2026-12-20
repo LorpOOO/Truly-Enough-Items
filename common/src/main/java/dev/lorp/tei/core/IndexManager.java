@@ -162,7 +162,6 @@ public final class IndexManager {
       failedBuilds = 0;
       joinHold = false;
       recipesSinceJoin = false;
-      background = null;
 
       for (ITeiPlugin p : PluginManager.plugins()) {
          try {
@@ -460,7 +459,10 @@ public final class IndexManager {
       RegistryAccess access = b.access;
       long t0 = b.t0;
       long buildStart = System.nanoTime();
-      CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(() -> RecipeIndex.build(plugins, recipes, access, items), POOL)
+      java.util.function.Predicate<dev.lorp.tei.api.TeiDisplay> removed = RecipeIndex.removalFilter;
+      CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(
+            () -> RecipeIndex.build(plugins, recipes, access, items, removed, () -> gen != GENERATION.get()), POOL
+         )
          .whenComplete((index, error) -> mc.execute(() -> {
                if (gen == GENERATION.get()) {
                   building = false;
