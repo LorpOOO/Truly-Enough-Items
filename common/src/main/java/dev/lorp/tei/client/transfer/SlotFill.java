@@ -92,10 +92,6 @@ public final class SlotFill {
          }
       }
 
-      if (menu != null && !menu.getCarried().isEmpty()) {
-         out.add(menu.getCarried());
-      }
-
       return out;
    }
 
@@ -364,10 +360,29 @@ public final class SlotFill {
       }
    }
 
+   private static final int MAX_FILL_CLICKS = 256;
+   private static long lastFillTick = Long.MIN_VALUE;
+   private static long clickWindowStart;
+   private static int clickWindowCount;
+
+   private static boolean isCurrentMenu(AbstractContainerMenu menu) {
+      Player player = Minecraft.getInstance().player;
+      return player != null && menu == player.containerMenu;
+   }
+
    public static boolean fill(
       AbstractContainerMenu menu, List<Slot> sources, List<Slot> crafting, @Nullable Slot output, List<ItemStack> stacks, Transfer.Destination destination
    ) {
-      if (serverSupported()) {
+      if (!isCurrentMenu(menu)) {
+         return false;
+      } else if (serverSupported()) {
+         Minecraft mc = Minecraft.getInstance();
+         long tick = mc.level == null ? Long.MIN_VALUE + 1L : mc.level.getGameTime();
+         if (tick == lastFillTick) {
+            return false;
+         }
+
+         lastFillTick = tick;
          int action = switch (destination) {
             case NONE -> 0;
             case CURSOR -> 1;
@@ -404,56 +419,184 @@ public final class SlotFill {
       Minecraft mc = Minecraft.getInstance();
       MultiPlayerGameMode gm = mc.gameMode;
       Player player = mc.player;
-      if (gm != null && player != null && menu.getCarried().isEmpty()) {
+      if (gm != null && player != null && menu == player.containerMenu && menu.getCarried().isEmpty()) {
+         for (int i = 0; i < stacks.size(); i++) {
+            if (!stacks.get(i).isEmpty() && (i >= crafting.size() || crafting.get(i) == null)) {
+               return false;
+            }
+         }
+
+         long now = net.minecraft.Util.getMillis();
+         if (now - clickWindowStart >= 1000L) {
+            clickWindowStart = now;
+            clickWindowCount = 0;
+         }
+
+         int clearClicks = 0;
+
+         for (Slot slot : crafting) {
+            if (slot != null && slot.hasItem()) {
+               clearClicks++;
+            }
+         }
+
+         if (clickWindowCount > 0 && clickWindowCount + clearClicks > MAX_FILL_CLICKS) {
+            return false;
+         }
+
          for (Slot slot : crafting) {
             if (slot != null && slot.hasItem()) {
                gm.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, player);
             }
          }
 
-         label74:
-         for (int i = 0; i < stacks.size(); i++) {
-            ItemStack stack = stacks.get(i);
-            if (!stack.isEmpty()) {
-               if (i >= crafting.size() || crafting.get(i) == null) {
-                  return false;
-               }
+         clickWindowCount += clearClicks;
 
-               Slot target = crafting.get(i);
-               int needed = stack.getCount();
-
-               for (Slot input : sources) {
-                  if (input != null && !crafting.contains(input)) {
-                     ItemStack is = input.getItem().copy();
-                     if (ItemStack.isSameItemSameComponents(is, stack)) {
-                        gm.handleInventoryMouseClick(menu.containerId, input.index, 0, ClickType.PICKUP, player);
-                        if (is.getCount() <= needed) {
-                           needed -= is.getCount();
-                           gm.handleInventoryMouseClick(menu.containerId, target.index, 0, ClickType.PICKUP, player);
-                        } else {
-                           while (needed > 0) {
-                              gm.handleInventoryMouseClick(menu.containerId, target.index, 1, ClickType.PICKUP, player);
-                              needed--;
-                           }
-
-                           gm.handleInventoryMouseClick(menu.containerId, input.index, 0, ClickType.PICKUP, player);
-                        }
-                     }
-
-                     if (needed == 0) {
-                        continue label74;
-                     }
-                  }
-               }
-
+         for (Slot slot : crafting) {
+            if (slot != null && slot.hasItem()) {
                return false;
             }
+         }
+
+         int clicks = place(menu, sources, crafting, stacks, null, null);
+         if (clicks < 0 || clicks > MAX_FILL_CLICKS || clickWindowCount > clearClicks && clickWindowCount + clicks > MAX_FILL_CLICKS) {
+            return false;
+         }
+
+         clickWindowCount += clicks;
+         if (place(menu, sources, crafting, stacks, gm, player) < 0) {
+            rollback(menu, sources, crafting, gm, player);
+            return false;
          }
 
          clickOutput(menu, output, destination);
          return true;
       } else {
          return false;
+      }
+   }
+
+   private static int place(
+      AbstractContainerMenu menu, List<Slot> sources, List<Slot> crafting, List<ItemStack> stacks, @Nullable MultiPlayerGameMode gm, @Nullable Player player
+   ) {
+      boolean dry = gm == null || player == null;
+      int[] counts = new int[sources.size()];
+
+      for (int j = 0; j < counts.length; j++) {
+         Slot s = sources.get(j);
+         counts[j] = s == null ? 0 : s.getItem().getCount();
+      }
+
+      int clicks = 0;
+
+      for (int i = 0; i < stacks.size(); i++) {
+         ItemStack stack = stacks.get(i);
+         if (!stack.isEmpty()) {
+            if (i >= crafting.size() || crafting.get(i) == null) {
+               return -1;
+            }
+
+            Slot target = crafting.get(i);
+            int needed = stack.getCount();
+
+            for (int j = 0; j < sources.size() && needed > 0; j++) {
+               Slot input = sources.get(j);
+               int c = counts[j];
+               if (input != null && c > 0 && !crafting.contains(input) && ItemStack.isSameItemSameComponents(input.getItem(), stack)) {
+                  if (c <= needed) {
+                     clicks += 2;
+                     if (!dry) {
+                        click(gm, player, menu, input, 0);
+                        click(gm, player, menu, target, 0);
+                     }
+
+                     needed -= c;
+                     counts[j] = 0;
+                  } else {
+                     int half = (c + 1) / 2;
+                     int one = needed;
+                     int whole = c - needed;
+                     int halved = half >= needed ? half - needed : Integer.MAX_VALUE;
+                     if (halved <= one && halved <= whole) {
+                        clicks += halved + 2;
+                        if (!dry) {
+                           click(gm, player, menu, input, 1);
+                           for (int k = 0; k < halved; k++) {
+                              click(gm, player, menu, input, 1);
+                           }
+
+                           click(gm, player, menu, target, 0);
+                        }
+                     } else if (whole < one) {
+                        clicks += whole + 2;
+                        if (!dry) {
+                           click(gm, player, menu, input, 0);
+                           for (int k = 0; k < whole; k++) {
+                              click(gm, player, menu, input, 1);
+                           }
+
+                           click(gm, player, menu, target, 0);
+                        }
+                     } else {
+                        clicks += one + 2;
+                        if (!dry) {
+                           click(gm, player, menu, input, 0);
+                           for (int k = 0; k < one; k++) {
+                              click(gm, player, menu, target, 1);
+                           }
+
+                           click(gm, player, menu, input, 0);
+                        }
+                     }
+
+                     counts[j] = c - needed;
+                     needed = 0;
+                  }
+
+                  if (!dry && !menu.getCarried().isEmpty()) {
+                     return -1;
+                  }
+               }
+            }
+
+            if (needed > 0) {
+               return -1;
+            }
+
+            if (!dry && (!ItemStack.isSameItemSameComponents(target.getItem(), stack) || target.getItem().getCount() != stack.getCount())) {
+               return -1;
+            }
+         }
+      }
+
+      return clicks;
+   }
+
+   private static void click(MultiPlayerGameMode gm, Player player, AbstractContainerMenu menu, Slot slot, int button) {
+      gm.handleInventoryMouseClick(menu.containerId, slot.index, button, ClickType.PICKUP, player);
+   }
+
+   private static void rollback(AbstractContainerMenu menu, List<Slot> sources, List<Slot> crafting, MultiPlayerGameMode gm, Player player) {
+      ItemStack carried = menu.getCarried();
+      if (!carried.isEmpty()) {
+         for (Slot s : sources) {
+            if (s != null && !crafting.contains(s) && s.container instanceof Inventory) {
+               ItemStack in = s.getItem();
+               if (in.isEmpty() || ItemStack.isSameItemSameComponents(in, carried) && in.getCount() < in.getMaxStackSize()) {
+                  click(gm, player, menu, s, 0);
+                  carried = menu.getCarried();
+                  if (carried.isEmpty()) {
+                     break;
+                  }
+               }
+            }
+         }
+      }
+
+      for (Slot slot : crafting) {
+         if (slot != null && slot.hasItem()) {
+            gm.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, player);
+         }
       }
    }
 
