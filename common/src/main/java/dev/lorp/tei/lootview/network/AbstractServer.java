@@ -6,6 +6,7 @@ import dev.lorp.tei.lootview.core.tooltip.TooltipNode;
 import dev.lorp.tei.lootview.api.IDataNode;
 import dev.lorp.tei.lootview.api.IItemNode;
 import dev.lorp.tei.lootview.api.ILootModifier;
+import dev.lorp.tei.lootview.api.IOperation;
 import dev.lorp.tei.lootview.api.ListNode;
 import dev.lorp.tei.lootview.configuration.LootViewConfig;
 import dev.lorp.tei.lootview.manager.LootServerRegistry;
@@ -63,12 +64,13 @@ public abstract class AbstractServer {
    private static final int MAX_CHUNK_SIZE = 32768;
    private static final DecimalFormat DOUBLE_FORMAT = new DecimalFormat("#0.00");
    private static final Logger LOGGER = LogUtils.getLogger();
-   private final List<LootDataChunkMessage> chunks = new ArrayList<>();
+   private volatile List<LootDataChunkMessage> chunks = List.of();
    private final FakeLootDataManager fakeLootDataManager = new FakeLootDataManager();
 
    public void clearChunks() {
       this.lastSync.clear();
-      this.chunks.clear();
+      this.deferredSync.clear();
+      this.chunks = List.of();
    }
 
    public FakeLootDataManager getFakeLootDataManager() {
@@ -110,7 +112,6 @@ public abstract class AbstractServer {
       IDataNode wanderingTraderNode = processWanderingTrader(serverRegistry.getServerLevel(), serverRegistry);
       lootTables.forEach(serverRegistry::addLootTable);
       Map<ResourceLocation, List<Item>> lootTableItems = collectLootTableItems(lootTables, fakeLootTables);
-      this.chunks.clear();
       lootNodes.putAll(processBlocks(serverRegistry, config, unprocessedLootTables, fakeLootTables, blockLootModifiers, lootTableLootModifiers, lootTableItems));
       lootNodes.putAll(
          processEntities(
@@ -139,7 +140,8 @@ public abstract class AbstractServer {
       serverRegistry.getTooltipCache().encode(serverRegistry, buf);
       this.writeLootData(buf, lootTableItemStacks, lootNodes);
       this.writeTradeData(buf, tradeNodes, tradeItems, wanderingTraderNode, wanderingTraderItems);
-      this.compressAndStoreData(rawBuf);
+      // Built into a local list and swapped in only on success, so a failure keeps the previous data.
+      this.chunks = List.copyOf(compressData(rawBuf));
       serverRegistry.printRuntimeInfo();
       this.fakeLootDataManager.clearLootTables();
       serverRegistry.clearLootTables();
@@ -147,25 +149,47 @@ public abstract class AbstractServer {
    }
 
    private final java.util.Map<java.util.UUID, Long> lastSync = new java.util.concurrent.ConcurrentHashMap<>();
+   private final java.util.Set<java.util.UUID> deferredSync = java.util.concurrent.ConcurrentHashMap.newKeySet();
    private static final long SYNC_COOLDOWN_MS = 2000L;
 
    public final void syncLootTables(Player player) {
       if (player instanceof ServerPlayer serverPlayer) {
          long now = System.currentTimeMillis();
-         Long last = this.lastSync.put(serverPlayer.getUUID(), now);
-         if (last != null && now - last < SYNC_COOLDOWN_MS) {
-            this.lastSync.put(serverPlayer.getUUID(), last);
+         java.util.UUID uuid = serverPlayer.getUUID();
+         this.lastSync.values().removeIf(t -> now - t >= SYNC_COOLDOWN_MS);
+         Long last = this.lastSync.get(uuid);
+         if (last != null) {
+            // Throttled: answer once the cooldown ends (one pending answer per player) instead of dropping the request,
+            // which left the client waiting for its 30 s timeout.
+            if (this.deferredSync.add(uuid)) {
+               net.minecraft.server.MinecraftServer server = serverPlayer.server;
+               long delay = Math.max(1L, SYNC_COOLDOWN_MS - (now - last));
+               java.util.concurrent.CompletableFuture.delayedExecutor(delay, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> server.execute(() -> {
+                  // A stopped server runs the task inline on the timer thread: only sync on the server thread.
+                  if (server.isSameThread() && this.deferredSync.remove(uuid)) {
+                     ServerPlayer current = server.getPlayerList().getPlayer(uuid);
+                     if (current != null) {
+                        this.syncLootTables(current);
+                     }
+                  }
+               }));
+            }
+
             return;
          }
 
+         this.lastSync.put(uuid, now);
+         List<LootDataChunkMessage> currentChunks = this.chunks;
          LOGGER.info("Started syncing loot info to {}", player.getScoreboardName());
-         this.sendStartMessage(serverPlayer, new StartMessage(this.chunks.size()));
+         this.sendStartMessage(serverPlayer, new StartMessage(currentChunks.size()));
 
-         for (LootDataChunkMessage message : this.chunks) {
+         for (LootDataChunkMessage message : currentChunks) {
             try {
                this.sendLootDataChunkMessage(serverPlayer, message);
             } catch (Throwable var6) {
-               LOGGER.warn("Failed to send message with error: {}", var6.getMessage(), var6);
+               // The client cannot use partial data; stop here and let Done tell it to retry.
+               LOGGER.warn("Failed to send loot data chunk {} to {}; aborting this sync: {}", new Object[]{message.index(), player.getScoreboardName(), var6.getMessage(), var6});
+               break;
             }
          }
 
@@ -183,6 +207,16 @@ public abstract class AbstractServer {
    @NotNull
    private static List<Item> getItems(Entry<ResourceLocation, LootTable> lootTableMap) {
       return ItemCollectorUtils.collectLootTable(PluginManager.getInstance().serverRegistry, lootTableMap.getValue());
+   }
+
+   @NotNull
+   private static List<Item> getItemsSafe(Entry<ResourceLocation, LootTable> lootTableMap) {
+      try {
+         return getItems(lootTableMap);
+      } catch (Throwable t) {
+         LOGGER.warn("Failed to collect items of loot table {} with error {}", new Object[]{lootTableMap.getKey(), t.getMessage(), t});
+         return new ArrayList<>();
+      }
    }
 
    @NotNull
@@ -460,9 +494,16 @@ public abstract class AbstractServer {
    }
 
    private static boolean predicateItem(ILootModifier<?> modifier, List<Item> items) {
-      return !items.isEmpty()
-         ? items.stream().anyMatch(i -> modifier.getOperations().stream().anyMatch(o -> o.predicate().test(i.getDefaultInstance())))
-         : true;
+      if (items.isEmpty()) {
+         return true;
+      } else {
+         // getOperations() builds the operations on every call: compute them once per modifier, not once per item.
+         List<IOperation> operations = modifier.getOperations();
+         return items.stream().anyMatch(i -> {
+            ItemStack stack = i.getDefaultInstance();
+            return operations.stream().anyMatch(o -> o.predicate().test(stack));
+         });
+      }
    }
 
    @NotNull
@@ -576,7 +617,7 @@ public abstract class AbstractServer {
       items.clear();
    }
 
-   private void compressAndStoreData(ByteBuf rawBuf) {
+   private static List<LootDataChunkMessage> compressData(ByteBuf rawBuf) {
       int rawSize = rawBuf.readableBytes();
       ByteArrayOutputStream bos = new ByteArrayOutputStream(rawSize);
 
@@ -584,7 +625,11 @@ public abstract class AbstractServer {
          rawBuf.readBytes(gzip, rawBuf.readableBytes());
       } catch (IOException var12) {
          throw new RuntimeException(var12);
+      } finally {
+         rawBuf.release();
       }
+
+      List<LootDataChunkMessage> newChunks = new ArrayList<>();
 
       byte[] compressedData = bos.toByteArray();
       int totalChunks = (int)Math.ceil((double)compressedData.length / 32768.0);
@@ -594,16 +639,16 @@ public abstract class AbstractServer {
          int length = Math.min(32768, compressedData.length - offset);
          byte[] chunkData = new byte[length];
          System.arraycopy(compressedData, offset, chunkData, 0, length);
-         this.chunks.add(new LootDataChunkMessage(i, chunkData));
+         newChunks.add(new LootDataChunkMessage(i, chunkData));
       }
 
-      rawBuf.release();
       LOGGER.info(
          "Compressed loot data ({} MB -> {} MB) and stored in {} chunk(s)",
          new Object[]{
             DOUBLE_FORMAT.format((double)rawSize / 1024.0 / 1024.0), DOUBLE_FORMAT.format((double)compressedData.length / 1024.0 / 1024.0), totalChunks
          }
       );
+      return newChunks;
    }
 
    private static <T extends ItemLike> List<ItemStack> toItemStacks(TagKey<T> tag) {
@@ -618,15 +663,15 @@ public abstract class AbstractServer {
    private static Map<ResourceLocation, List<Item>> collectLootTableItems(
       Map<ResourceLocation, LootTable> lootTables, Map<ResourceLocation, LootTable> fakeLootTables
    ) {
-      Map<ResourceLocation, List<Item>> items = lootTables.entrySet().stream().collect(Collectors.toMap(Entry::getKey, AbstractServer::getItems));
+      Map<ResourceLocation, List<Item>> items = new HashMap<>();
 
       for (Entry<ResourceLocation, LootTable> entry : lootTables.entrySet()) {
-         items.put(entry.getKey(), getItems(entry));
+         items.put(entry.getKey(), getItemsSafe(entry));
       }
 
       for (Entry<ResourceLocation, LootTable> entry : fakeLootTables.entrySet()) {
          items.compute(entry.getKey(), (key, value) -> {
-            List<Item> tableItems = getItems(entry);
+            List<Item> tableItems = getItemsSafe(entry);
             if (value == null) {
                return tableItems;
             } else {

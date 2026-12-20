@@ -104,7 +104,11 @@ public class NeoForgePlugin implements IPlugin {
 
       for (IPlugin plugin : Services.getPlatform().getPlugins()) {
          if (plugin instanceof IForgePlugin forgePlugin) {
-            forgePlugin.registerGlobalLootModifier(forgeRegistry, tablePredicate);
+            try {
+               forgePlugin.registerGlobalLootModifier(forgeRegistry, tablePredicate);
+            } catch (Throwable t) {
+               LOGGER.error("Failed to register global loot modifiers of {} with error: {}", new Object[]{plugin.getModId(), t.getMessage(), t});
+            }
          }
       }
 
@@ -119,9 +123,8 @@ public class NeoForgePlugin implements IPlugin {
       });
 
       for (IGlobalLootModifier globalLootModifier : lootModifierManager.getAllLootMods()) {
-         IGlobalLootModifierWrapper wrapper = wrap(utils, globalLootModifier);
-
          try {
+            IGlobalLootModifierWrapper wrapper = wrap(utils, globalLootModifier);
             BiFunction<IServerUtils, IGlobalLootModifier, Optional<ILootModifier<?>>> getter = glmMap.get(globalLootModifier.getClass());
             if (getter != null) {
                Optional<ILootModifier<?>> lootModifier = getter.apply(utils, globalLootModifier);

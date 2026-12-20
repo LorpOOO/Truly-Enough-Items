@@ -10,17 +10,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+// The payloads are registered on the network thread; the handling is moved to the main thread, as on Fabric, so it cannot
+// race a reload that clears the loot data mid-assembly.
 public class Client extends AbstractClient {
    public void onLootDataChunk(LootDataChunkMessage msg, IPayloadContext contextSupplier) {
-      super.onLootDataChunk(msg);
+      contextSupplier.enqueueWork(() -> super.onLootDataChunk(msg));
    }
 
    public void onStart(StartMessage msg, IPayloadContext contextSupplier) {
-      super.onStart(msg);
+      contextSupplier.enqueueWork(() -> super.onStart(msg));
    }
 
    public void onDone(DoneMessage msg, IPayloadContext contextSupplier) {
-      super.onDone(msg);
+      contextSupplier.enqueueWork(() -> super.onDone(msg));
    }
 
    @Override

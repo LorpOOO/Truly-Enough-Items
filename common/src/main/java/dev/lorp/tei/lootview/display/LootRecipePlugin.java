@@ -48,7 +48,8 @@ public class LootRecipePlugin implements EmiPlugin {
    }
 
    private static byte[] cachedData;
-   private static ClientLevel cachedLevel;
+   // Weak: only compared by identity, and must not keep a previous level alive until logout.
+   private static java.lang.ref.WeakReference<ClientLevel> cachedLevel;
    private static LootViewConfig cachedConfig;
    private static List<Object[]> cachedCalls;
 
@@ -64,7 +65,7 @@ public class LootRecipePlugin implements EmiPlugin {
       LootViewConfig cfg = PluginManager.getInstance().commonRegistry.getConfiguration();
       List<Object[]> calls;
       synchronized (LootRecipePlugin.class) {
-         calls = cachedData == fullCompressedData && cachedLevel == lvl && cachedConfig == cfg ? cachedCalls : null;
+         calls = cachedData == fullCompressedData && cachedLevel != null && cachedLevel.get() == lvl && cachedConfig == cfg ? cachedCalls : null;
       }
 
       if (calls != null && lvl != null) {
@@ -100,7 +101,7 @@ public class LootRecipePlugin implements EmiPlugin {
       if (lvl != null) {
          synchronized (LootRecipePlugin.class) {
             cachedData = fullCompressedData;
-            cachedLevel = lvl;
+            cachedLevel = new java.lang.ref.WeakReference<>(lvl);
             cachedConfig = cfg;
             cachedCalls = List.copyOf(recorded);
          }

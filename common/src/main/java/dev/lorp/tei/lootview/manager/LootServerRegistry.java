@@ -126,6 +126,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    public void clearData() {
       super.clearData();
       this.lootTableMap.clear();
+      this.hitMap.clear();
       this.lootModifierGetters.clear();
       this.lootModifierMap.clear();
    }
@@ -136,6 +137,8 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
 
    public void clearLootTables() {
       this.lootTableMap.clear();
+      // Sub-table hits are only meaningful for the read that recorded them; stale hits hid tables after /reload.
+      this.hitMap.clear();
    }
 
    public List<ILootModifier<?>> getLootModifiers() {
@@ -432,7 +435,11 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
 
    private void prepareLootModifiers() {
       for (Function<IServerUtils, List<ILootModifier<?>>> lootModifierGetter : this.lootModifierGetters) {
-         this.lootModifierMap.addAll(lootModifierGetter.apply(this));
+         try {
+            this.lootModifierMap.addAll(lootModifierGetter.apply(this));
+         } catch (Throwable t) {
+            LOGGER.error("Failed to collect loot modifiers from {} with error: {}", new Object[]{lootModifierGetter, t.getMessage(), t});
+         }
       }
    }
 

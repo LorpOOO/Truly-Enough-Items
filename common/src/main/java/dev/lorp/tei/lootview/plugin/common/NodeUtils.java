@@ -58,6 +58,12 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Unmodifiable;
 
 public class NodeUtils {
+   // Referenced loot tables currently being parsed on this thread; a cyclic reference is shown as missing
+   // instead of recursing until StackOverflowError.
+   private static final ThreadLocal<java.util.Set<LootTable>> PARSING = ThreadLocal.withInitial(
+      () -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())
+   );
+
    @NotNull
    public static IDataNode getItemNode(
       IServerUtils utils, LootItem entry, float rawChance, int sumWeight, List<LootItemFunction> functions, List<LootItemCondition> conditions
@@ -165,8 +171,13 @@ public class NodeUtils {
       LootTable lootTable = utils.getLootTable(entry.contents.mapLeft(ResourceKey::location));
       TooltipNode tooltip = EntryTooltipUtils.getReferenceTooltip(entry, rawChance, sumWeight).build();
       List<IDataNode> children;
-      if (lootTable != null) {
-         children = Collections.singletonList(getLootTableNode(Collections.emptyList(), utils, lootTable, chance, allFunctions, allConditions));
+      java.util.Set<LootTable> parsing = PARSING.get();
+      if (lootTable != null && parsing.add(lootTable)) {
+         try {
+            children = Collections.singletonList(getLootTableNode(Collections.emptyList(), utils, lootTable, chance, allFunctions, allConditions));
+         } finally {
+            parsing.remove(lootTable);
+         }
       } else {
          children = Collections.singletonList(new MissingNode(utils.getValueTooltip(utils, entry.contents).build(Lang.Value.LOOT_TABLE)));
       }

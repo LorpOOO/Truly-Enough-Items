@@ -5,6 +5,7 @@ import dev.lorp.tei.lootview.core.api.ICoreClientUtils;
 import dev.lorp.tei.lootview.core.api.ICoreServerUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -14,6 +15,8 @@ public class TooltipNodePalette {
    private static final Logger LOGGER = LogUtils.getLogger();
    private final Map<CacheKey, TooltipNode> pool = new HashMap<>();
    private final List<TooltipNode> idToNode = new ArrayList<>();
+   // TooltipNode has identity equality, so this gives the same answer as idToNode.indexOf without the linear scan.
+   private final Map<TooltipNode, Integer> nodeToId = new IdentityHashMap<>();
    private int hits = 0;
    private int misses = 0;
 
@@ -25,13 +28,15 @@ public class TooltipNodePalette {
          TooltipNode newNode = new TooltipNode(key);
          this.misses++;
          this.pool.put(key, newNode);
+         this.nodeToId.put(newNode, this.idToNode.size());
          this.idToNode.add(newNode);
          return newNode;
       }
    }
 
    public int getNodeId(TooltipNode node) {
-      return this.idToNode.indexOf(node);
+      Integer id = this.nodeToId.get(node);
+      return id != null ? id : -1;
    }
 
    public TooltipNode getNodeById(int id) {
@@ -50,6 +55,7 @@ public class TooltipNodePalette {
       int size = buf.readVarInt();
       List<RawTooltipNode> rawTooltipNodes = new ArrayList<>(size);
       this.idToNode.clear();
+      this.nodeToId.clear();
       this.pool.clear();
 
       for (int i = 0; i < size; i++) {
@@ -70,6 +76,7 @@ public class TooltipNodePalette {
 
    public void clear() {
       this.idToNode.clear();
+      this.nodeToId.clear();
       this.pool.clear();
       this.hits = 0;
       this.misses = 0;

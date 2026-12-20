@@ -30,6 +30,12 @@ import org.jetbrains.annotations.Unmodifiable;
 import oshi.util.tuples.Pair;
 
 public class ItemCollectorUtils {
+   // Loot tables currently being collected on this thread; a table that (indirectly) references itself is skipped
+   // instead of recursing until StackOverflowError.
+   private static final ThreadLocal<java.util.Set<LootTable>> COLLECTING = ThreadLocal.withInitial(
+      () -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())
+   );
+
    @NotNull
    public static List<Item> collectLootTable(IServerUtils utils, LootTable lootTable) {
       List<Item> result = new LinkedList<>();
@@ -92,7 +98,17 @@ public class ItemCollectorUtils {
       List<Item> result = new LinkedList<>();
       LootTable lootTable = utils.getLootTable(entry.contents.mapLeft(ResourceKey::location));
       if (lootTable != null) {
-         result.addAll(collectLootTable(utils, lootTable));
+         java.util.Set<LootTable> collecting = COLLECTING.get();
+         if (!collecting.add(lootTable)) {
+            return result;
+         }
+
+         try {
+            result.addAll(collectLootTable(utils, lootTable));
+         } finally {
+            collecting.remove(lootTable);
+         }
+
          result.addAll(entry.functions.stream().map(f -> utils.collectItems(utils, List.copyOf(result), f)).flatMap(Collection::stream).toList());
       }
 
