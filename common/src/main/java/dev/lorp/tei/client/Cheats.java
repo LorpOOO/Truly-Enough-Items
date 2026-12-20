@@ -192,7 +192,7 @@ public final class Cheats {
          }
 
          inv.setItem(slot, target);
-         int menuSlot = slot < 9 ? 36 + slot : slot;
+         int menuSlot = slot < 9 ? 36 + slot : (slot == Inventory.SLOT_OFFHAND ? 45 : slot);
          mc.gameMode.handleCreativeModeItemAdd(target, menuSlot);
          any = true;
       }

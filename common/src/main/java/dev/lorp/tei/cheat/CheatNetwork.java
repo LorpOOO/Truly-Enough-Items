@@ -2,7 +2,10 @@ package dev.lorp.tei.cheat;
 
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.platform.Net;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -14,8 +17,13 @@ public final class CheatNetwork {
    private CheatNetwork() {
    }
 
+   private static final int MAX_PER_SECOND = 40;
+   private static final java.util.Map<java.util.UUID, long[]> RATE = new java.util.concurrent.ConcurrentHashMap<>();
+
    public static void init() {
       register();
+      dev.lorp.tei.platform.ServerHooks.DISCONNECT.add(player -> RATE.remove(player.getUUID()));
+      dev.lorp.tei.platform.ServerHooks.STOPPED.add(server -> RATE.clear());
    }
 
    private static void register() {
@@ -26,8 +34,29 @@ public final class CheatNetwork {
          }));
    }
 
+   private static boolean rateLimited(ServerPlayer player) {
+      long now = player.serverLevel().getGameTime();
+      long[] e = RATE.computeIfAbsent(player.getUUID(), k -> new long[]{Long.MIN_VALUE, 0L});
+      if (now - e[0] >= 20L || now < e[0]) {
+         e[0] = now;
+         e[1] = 0L;
+      }
+
+      return ++e[1] > MAX_PER_SECOND;
+   }
+
    private static void handle(ServerPlayer player, CheatNetwork.CreateItemPayload payload) {
-      if (CheatServerConfig.canCheat(player)) {
+      if (!CheatServerConfig.canCheat(player)) {
+         TrulyEnoughItems.LOGGER.debug("[TEI] {} may not cheat items; request ignored", player.getGameProfile().getName());
+         player.displayClientMessage(Component.translatableWithFallback("tei.cheat.denied", "You are not allowed to cheat items on this server").withStyle(ChatFormatting.RED), true);
+         if (payload.mode() == 1) {
+            player.containerMenu.sendAllDataToRemote();
+         }
+      } else if (rateLimited(player)) {
+         if (payload.mode() == 1) {
+            player.containerMenu.sendAllDataToRemote();
+         }
+      } else {
          ItemStack stack = payload.stack().copy();
          if (!stack.isEmpty()) {
             if (!stack.getItem().isEnabled(player.serverLevel().enabledFeatures())) {
@@ -35,6 +64,7 @@ public final class CheatNetwork {
             }
 
             stack.setCount(Math.min(stack.getCount(), stack.getMaxStackSize()));
+            TrulyEnoughItems.LOGGER.info("[TEI] {} cheated in {} x{}", player.getGameProfile().getName(), BuiltInRegistries.ITEM.getKey(stack.getItem()), stack.getCount());
          }
 
          if (payload.mode() == 1) {
@@ -43,16 +73,27 @@ public final class CheatNetwork {
                player.containerMenu.broadcastChanges();
             }
          } else if (payload.mode() >= 2 && payload.mode() <= 10) {
-            player.getInventory().setItem(payload.mode() - 2, stack.copy());
-            player.containerMenu.broadcastChanges();
-         } else if (!stack.isEmpty()) {
-            ItemStack give = stack.copy();
-            if (!player.getInventory().add(give) && !give.isEmpty()) {
-               player.drop(give, false);
+            if (!stack.isEmpty()) {
+               int slot = payload.mode() - 2;
+               if (player.getInventory().getItem(slot).isEmpty()) {
+                  player.getInventory().setItem(slot, stack.copy());
+               } else {
+                  give(player, stack);
+               }
             }
 
             player.containerMenu.broadcastChanges();
+         } else if (!stack.isEmpty()) {
+            give(player, stack);
+            player.containerMenu.broadcastChanges();
          }
+      }
+   }
+
+   private static void give(ServerPlayer player, ItemStack stack) {
+      ItemStack give = stack.copy();
+      if (!player.getInventory().add(give) && !give.isEmpty()) {
+         player.drop(give, false);
       }
    }
 
