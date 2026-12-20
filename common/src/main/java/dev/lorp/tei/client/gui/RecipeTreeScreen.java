@@ -99,6 +99,7 @@ public final class RecipeTreeScreen extends Screen {
    @Nullable
    private Object cycled;
    private final Map<RecipeTreeScreen.MNode, ProgressState> progress = new java.util.IdentityHashMap<>();
+   private long clearArmedAt;
 
    public static void onIndexSwap() {
       RecipeIndex index = IndexManager.get();
@@ -936,6 +937,12 @@ public final class RecipeTreeScreen extends Screen {
 
       TeiDraw.tex(g, TeiDraw.WIDGETS, this.width - 18, this.height - 18, 0, 200, 16, 16);
       g.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+      if (this.clearArmedAt != 0L && System.currentTimeMillis() - this.clearArmedAt < 3000L) {
+         TeiDraw.centered(
+            g, this.font, Component.translatableWithFallback("tei.tree.clear_confirm", "Press Ctrl + C again to clear the tree"), this.width / 2, 8, -43691
+         );
+      }
+
       if (hover != null) {
          List<Component> lines = new ArrayList<>(getTooltipFromItem(this.minecraft, hover.stack));
          this.addTreeLines(lines, hover);
@@ -1568,10 +1575,17 @@ public final class RecipeTreeScreen extends Screen {
          }
 
          if (hasControlDown() && key == 67) {
-            goal = null;
-            craftingMode = false;
-            changed();
-            this.rebuildTree();
+            long now = System.currentTimeMillis();
+            if (goal != null && now - this.clearArmedAt < 3000L) {
+               this.clearArmedAt = 0L;
+               goal = null;
+               craftingMode = false;
+               changed();
+               this.rebuildTree();
+            } else {
+               this.clearArmedAt = goal != null ? now : 0L;
+            }
+
             return true;
          } else {
             return super.keyPressed(key, scan, mods);
