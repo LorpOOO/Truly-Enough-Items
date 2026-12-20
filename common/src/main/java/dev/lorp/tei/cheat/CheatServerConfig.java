@@ -15,6 +15,7 @@ public final class CheatServerConfig {
    private static boolean forCreative = true;
    private static boolean forGive = false;
    private static long loadedStamp = Long.MIN_VALUE;
+   private static long lastCheck;
 
    private CheatServerConfig() {
    }
@@ -44,6 +45,12 @@ public final class CheatServerConfig {
    }
 
    private static synchronized void reloadIfChanged() {
+      long now = System.currentTimeMillis();
+      if (loadedStamp != Long.MIN_VALUE && now - lastCheck >= 0L && now - lastCheck < 1000L) {
+         return;
+      }
+
+      lastCheck = now;
       Path f = file();
       long stamp;
       try {
@@ -79,7 +86,14 @@ public final class CheatServerConfig {
          o.addProperty("enableCheatModeForCreative", forCreative);
          o.addProperty("enableCheatModeForGive", forGive);
          Files.createDirectories(f.getParent());
-         Files.writeString(f, new GsonBuilder().setPrettyPrinting().create().toJson(o), StandardCharsets.UTF_8);
+         Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
+         Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(o), StandardCharsets.UTF_8);
+         try {
+            Files.move(tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+         } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            Files.move(tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+         }
+
          loadedStamp = Files.getLastModifiedTime(f).toMillis();
       } catch (Exception e) {
          TrulyEnoughItems.LOGGER.warn("[TEI] Could not write {}: {}", f, e.toString());

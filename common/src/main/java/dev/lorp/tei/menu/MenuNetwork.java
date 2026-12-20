@@ -36,6 +36,9 @@ public final class MenuNetwork {
    public static final String FOLDER = "menu";
    private static final Gson GSON = new GsonBuilder().create();
    private static volatile Map<ResourceLocation, JsonObject> files = Map.of();
+   private static MenuNetwork.MenusPayload cached;
+   private static Map<ResourceLocation, JsonObject> cachedFiles;
+   private static Object cachedRegistries;
 
    private MenuNetwork() {
    }
@@ -43,6 +46,7 @@ public final class MenuNetwork {
    public static void init() {
       ServerHooks.RELOAD_LISTENERS.add(registries -> new MenuNetwork.Loader());
       ServerHooks.DATAPACK_SYNC.add(MenuNetwork::onDatapackSync);
+      ServerHooks.STOPPED.add(server -> clearCache());
       Net.toClient(
          MenuNetwork.MenusPayload.TYPE,
          MenuNetwork.MenusPayload.CODEC,
@@ -51,14 +55,33 @@ public final class MenuNetwork {
       );
    }
 
+   private static synchronized void clearCache() {
+      cached = null;
+      cachedFiles = null;
+      cachedRegistries = null;
+   }
+
    private static void onDatapackSync(MinecraftServer server, List<ServerPlayer> players) {
       List<ServerPlayer> targets = players.stream().filter(p -> Net.hasChannel(p, MenuNetwork.MenusPayload.TYPE)).toList();
       if (targets.isEmpty()) {
          return;
       }
 
+      MenuNetwork.MenusPayload payload = payload(server);
+      for (ServerPlayer p : targets) {
+         Net.sendToPlayer(p, payload);
+      }
+   }
+
+   private static synchronized MenuNetwork.MenusPayload payload(MinecraftServer server) {
+      Map<ResourceLocation, JsonObject> current = files;
+      Object registries = server.reloadableRegistries();
+      if (cached != null && cachedFiles == current && cachedRegistries == registries) {
+         return cached;
+      }
+
       List<String> out = new ArrayList<>();
-      for (Entry<ResourceLocation, JsonObject> e : files.entrySet()) {
+      for (Entry<ResourceLocation, JsonObject> e : current.entrySet()) {
          try {
             JsonObject o = e.getValue().deepCopy();
             String path = e.getKey().getPath();
@@ -80,10 +103,10 @@ public final class MenuNetwork {
          }
       }
 
-      MenuNetwork.MenusPayload payload = new MenuNetwork.MenusPayload(out);
-      for (ServerPlayer p : targets) {
-         Net.sendToPlayer(p, payload);
-      }
+      cached = new MenuNetwork.MenusPayload(List.copyOf(out));
+      cachedFiles = current;
+      cachedRegistries = registries;
+      return cached;
    }
 
    private static void resolveLoot(MinecraftServer server, JsonObject o) {

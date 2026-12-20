@@ -280,6 +280,9 @@ public final class StructureAnalyzer {
       }
 
       walk.run(ctx, loot, entities);
+      if (walk.truncated) {
+         TrulyEnoughItems.LOGGER.info("[TEI] Structure {} uses more than {} templates; only the first {} were scanned", id, 800, 800);
+      }
 
       for (StructureSpawnOverride o : s.spawnOverrides().values()) {
          for (SpawnerData d : o.spawns().unwrap()) {
@@ -315,6 +318,7 @@ public final class StructureAnalyzer {
       final Map<ResourceLocation, Optional<StructureAnalyzer.Scan>> scans = new ConcurrentHashMap<>();
       final Map<ResourceLocation, Boolean> templateExists = new HashMap<>();
       Collection<ResourceLocation> allTemplates;
+      boolean capWarned;
 
       Ctx(StructureAnalyzer.Input in, Registry<StructureTemplatePool> pools, Registry<StructureProcessorList> processors, RegistryOps<JsonElement> ops) {
          this.in = in;
@@ -426,6 +430,11 @@ public final class StructureAnalyzer {
          if (cached != null) {
             return cached.orElse(null);
          } else if (this.scans.size() >= 12000) {
+            if (!this.capWarned) {
+               this.capWarned = true;
+               TrulyEnoughItems.LOGGER.warn("[TEI] Structure analysis reached its limit of {} templates; the remaining templates are not scanned", 12000);
+            }
+
             return null;
          } else {
             StructureAnalyzer.Scan result = null;
@@ -522,6 +531,7 @@ public final class StructureAnalyzer {
       final Set<ResourceLocation> seenPools = new HashSet<>();
       final Set<ResourceLocation> seenProcessors = new HashSet<>();
       final Set<ResourceLocation> seenTemplates = new HashSet<>();
+      boolean truncated;
 
       void run(StructureAnalyzer.Ctx ctx, Set<ResourceLocation> loot, Set<ResourceLocation> entities) {
          while (!this.pools.isEmpty() || !this.processors.isEmpty() || !this.templates.isEmpty()) {
@@ -543,7 +553,9 @@ public final class StructureAnalyzer {
                }
             } else {
                ResourceLocation t = this.templates.poll();
-               if (this.seenTemplates.size() < 800 && this.seenTemplates.add(t)) {
+               if (this.seenTemplates.size() >= 800 && !this.seenTemplates.contains(t)) {
+                  this.truncated = true;
+               } else if (this.seenTemplates.add(t)) {
                   StructureAnalyzer.Scan scan = ctx.scan(t);
                   if (scan != null) {
                      loot.addAll(scan.loot);

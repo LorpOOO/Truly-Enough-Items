@@ -17,6 +17,7 @@ public final class ServerHooks {
    public static final List<Consumer<MinecraftServer>> STOPPING = new ArrayList<>();
    public static final List<Consumer<MinecraftServer>> STOPPED = new ArrayList<>();
    public static final List<Function<Provider, PreparableReloadListener>> RELOAD_LISTENERS = new ArrayList<>();
+   public static final List<Consumer<ServerPlayer>> DISCONNECT = new ArrayList<>();
 
    private ServerHooks() {
    }
@@ -27,6 +28,16 @@ public final class ServerHooks {
             l.accept(server, players);
          } catch (Throwable var5) {
             com.mojang.logging.LogUtils.getLogger().error("[TEI] A datapack sync listener failed", var5);
+         }
+      }
+   }
+
+   public static void fireDisconnect(ServerPlayer player) {
+      for (Consumer<ServerPlayer> l : DISCONNECT) {
+         try {
+            l.accept(player);
+         } catch (Throwable var4) {
+            com.mojang.logging.LogUtils.getLogger().error("[TEI] A player disconnect listener failed", var4);
          }
       }
    }

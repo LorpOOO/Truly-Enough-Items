@@ -81,7 +81,8 @@ public final class RecipeTransfer {
    @Nullable
    public static Transfer find(TeiDisplay display) {
       AbstractContainerScreen<?> screen = handledScreen();
-      if (screen == null) {
+      Minecraft mc = Minecraft.getInstance();
+      if (screen == null || mc.player == null || screen.getMenu() != mc.player.containerMenu) {
          return null;
       } else {
          long now = System.nanoTime();
