@@ -98,6 +98,17 @@ public final class IndexManager {
       dirtyAt = System.nanoTime();
    }
 
+   /**
+    * Marks the index dirty for data that plugins read during prepare or register, unless the pending build has not prepared
+    * any plugin yet: that build will read the new data itself, so a second full rebuild is not needed. Main thread only.
+    */
+   public static void markDirtyUnlessUnprepared() {
+      IndexManager.Build b = pending;
+      if (b == null || b.plugin > 0 || b.prepared) {
+         markDirty();
+      }
+   }
+
    public static void onJoin() {
       dirty = true;
       dirtyAt = System.nanoTime();
