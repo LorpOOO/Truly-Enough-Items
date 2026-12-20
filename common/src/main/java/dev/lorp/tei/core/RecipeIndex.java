@@ -442,6 +442,44 @@ public final class RecipeIndex {
       }
    }
 
+   public synchronized void removeDisplays(Collection<? extends TeiDisplay> list) {
+      if (!list.isEmpty()) {
+         Set<TeiDisplay> inAdded = RecipeIndex.Collections2.identitySet(this.added);
+         List<TeiDisplay> base = new ArrayList<>();
+         Set<TeiDisplay> drop = RecipeIndex.Collections2.identitySet(List.of());
+
+         for (TeiDisplay d : list) {
+            if (inAdded.contains(d)) {
+               drop.add(d);
+            } else {
+               base.add(d);
+            }
+         }
+
+         if (!drop.isEmpty()) {
+            List<TeiDisplay> kept = new ArrayList<>(this.added.size());
+
+            for (TeiDisplay d : this.added) {
+               if (!drop.contains(d)) {
+                  kept.add(d);
+               }
+            }
+
+            this.added = kept.isEmpty() ? List.of() : List.copyOf(kept);
+            if (!this.hidden.isEmpty()) {
+               Set<TeiDisplay> next = RecipeIndex.Collections2.identitySet(new ArrayList<>(this.hidden));
+               if (next.removeAll(drop)) {
+                  this.hidden = next.isEmpty() ? Set.of() : Collections.unmodifiableSet(next);
+               }
+            }
+
+            RecipeVisibility.bump();
+         }
+
+         this.hideDisplays(base);
+      }
+   }
+
    public synchronized void addDisplays(List<? extends TeiDisplay> list) {
       if (!list.isEmpty()) {
          List<TeiDisplay> next = new ArrayList<>(this.added);
