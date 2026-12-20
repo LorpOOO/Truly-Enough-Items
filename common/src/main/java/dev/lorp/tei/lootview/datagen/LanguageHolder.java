@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class LanguageHolder {
-   public static final Map<String, String> TRANSLATION_MAP = new HashMap<>(CoreLang.TRANSLATION_MAP);
+   public static final Map<String, String> TRANSLATION_MAP = new HashMap<>();
 
    static {
       CoreLang.register(Lang.Conditions.class);
@@ -19,6 +19,8 @@ public class LanguageHolder {
       CoreLang.register(Lang.Group.class);
       CoreLang.register(Lang.Multi.class);
       CoreLang.register(Lang.Error.class);
+      // Copy only after the Lang.* keys are registered; copying in the field initializer missed them.
+      TRANSLATION_MAP.putAll(CoreLang.TRANSLATION_MAP);
       TRANSLATION_MAP.put("emi.category.tei.block_loot", "Block Drops");
       TRANSLATION_MAP.put("emi.category.tei.plant_loot", "Plant Drops");
       TRANSLATION_MAP.put("emi.category.tei.entity_loot", "Entity Drops");
