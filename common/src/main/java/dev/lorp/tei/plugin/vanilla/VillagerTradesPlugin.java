@@ -71,7 +71,9 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
    public void prepare(RegistryAccess access) {
       ClientLevel world = Minecraft.getInstance().level;
       if (world != null) {
-         List<Object> key = List.of(world, access, VillagerTrades.TRADES, VillagerTrades.WANDERING_TRADER_TRADES);
+         // No ClientLevel in the key (nor in the prepared data): it would keep the join-time world and its chunks alive after a
+         // dimension change. A new join brings a new RegistryAccess, which is what should trigger sampling again.
+         List<Object> key = List.of(access, VillagerTrades.TRADES, VillagerTrades.WANDERING_TRADER_TRADES);
          if (!key.equals(this.preparedFor) || this.prepared.isEmpty()) {
             List<VillagerTradesPlugin.Profession> out = new ArrayList<>();
 
@@ -94,7 +96,9 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
                      if (!trades.isEmpty()) {
                         levels.add(
                            new VillagerTradesPlugin.Level(
-                              Component.translatable("tei.villager.level", new Object[]{Component.translatable("merchant.level." + lvl), lvl}), v, trades
+                              Component.translatable("tei.villager.level", new Object[]{Component.translatable("merchant.level." + lvl), lvl}),
+                              new VillagerTradesPlugin.Shown(prof, lvl),
+                              trades
                            )
                         );
                      }
@@ -122,7 +126,9 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
                if (!trades.isEmpty()) {
                   levels.add(
                      new VillagerTradesPlugin.Level(
-                        Component.translatable(e.getIntKey() == 1 ? "tei.villager.wandering.common" : "tei.villager.wandering.rare"), trader, trades
+                        Component.translatable(e.getIntKey() == 1 ? "tei.villager.wandering.common" : "tei.villager.wandering.rare"),
+                        new VillagerTradesPlugin.Shown(null, 0),
+                        trades
                      )
                   );
                }
@@ -215,7 +221,50 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
       }
    }
 
-   static record Level(Component name, AbstractVillager entity, List<VillagerTradesPlugin.Trade> trades) {
+   static record Level(Component name, VillagerTradesPlugin.Shown shown, List<VillagerTradesPlugin.Trade> trades) {
+      @Nullable
+      AbstractVillager entity() {
+         return this.shown.entity();
+      }
+   }
+
+   /**
+    * The villager drawn on a trade page, made for the world the player is in now. Only a weak reference is kept, so a page
+    * never holds an old world (and its chunks) after a dimension change or a disconnect.
+    */
+   static final class Shown {
+      @Nullable
+      private final VillagerProfession profession;
+      private final int level;
+      private java.lang.ref.WeakReference<AbstractVillager> cached = new java.lang.ref.WeakReference<>(null);
+
+      Shown(@Nullable VillagerProfession profession, int level) {
+         this.profession = profession;
+         this.level = level;
+      }
+
+      @Nullable
+      AbstractVillager entity() {
+         ClientLevel world = Minecraft.getInstance().level;
+         if (world == null) {
+            return null;
+         }
+
+         AbstractVillager e = this.cached.get();
+         if (e == null || e.level() != world) {
+            if (this.profession == null) {
+               e = new WanderingTrader(EntityType.WANDERING_TRADER, world);
+            } else {
+               Villager v = new Villager(EntityType.VILLAGER, world);
+               v.setVillagerData(v.getVillagerData().setProfession(this.profession).setLevel(this.level));
+               e = v;
+            }
+
+            this.cached = new java.lang.ref.WeakReference<>(e);
+         }
+
+         return e;
+      }
    }
 
    static record Profession(String key, Component name, ItemStack jobSite, List<VillagerTradesPlugin.Level> levels) {
@@ -363,7 +412,11 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
          TeiDraw.fit(g, font, this.prof.name(), x, y + 4, 160);
          VillagerTradesPlugin.Level shown = this.levelAtTop();
          int entityBottom = this.h() - 36;
-         InventoryScreen.renderEntityInInventoryFollowsMouse(g, x, y + 15, x + 36, y + entityBottom, 24, 0.0625F, (float)mx, (float)my, shown.entity());
+         AbstractVillager entity = shown.entity();
+         if (entity != null) {
+            InventoryScreen.renderEntityInInventoryFollowsMouse(g, x, y + 15, x + 36, y + entityBottom, 24, 0.0625F, (float)mx, (float)my, entity);
+         }
+
          g.enableScissor(x + 38 - 2, y + 15, x + 160, y + this.h());
 
          for (Object[] r : this.rows) {
