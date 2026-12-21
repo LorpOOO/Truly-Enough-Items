@@ -55,6 +55,7 @@ public final class RecipeTreeScreen extends Screen {
    private static final Set<String> FOLDED = new HashSet<>();
    private static final Map<Object, TeiDisplay> RESOLUTIONS = new HashMap<>();
    private static final Map<Object, Set<Object>> EXCLUDED = new HashMap<>();
+   private static final Set<Object> CLEARED = new HashSet<>();
    private static final Set<Object> CYCLED = new HashSet<>();
    private static final Map<List<Object>, Object> TAG_PICKS = new HashMap<>();
 
@@ -71,8 +72,6 @@ public final class RecipeTreeScreen extends Screen {
    private boolean pendingRebuild;
    private long levelsWheelUntil;
    private long saveAt;
-   @Nullable
-   private Object cycleTarget;
    @Nullable
    private List<Object> pickTarget;
    @Nullable
@@ -185,6 +184,7 @@ public final class RecipeTreeScreen extends Screen {
       FOLDED.clear();
       RESOLUTIONS.clear();
       EXCLUDED.clear();
+      CLEARED.clear();
       CYCLED.clear();
       levelCap = Integer.MAX_VALUE;
    }
@@ -245,6 +245,9 @@ public final class RecipeTreeScreen extends Screen {
          com.google.gson.JsonArray cyc = new com.google.gson.JsonArray();
          CYCLED.forEach(item -> cyc.add(TreeKey.save(item)));
          o.add("cycled", cyc);
+         com.google.gson.JsonArray cleared = new com.google.gson.JsonArray();
+         CLEARED.forEach(item -> cleared.add(TreeKey.save(item)));
+         o.add("cleared", cleared);
          com.google.gson.JsonArray picks = new com.google.gson.JsonArray();
          TAG_PICKS.forEach((alts, pick) -> {
             com.google.gson.JsonObject e = new com.google.gson.JsonObject();
@@ -326,6 +329,15 @@ public final class RecipeTreeScreen extends Screen {
             }
          }
 
+         if (o.has("cleared")) {
+            for (com.google.gson.JsonElement e : o.getAsJsonArray("cleared")) {
+               Object key = TreeKey.parse(e.getAsString());
+               if (key != null) {
+                  CLEARED.add(key);
+               }
+            }
+         }
+
          if (o.has("cycled")) {
             for (com.google.gson.JsonElement e : o.getAsJsonArray("cycled")) {
                Object key = TreeKey.parse(e.getAsString());
@@ -392,7 +404,17 @@ public final class RecipeTreeScreen extends Screen {
 
    public static void setResolution(Object item, @Nullable TeiDisplay recipe) {
       CYCLED.remove(item);
+      if (recipe != null) {
+         CLEARED.remove(item);
+      }
+
       putResolution(item, recipe);
+   }
+
+   private static void clearRecipe(Object item) {
+      CYCLED.remove(item);
+      CLEARED.add(item);
+      putResolution(item, null);
    }
 
    private static void putResolution(Object item, @Nullable TeiDisplay recipe) {
@@ -426,7 +448,7 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private static boolean edited() {
-      return !EXCLUDED.isEmpty() || !CYCLED.isEmpty();
+      return !EXCLUDED.isEmpty() || !CYCLED.isEmpty() || !CLEARED.isEmpty();
    }
 
    private static Object exclusionKey(TeiDisplay d) {
@@ -440,6 +462,7 @@ public final class RecipeTreeScreen extends Screen {
 
       CYCLED.clear();
       EXCLUDED.clear();
+      CLEARED.clear();
       changed();
    }
 
@@ -557,7 +580,7 @@ public final class RecipeTreeScreen extends Screen {
          ? forced
          : (chosen != null
             ? RecipeTree.planOf(item, chosen)
-            : (autoResolve ? autoPlan(tree, item, path) : (RecipeTree.defaultRecipe.apply(item) == null ? null : tree.plan(item))));
+            : CLEARED.contains(item) ? null : (autoResolve ? autoPlan(tree, item, path) : (RecipeTree.defaultRecipe.apply(item) == null ? null : tree.plan(item))));
       if (plan != null && !path.contains(item) && depth < 16 && budget[0] > 0) {
          RecipeTreeScreen.MNode n = new RecipeTreeScreen.MNode(item, part, plan, p, depth);
          path.add(item);
@@ -706,39 +729,6 @@ public final class RecipeTreeScreen extends Screen {
       } else if (n.plan != null && !n.children.isEmpty() && n.depth + 1 < levelCap && FOLDED.contains(n.path)) {
          out.add(n);
       }
-   }
-
-   private void cycle(RecipeTreeScreen.MNode n, int steps) {
-      List<TeiDisplay> list = candidates(n.item);
-      if (list.isEmpty() || steps == 0) {
-         return;
-      }
-
-      TeiDisplay shown = RESOLUTIONS.containsKey(n.item) && CYCLED.contains(n.item) ? RESOLUTIONS.get(n.item) : (n.plan != null ? n.plan.display() : null);
-      int cur = shown != null ? list.indexOf(shown) : -1;
-      int next = cur < 0 ? (steps > 0 ? 0 : list.size() - 1) : Math.floorMod(cur + steps, list.size());
-      TeiDisplay d = list.get(next);
-      this.cycled = n.item;
-      this.cycleTarget = n.item;
-      if (d == shown) {
-         return;
-      }
-
-      Set<Object> ex = EXCLUDED.get(n.item);
-      if (ex != null && ex.remove(exclusionKey(d)) && ex.isEmpty()) {
-         EXCLUDED.remove(n.item);
-      }
-
-      CYCLED.add(n.item);
-      RESOLUTIONS.put(n.item, d);
-      if (goal != null && n.item == TreeKey.of(goalStack)) {
-         goal = d;
-      }
-
-      stateVersion++;
-      this.pendingRebuild = true;
-      this.saveAt = System.currentTimeMillis() + 600L;
-      this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
    }
 
    public static void setPick(List<Object> alts, Object pick) {
@@ -902,9 +892,6 @@ public final class RecipeTreeScreen extends Screen {
          this.rebuildTree();
       }
 
-      if (!hasShiftDown()) {
-         this.cycleTarget = null;
-      }
 
       if (!hasAltDown()) {
          this.pickTarget = null;
@@ -1045,14 +1032,6 @@ public final class RecipeTreeScreen extends Screen {
          }
 
          if (hover.node != null) {
-            List<TeiDisplay> options = candidates(hover.node.item);
-            int at = hover.node.plan != null ? options.indexOf(hover.node.plan.display()) : -1;
-            if (at >= 0 && options.size() > 1) {
-               lines.add(Component.translatable("tei.tree.cycle", at + 1, options.size()).withStyle(ChatFormatting.YELLOW));
-            } else if (at < 0 && !options.isEmpty()) {
-               lines.add(Component.translatable("tei.tree.cycle_none", options.size()).withStyle(ChatFormatting.YELLOW));
-            }
-
             Set<Object> ex = EXCLUDED.get(hover.node.item);
             if (ex != null && !ex.isEmpty()) {
                lines.add(Component.translatable("tei.tree.excluded", ex.size()).withStyle(ChatFormatting.BLUE));
@@ -1090,7 +1069,7 @@ public final class RecipeTreeScreen extends Screen {
 
          if (edited()) {
             int removed = EXCLUDED.values().stream().mapToInt(Set::size).sum();
-            tip.add(Component.translatable("tei.tree.auto_edits", removed, CYCLED.size()).withStyle(ChatFormatting.BLUE));
+            tip.add(Component.translatable("tei.tree.auto_edits", removed, CLEARED.size(), CYCLED.size()).withStyle(ChatFormatting.BLUE));
             tip.add(Component.translatable("tei.tree.auto_reset").withStyle(ChatFormatting.AQUA));
          }
 
@@ -1231,7 +1210,7 @@ public final class RecipeTreeScreen extends Screen {
             this.exclude(h.node);
             return true;
          } else if (h != null && h.node != null && h.node.plan != null && button == 1 && hasShiftDown()) {
-            setResolution(h.node.item, null);
+            clearRecipe(h.node.item);
             this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             this.rebuildTree();
             return true;
@@ -1572,21 +1551,6 @@ public final class RecipeTreeScreen extends Screen {
 
             if (target != null && target.part != null && target.part.alts().size() > 1) {
                this.pickTag(target.part.alts(), target.item, -amount);
-            }
-
-            return true;
-         }
-
-         boolean overBatch = this.root != null && mx >= this.bx && mx < this.bx + this.bw && my >= this.by && my < this.by + this.bh;
-         if (this.root != null && hasShiftDown() && !overBatch) {
-            RecipeTreeScreen.Hover h = this.hoverAt(mouseX, mouseY);
-            RecipeTreeScreen.MNode target = h != null && h.node != null ? h.node : null;
-            if (target == null && this.cycleTarget != null) {
-               target = this.nodeOf(this.cycleTarget);
-            }
-
-            if (target != null) {
-               this.cycle(target, -amount);
             }
 
             return true;

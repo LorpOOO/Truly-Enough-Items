@@ -2,6 +2,7 @@ package dev.lorp.tei.plugin.effect;
 
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.api.ITeiPlugin;
+import dev.lorp.tei.api.ScrollingDisplay;
 import dev.lorp.tei.api.SimpleDisplay;
 import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiPlugin;
@@ -55,6 +56,7 @@ public final class EffectPlugin implements ITeiPlugin {
    private static final int W = 160;
    private static final int COLS = 8;
    private static final int SLOT = 18;
+   private static final int MAX_HEIGHT = 166;
    private static final int MAX_LINES = 8;
    private static final int MAX_ROWS = 2;
    private static final int TEXT_Y = 32;
@@ -138,59 +140,29 @@ public final class EffectPlugin implements ITeiPlugin {
       List<FormattedCharSequence> lines = split != null ? split : List.of();
       Component lazyText = split != null ? null : description(effect);
       List<ItemStack> providers = providers(effect, sources);
-      int perPage = 16;
-      int textPages = Math.max(1, (lines.size() + 8 - 1) / 8);
-      int providerPages = Math.max(1, (providers.size() + perPage - 1) / perPage);
-      int pages = Math.max(textPages, providerPages);
       ItemStack self = EffectIngredients.stack(effect);
       Component name = EffectIngredients.name(effect);
       ResourceLocation key = effect.key().location();
-
       ResourceLocation id = TrulyEnoughItems.id("effect/" + key.getNamespace() + "/" + key.getPath());
-      List<List<FormattedCharSequence>> texts = new ArrayList<>();
-      List<List<TeiSlot>> pageSlots = new ArrayList<>();
-      int maxH = 30;
+      int textLines = lazyText != null ? 8 : lines.size();
+      int slotsTop = 32 + textLines * 10 + (textLines == 0 ? 0 : 4);
+      int rows = (providers.size() + 8 - 1) / 8;
+      int bottom = Math.max(30, slotsTop + rows * 18);
+      int top = 30;
+      SimpleDisplay.Builder b = SimpleDisplay.builder(CATEGORY, id).size(160, ScrollingDisplay.height(top, bottom - top, MAX_HEIGHT - top));
+      b.slot(TeiSlot.output(71, 11, List.of(self)));
 
-      for (int page = 0; page < pages; page++) {
-         List<FormattedCharSequence> text = lines.subList(Math.min(lines.size(), page * 8), Math.min(lines.size(), (page + 1) * 8));
-         List<ItemStack> chunk = providers.subList(Math.min(providers.size(), page * perPage), Math.min(providers.size(), (page + 1) * perPage));
-         int rows = (chunk.size() + 8 - 1) / 8;
-         int textLines = lazyText != null && page == 0 ? 8 : text.size();
-         int slotsTop = 32 + textLines * 10 + (textLines == 0 ? 0 : 4);
-         maxH = Math.max(maxH, slotsTop + rows * 18);
-         List<TeiSlot> slots = new ArrayList<>();
-
-         for (int i = 0; i < chunk.size(); i++) {
-            int row = i / 8;
-            int inRow = Math.min(8, chunk.size() - row * 8);
-            slots.add(TeiSlot.input((160 - inRow * 18) / 2 + i % 8 * 18, slotsTop + row * 18, List.of(chunk.get(i))));
-         }
-
-         texts.add(List.copyOf(text));
-         pageSlots.add(List.copyOf(slots));
+      for (int i = 0; i < providers.size(); i++) {
+         int row = i / 8;
+         int inRow = Math.min(8, providers.size() - row * 8);
+         b.slot(TeiSlot.input((160 - inRow * 18) / 2 + i % 8 * 18, slotsTop + row * 18, List.of(providers.get(i))));
       }
 
-      SimpleDisplay.Builder b = SimpleDisplay.builder(CATEGORY, id).size(160, maxH);
-      TeiSlot selfSlot = TeiSlot.output(71, 11, List.of(self));
-      b.slot(selfSlot);
-
-      for (List<TeiSlot> ps : pageSlots) {
-         ps.forEach(b::slot);
-      }
-
-      int[] page = new int[1];
-      int n = pages;
+      b.decorate((g, f, x, y, mx, my, tick) -> TeiDraw.fitCentered(g, f, name, x + 80, y + 1, 156));
       List<FormattedCharSequence>[] lazyLines = new List[1];
-      b.decorate((g, f, x, y, mx, my, tick) -> {
-         boolean arrows = n > 1;
-         TeiDraw.fitCentered(g, f, name, x + 80, y + 1, arrows ? 128 : 156);
-         if (arrows) {
-            TeiDraw.button(g, x + 2, y, 12, 12, 0, 0, mx >= x + 2 && mx < x + 14 && my >= y && my < y + 12, true);
-            TeiDraw.button(g, x + 146, y, 12, 12, 12, 0, mx >= x + 146 && mx < x + 158 && my >= y && my < y + 12, true);
-         }
-
-         List<FormattedCharSequence> drawn = texts.get(page[0]);
-         if (lazyText != null && page[0] == 0) {
+      r.addDisplay(new ScrollingDisplay(b, top, bottom - top, (g, f, x, y, from, to) -> {
+         List<FormattedCharSequence> drawn = lines;
+         if (lazyText != null) {
             if (lazyLines[0] == null) {
                List<FormattedCharSequence> all = f.split(lazyText, 156);
                lazyLines[0] = List.copyOf(all.subList(0, Math.min(all.size(), 8)));
@@ -200,10 +172,12 @@ public final class EffectPlugin implements ITeiPlugin {
          }
 
          for (int i = 0; i < drawn.size(); i++) {
-            g.drawString(f, drawn.get(i), x + 2, y + 32 + i * 10, -1, true);
+            int ly = 32 + i * 10;
+            if (ly + 9 > from && ly < to) {
+               g.drawString(f, drawn.get(i), x + 2, y + ly, -1, true);
+            }
          }
-      });
-      r.addDisplay(new EffectPlugin.EffectDisplay(b, selfSlot, pageSlots, page));
+      }));
    }
 
    private static List<ItemStack> providers(Holder<MobEffect> effect, EffectPlugin.Sources sources) {
@@ -279,54 +253,6 @@ public final class EffectPlugin implements ITeiPlugin {
       }
 
       return out;
-   }
-
-   private static final class EffectDisplay extends SimpleDisplay {
-      private final TeiSlot self;
-      private final List<List<TeiSlot>> pages;
-      private final int[] page;
-      private final List<List<TeiSlot>> shown = new ArrayList<>();
-
-      EffectDisplay(SimpleDisplay.Builder b, TeiSlot self, List<List<TeiSlot>> pages, int[] page) {
-         super(b);
-         this.self = self;
-         this.pages = pages;
-         this.page = page;
-
-         for (List<TeiSlot> p : pages) {
-            List<TeiSlot> l = new ArrayList<>(p.size() + 1);
-            l.add(self);
-            l.addAll(p);
-            this.shown.add(List.copyOf(l));
-         }
-      }
-
-      @Override
-      public List<TeiSlot> renderSlots() {
-         return this.shown.get(this.page[0]);
-      }
-
-      @Override
-      public boolean mouseClicked(double relX, double relY, int button) {
-         int n = this.pages.size();
-         if (n > 1 && button == 0 && relY >= 0.0 && relY < 12.0) {
-            int step = relX >= 2.0 && relX < 14.0 ? -1 : (relX >= 146.0 && relX < 158.0 ? 1 : 0);
-            if (step != 0) {
-               this.page[0] = Math.floorMod(this.page[0] + step, n);
-               Minecraft.getInstance()
-                  .getSoundManager()
-                  .play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
-               return true;
-            }
-         }
-
-         return false;
-      }
-
-      @Override
-      public boolean usableForRecipeTree() {
-         return false;
-      }
    }
 
    private static record Sources(Map<MobEffect, List<ItemStack>> foods, Map<MobEffect, List<ItemStack>> stews, Map<MobEffect, List<Holder<Potion>>> potions) {

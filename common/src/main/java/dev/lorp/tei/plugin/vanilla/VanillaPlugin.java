@@ -2,6 +2,7 @@ package dev.lorp.tei.plugin.vanilla;
 
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.api.ITeiPlugin;
+import dev.lorp.tei.api.ScrollingDisplay;
 import dev.lorp.tei.api.SimpleDisplay;
 import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiDisplay;
@@ -59,7 +60,7 @@ public final class VanillaPlugin implements ITeiPlugin {
    public static final TeiCategory STONECUTTING = cat("stonecutting", Items.STONECUTTER, 76, 18, 20, Items.STONECUTTER);
    public static final TeiCategory SMITHING = cat("smithing", Items.SMITHING_TABLE, 112, 18, 30, Items.SMITHING_TABLE);
    public static final TeiCategory ENCHANTMENTS = cat("enchantments", Items.ENCHANTED_BOOK, 160, 54, 80);
-   public static final TeiCategory TAGS = cat("tags", Items.NAME_TAG, 144, 42, 95);
+   public static final TeiCategory TAGS = cat("tags", Items.NAME_TAG, 150, 42, 95);
    public static final TeiCategory FUEL = cat("fuel", Items.COAL, 144, 18, 90, Items.FURNACE, Items.BLAST_FURNACE, Items.SMOKER);
    public static final TeiCategory COMPOSTING = cat("composting", Items.COMPOSTER, 108, 18, 91, Items.COMPOSTER);
    private static final int ENCHANT_PAGE_H = 170;
@@ -144,31 +145,29 @@ public final class VanillaPlugin implements ITeiPlugin {
       tags(r, access);
    }
 
+   static final int TAG_ROWS = 6;
+
+   private static TeiDisplay tagDisplay(ResourceLocation id, List<ItemStack> items, Component note) {
+      int rows = (items.size() - 1) / 8 + 1;
+      SimpleDisplay.Builder b = SimpleDisplay.builder(TAGS, id)
+         .size(150, ScrollingDisplay.height(24, rows * 18, TAG_ROWS * 18))
+         .slot(TeiSlot.input(63, 0, items).withNote(note));
+
+      for (int i = 0; i < items.size(); i++) {
+         b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(items.get(i))).withNote(note));
+      }
+
+      return new ScrollingDisplay(b, 24, rows * 18, null);
+   }
+
    private static void tags(TeiRegistry r, RegistryAccess access) {
       List<TeiDisplay> out = new ArrayList<>();
-      int perPage = 32;
 
       for (TagKey<Item> key : TeiTags.itemTags()) {
          List<ItemStack> items = TeiTags.values(key).stream().<ItemStack>map(ItemStack::new).filter(s -> !s.isEmpty()).toList();
          if (items.size() >= 2) {
             ResourceLocation tag = key.location();
-            Component note = Component.literal("#" + tag);
-
-            for (int start = 0; start < items.size(); start += perPage) {
-               List<ItemStack> chunk = items.subList(start, Math.min(items.size(), start + perPage));
-               int rows = (chunk.size() - 1) / 8 + 1;
-               SimpleDisplay.Builder b = SimpleDisplay.builder(
-                     TAGS, TrulyEnoughItems.id("tag/" + tag.getNamespace() + "/" + tag.getPath() + (start == 0 ? "" : "/" + start / perPage))
-                  )
-                  .size(144, rows * 18 + 24)
-                  .slot(TeiSlot.input(63, 0, items).withNote(note));
-
-               for (int i = 0; i < chunk.size(); i++) {
-                  b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(chunk.get(i))).withNote(note));
-               }
-
-               out.add(new VanillaPlugin.InfoDisplay(b));
-            }
+            out.add(tagDisplay(TrulyEnoughItems.id("tag/" + tag.getNamespace() + "/" + tag.getPath()), items, Component.literal("#" + tag)));
          }
       }
 
@@ -191,23 +190,11 @@ public final class VanillaPlugin implements ITeiPlugin {
                }));
                List<ItemStack> items = seen.stream().map(ItemStack::new).toList();
                if (items.size() >= 2) {
-                  Component note = Component.translatable("tei.tag.block", "#" + tag);
-
-                  for (int start = 0; start < items.size(); start += perPage) {
-                     List<ItemStack> chunk = items.subList(start, Math.min(items.size(), start + perPage));
-                     int rows = (chunk.size() - 1) / 8 + 1;
-                     SimpleDisplay.Builder b = SimpleDisplay.builder(
-                           TAGS, TrulyEnoughItems.id("tag_block/" + tag.getNamespace() + "/" + tag.getPath() + (start == 0 ? "" : "/" + start / perPage))
-                        )
-                        .size(144, rows * 18 + 24)
-                        .slot(TeiSlot.input(63, 0, items).withNote(note));
-
-                     for (int i = 0; i < chunk.size(); i++) {
-                        b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(chunk.get(i))).withNote(note));
-                     }
-
-                     out.add(new VanillaPlugin.InfoDisplay(b));
-                  }
+                  out.add(
+                     tagDisplay(
+                        TrulyEnoughItems.id("tag_block/" + tag.getNamespace() + "/" + tag.getPath()), items, Component.translatable("tei.tag.block", "#" + tag)
+                     )
+                  );
                }
             }
          }
@@ -218,11 +205,7 @@ public final class VanillaPlugin implements ITeiPlugin {
       for (TagKey<Fluid> keyx : TeiTags.fluidTags()) {
          List<Fluid> fluids = TeiTags.fluidValues(keyx);
          if (fluids.size() >= 2) {
-            for (int start = 0; start < fluids.size(); start += perPage) {
-               List<Fluid> chunk = fluids.subList(start, Math.min(fluids.size(), start + perPage));
-               ResourceLocation id = TrulyEnoughItems.id(fluidTagPath(keyx.location()) + (start == 0 ? "" : "/" + start / perPage));
-               out.add(new FluidTagDisplay(TAGS, id, keyx, fluids, chunk));
-            }
+            out.add(new FluidTagDisplay(TAGS, TrulyEnoughItems.id(fluidTagPath(keyx.location())), keyx, fluids));
          }
       }
 
@@ -472,8 +455,7 @@ public final class VanillaPlugin implements ITeiPlugin {
       }
 
       int content = y - top;
-      int h = Math.max(36, Math.min(y, 170));
-      int[] scroll = new int[]{0};
+      int h = Math.max(36, ScrollingDisplay.height(top, content, ENCHANT_PAGE_H - top));
       b.size(160, h);
       b.decorate((g, font, x, yy, mx, my, tick) -> {
          TeiDraw.fit(g, font, name, x + 21, yy + 5, 139);
@@ -481,19 +463,15 @@ public final class VanillaPlugin implements ITeiPlugin {
          for (int i = 0; i < lines.size(); i++) {
             TeiDraw.fit(g, font, lines.get(i), x, yy + 21 + i * 10, 160);
          }
-
-         g.enableScissor(x, yy + top, x + 160, yy + h);
-
+      });
+      return List.of(new ScrollingDisplay(b, top, content, (g, font, x, yy, from, to) -> {
          for (Object[] l : labels) {
-            int ly = (Integer)l[1] - scroll[0];
-            if (ly + 9 > top && ly < h) {
+            int ly = (Integer)l[1];
+            if (ly + 9 > from && ly < to) {
                TeiDraw.fit(g, font, Component.translatable((String)l[0]).withStyle(ChatFormatting.GRAY), x, yy + ly, 152);
             }
          }
-
-         g.disableScissor();
-      });
-      return List.of(new VanillaPlugin.EnchantDisplay(b, top, content, scroll));
+      }));
    }
 
    private static int grid(SimpleDisplay.Builder b, List<ItemStack> items, int y, Component note) {
@@ -595,75 +573,6 @@ public final class VanillaPlugin implements ITeiPlugin {
 
       public float experience() {
          return this.xp;
-      }
-   }
-
-   private static final class EnchantDisplay extends SimpleDisplay {
-      private final int top;
-      private final int content;
-      private final int[] scroll;
-
-      EnchantDisplay(SimpleDisplay.Builder b, int top, int content, int[] scroll) {
-         super(b);
-         this.top = top;
-         this.content = content;
-         this.scroll = scroll;
-      }
-
-      private int maxScroll() {
-         return Math.max(0, this.content - (this.height() - this.top));
-      }
-
-      @Override
-      public boolean usableForRecipeTree() {
-         return false;
-      }
-
-      @Override
-      public List<TeiSlot> renderSlots() {
-         if (this.maxScroll() == 0) {
-            return this.slots();
-         } else {
-            List<TeiSlot> out = new ArrayList<>();
-
-            for (TeiSlot s : this.slots()) {
-               if (s.y() < this.top) {
-                  out.add(s);
-               } else {
-                  int y = s.y() - this.scroll[0];
-                  if (y >= this.top && y + 18 <= this.height()) {
-                     out.add(new TeiSlot(s.x(), y, s.stacks(), s.role(), s.large(), s.amount(), s.note(), s.drawBack()));
-                  }
-               }
-            }
-
-            return out;
-         }
-      }
-
-      @Override
-      public boolean mouseScrolled(double relX, double relY, double delta) {
-         if (!(relY < (double)this.top) && this.maxScroll() != 0) {
-            this.scroll[0] = Mth.clamp(this.scroll[0] + (delta < 0.0 ? 18 : -18), 0, this.maxScroll());
-            return true;
-         } else {
-            return false;
-         }
-      }
-
-      @Override
-      public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
-         super.render(g, font, x, y, mx, my, tick);
-         int max = this.maxScroll();
-         if (max != 0) {
-            int trackTop = this.top;
-            int trackBottom = this.height() - 1;
-            int track = trackBottom - trackTop;
-            int thumb = Math.max(8, track * (this.height() - this.top) / this.content);
-            int ty = y + trackTop + (track - thumb) * this.scroll[0] / max;
-            g.fill(x + 156, y + trackTop, x + 158, y + trackBottom, 1426063360);
-            g.fill(x + 156, ty, x + 158, ty + thumb, -1);
-         }
       }
    }
 
