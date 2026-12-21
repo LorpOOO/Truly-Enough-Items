@@ -153,10 +153,13 @@ public class GenericUtils {
          return new Pair(lootData, tradeData);
       } else {
          ByteArrayInputStream bis = new ByteArrayInputStream(fullCompressedData);
-         ByteBuf decompressedBuf = Unpooled.buffer();
+         int n = fullCompressedData.length;
+         long size = n >= 4
+            ? (fullCompressedData[n - 4] & 0xFFL) | (fullCompressedData[n - 3] & 0xFFL) << 8 | (fullCompressedData[n - 2] & 0xFFL) << 16 | (fullCompressedData[n - 1] & 0xFFL) << 24
+            : 0L;
+         ByteBuf decompressedBuf = Unpooled.buffer((int)Math.min(Math.min(size, n * 1032L), 64L << 20));
 
          try (GZIPInputStream gzip = new GZIPInputStream(bis)) {
-            // Bounded: a broken or hostile server cannot make the client inflate without limit.
             byte[] chunk = new byte[65536];
             int read;
 
@@ -219,7 +222,6 @@ public class GenericUtils {
          if (config.disabledEntities.stream().anyMatch(f -> f.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entityType)))) {
             lootData.remove(entityType.getDefaultLootTable().location());
          } else if (entityType != EntityType.PLAYER && (lootData.containsKey(entityType.getDefaultLootTable().location()) || clientRegistry.hasEntityVariants(entityType))) {
-            // Only build entities the server sent loot for: building one runs its mod's constructor.
             for (Entity entity : clientRegistry.createEntities(entityType, level)) {
                if (entity instanceof Mob) {
                   Mob mob = (Mob)entity;
@@ -313,7 +315,6 @@ public class GenericUtils {
       }
 
       long now = System.currentTimeMillis();
-      // The 30 s timeout counts from the request or the last Start/chunk message, whichever is later.
       long lastActivity = Math.max(teiRequestedAt, PluginManager.getInstance().clientRegistry.getLastDataActivityAt());
       if (futureData == teiRequestedFor && now - lastActivity < 30000L) {
          teiMissed = true;
@@ -483,7 +484,6 @@ public class GenericUtils {
       tradeData.put(ResourceLocation.withDefaultNamespace("empty"), new GenericUtils.TradeData(dataNode, inputs, outputs));
    }
 
-   // A collection cannot hold more entries than there are bytes left, so a bogus size fails instead of pre-allocating.
    private static <T> java.util.function.IntFunction<ArrayList<T>> boundedList(FriendlyByteBuf buf) {
       return size -> {
          if (size < 0 || size > buf.readableBytes()) {

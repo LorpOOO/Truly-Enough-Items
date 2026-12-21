@@ -58,8 +58,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Unmodifiable;
 
 public class NodeUtils {
-   // Referenced loot tables currently being parsed on this thread; a cyclic reference is shown as missing
-   // instead of recursing until StackOverflowError.
    private static final ThreadLocal<java.util.Set<LootTable>> PARSING = ThreadLocal.withInitial(
       () -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())
    );

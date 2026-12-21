@@ -15,9 +15,6 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,8 +31,7 @@ public class LootClientRegistry
    ICommonUtils {
    private static final Logger LOGGER = LogUtils.getLogger();
    private final AtomicInteger receivedChunks = new AtomicInteger(0);
-   private final AtomicInteger receivedChunksPerSecond = new AtomicInteger(0);
-   private ScheduledExecutorService loggerScheduler;
+   private volatile long receivingStarted;
    private final AtomicBoolean loggedIn = new AtomicBoolean(false);
    private volatile LootClientRegistry.DataReceiver currentDataReceiver = null;
    private final AtomicReference<CompletableFuture<byte[]>> activeDataPromise = new AtomicReference<>(new CompletableFuture<>());
@@ -49,7 +45,6 @@ public class LootClientRegistry
       return this.activeDataPromise.get();
    }
 
-   /** Time (ms) of the last Start or chunk message, so a request times out after silence, not while data is still arriving. */
    public long getLastDataActivityAt() {
       return this.lastDataActivityAt;
    }
@@ -59,7 +54,6 @@ public class LootClientRegistry
       if (receiver != null) {
          this.lastDataActivityAt = System.currentTimeMillis();
          this.receivedChunks.incrementAndGet();
-         this.receivedChunksPerSecond.incrementAndGet();
          receiver.messageReceived(index, data);
       }
    }
@@ -102,8 +96,6 @@ public class LootClientRegistry
       LOGGER.info("Cleared Loot data");
    }
 
-   // GenericUtils.requestEarly takes the GenericUtils class lock, and GenericUtils.register holds that lock while it calls
-   // clearLootData (this lock). So the request is sent after leaving this lock, never while holding it (lock-order inversion).
    public void reloadLootData() {
       boolean request = false;
       synchronized (this) {
@@ -148,7 +140,6 @@ public class LootClientRegistry
          }
       }
 
-      // Outside the instance lock; see reloadLootData.
       if (modAvailableOnServer) {
          try {
             GenericUtils.requestEarly();
@@ -200,41 +191,21 @@ public class LootClientRegistry
    }
 
    private void startLogging() {
-      Runnable logTask = () -> {
-         long count = (long)this.receivedChunksPerSecond.getAndSet(0);
-         LOGGER.info("Received {} chunk(s) per second", count);
-      };
       this.receivedChunks.set(0);
-      this.receivedChunksPerSecond.set(0);
-      this.loggerScheduler = Executors.newSingleThreadScheduledExecutor();
-      this.loggerScheduler.scheduleAtFixedRate(logTask, 1L, 1L, TimeUnit.SECONDS);
+      this.receivingStarted = System.nanoTime();
    }
 
    private void stopLogging(boolean forcedStop) {
-      if (this.loggerScheduler != null) {
-         long count = (long)this.receivedChunksPerSecond.getAndSet(0);
+      if (this.receivingStarted != 0L) {
          if (!forcedStop) {
-            LOGGER.info("Received last {} chunk(s). Done receiving data.", count);
+            LOGGER.info("Received {} chunk(s) in {} ms", this.receivedChunks.get(), (System.nanoTime() - this.receivingStarted) / 1000000L);
          }
 
-         this.loggerScheduler.shutdownNow();
-
-         try {
-            if (!this.loggerScheduler.awaitTermination(5L, TimeUnit.SECONDS)) {
-               LOGGER.warn("Logging scheduler didn't stop in time!");
-            }
-         } catch (InterruptedException var5) {
-            Thread.currentThread().interrupt();
-         }
-
-         this.loggerScheduler = null;
+         this.receivingStarted = 0L;
       }
    }
 
-   // All access is under the LootClientRegistry lock. Chunks are stored by index and counted by distinct index, so a
-   // duplicate or out-of-range index can neither complete the data early nor leave a gap.
    private static class DataReceiver {
-      // The server sends 32 KiB chunks; these caps only stop a broken or hostile server from exhausting memory.
       private static final int MAX_CHUNKS = 4096;
       private static final int MAX_CHUNK_BYTES = 1 << 20;
       private static final long MAX_TOTAL_BYTES = 128L << 20;

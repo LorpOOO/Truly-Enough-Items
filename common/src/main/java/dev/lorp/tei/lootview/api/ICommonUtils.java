@@ -12,7 +12,6 @@ public interface ICommonUtils extends ICoreCommonUtils<LootViewConfig> {
    @NotNull
    List<Entity> createEntities(EntityType<?> var1, Level var2);
 
-   /** True when a plugin registered loot variants for this type (their loot tables differ from the default one). */
    default boolean hasEntityVariants(EntityType<?> type) {
       return false;
    }

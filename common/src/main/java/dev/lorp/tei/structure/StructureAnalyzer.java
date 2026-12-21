@@ -142,6 +142,21 @@ public final class StructureAnalyzer {
             }
          }
       });
+      Map<ResourceLocation, Set<ResourceLocation>> presetDims = new HashMap<>();
+      regs.registry(Registries.WORLD_PRESET).ifPresent(presets -> {
+         for (Entry<ResourceKey<net.minecraft.world.level.levelgen.presets.WorldPreset>, net.minecraft.world.level.levelgen.presets.WorldPreset> ex : presets.entrySet()) {
+            try {
+               for (Entry<ResourceKey<LevelStem>, LevelStem> st : ex.getValue().createWorldDimensions().dimensions().entrySet()) {
+                  for (Holder<Biome> b : st.getValue().generator().getBiomeSource().possibleBiomes()) {
+                     b.unwrapKey().ifPresent(k -> presetDims.computeIfAbsent(k.location(), x -> new LinkedHashSet<>()).add(st.getKey().location()));
+                  }
+               }
+            } catch (Throwable var6x) {
+               TrulyEnoughItems.LOGGER.debug("[TEI] Could not read biomes of world preset {}", ex.getKey().location(), var6x);
+            }
+         }
+      });
+      presetDims.forEach((b, d) -> dimsOfBiome.computeIfAbsent(b, x -> new LinkedHashSet<>(d)));
       Map<ResourceLocation, List<StructureInfo.SetInfo>> setsOf = new HashMap<>();
       regs.registry(Registries.STRUCTURE_SET)
          .ifPresent(

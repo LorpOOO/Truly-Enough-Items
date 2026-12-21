@@ -52,8 +52,6 @@ public class ConfigUtils {
 
          LootViewConfig loadedConfig = load(configFile);
          if (loadedConfig == null) {
-            // Unreadable file (e.g. a typo): keep it as it is, save a copy, and run on in-memory defaults
-            // instead of replacing it and the previous backup with defaults.
             Path corruptCopy = modConfigDir.resolve("loot_common.json.corrupt");
 
             try {
@@ -93,7 +91,6 @@ public class ConfigUtils {
       }
    }
 
-   /** Returns null if the file cannot be read or parsed. */
    private static LootViewConfig load(Path configFilePath) {
       try {
          LootViewConfig var5;
@@ -113,7 +110,6 @@ public class ConfigUtils {
    }
 
    private static void saveConfig(Path configFilePath) {
-      // Written as UTF-8 to a temporary file and moved into place, so a crash mid-write cannot leave a truncated config.
       Path tempFile = configFilePath.resolveSibling(configFilePath.getFileName() + ".tmp");
 
       try {

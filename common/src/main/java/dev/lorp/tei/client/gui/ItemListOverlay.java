@@ -219,6 +219,7 @@ public final class ItemListOverlay {
    private double scrollAcc;
    private List<SearchIndex.Completion> completions = List.of();
    private int completionSel;
+   private int completionScroll;
    private int completionStart;
    private int completionEnd;
    @Nullable
@@ -317,7 +318,6 @@ public final class ItemListOverlay {
          && s.leftPos + s.imageWidth <= screen.width;
    }
 
-   /** Drops what was worked out from the previous index, so nothing here keeps it alive after a swap. */
    public void forgetIndex() {
       this.baseFor = null;
       this.groupsFor = null;
@@ -2056,6 +2056,29 @@ public final class ItemListOverlay {
       this.hidden = !this.hidden;
    }
 
+   public int[] devLabelPos(int width, int screenHeight) {
+      int right = 0;
+      if (this.configButtonVisible()) {
+         right = Math.max(right, this.configX + 20);
+      }
+
+      if (this.treeButtonVisible()) {
+         right = Math.max(right, this.treeX + 20);
+      }
+
+      if (right == 0) {
+         return new int[]{2, screenHeight - 10};
+      } else {
+         int x = right + 3;
+         boolean searchBelow = this.search != null && this.search.isVisible() && this.search.getY() >= this.treeY - 4;
+         if (searchBelow && x + width > this.search.getX() - 3) {
+            return new int[]{2, this.treeY - 11};
+         } else {
+            return new int[]{x, this.treeY + 6};
+         }
+      }
+   }
+
    private boolean configButtonVisible() {
       return this.resolve(TeiConfig.CONFIG_BUTTON_VISIBILITY.get());
    }
@@ -2868,6 +2891,7 @@ public final class ItemListOverlay {
       this.completionFor = key;
       this.completions = List.of();
       this.completionSel = 0;
+      this.completionScroll = 0;
       if (key.equals(this.completionDismissed)) {
          return;
       }
@@ -2899,7 +2923,7 @@ public final class ItemListOverlay {
       }
 
       try {
-         List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 8);
+         List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 200);
          if (list.size() == 1 && list.getFirst().insert().equalsIgnoreCase(value.substring(at + 1, end))) {
             return;
          }
@@ -2924,8 +2948,11 @@ public final class ItemListOverlay {
          w = Math.max(w, font.width(prefix + c.label()));
       }
 
-      w = Math.min(w + 8, this.screen.width - 4);
-      int h = this.completions.size() * 11 + 3;
+      int shown = Math.min(8, this.completions.size());
+      boolean bar = this.completions.size() > shown;
+      this.completionScroll = Math.max(0, Math.min(this.completionScroll, this.completions.size() - shown));
+      w = Math.min(w + 8 + (bar ? 4 : 0), this.screen.width - 4);
+      int h = shown * 11 + 3;
       int x = Math.max(2, Math.min(this.search.getX(), this.screen.width - w - 2));
       int y = this.search.getY() - h - 1;
       if (y < 2) {
@@ -2937,14 +2964,22 @@ public final class ItemListOverlay {
       g.fill(x, y, x + w, y + h, -267386864);
       g.renderOutline(x, y, w, h, -11184811);
 
-      for (int i = 0; i < this.completions.size(); i++) {
-         int ry = y + 2 + i * 11;
+      for (int i = this.completionScroll; i < this.completionScroll + shown; i++) {
+         int ry = y + 2 + (i - this.completionScroll) * 11;
          boolean over = mx >= x && mx < x + w && my >= ry && my < ry + 11;
          if (i == this.completionSel || over) {
-            g.fill(x + 1, ry, x + w - 1, ry + 11, i == this.completionSel ? 1157627903 : 587202559);
+            g.fill(x + 1, ry, x + w - 1 - (bar ? 4 : 0), ry + 11, i == this.completionSel ? 1157627903 : 587202559);
          }
 
-         g.drawString(font, font.plainSubstrByWidth(prefix + this.completions.get(i).label(), w - 6), x + 4, ry + 2, i == this.completionSel ? -171 : -2039584);
+         g.drawString(font, font.plainSubstrByWidth(prefix + this.completions.get(i).label(), w - 6 - (bar ? 4 : 0)), x + 4, ry + 2, i == this.completionSel ? -171 : -2039584);
+      }
+
+      if (bar) {
+         int track = h - 4;
+         int thumb = Math.max(6, track * shown / this.completions.size());
+         int ty = y + 2 + (track - thumb) * this.completionScroll / Math.max(1, this.completions.size() - shown);
+         g.fill(x + w - 4, y + 2, x + w - 2, y + 2 + track, 0x40FFFFFF);
+         g.fill(x + w - 4, ty, x + w - 2, ty + thumb, 0xFFA0A0A0);
       }
 
       g.pose().popPose();
@@ -3239,7 +3274,7 @@ public final class ItemListOverlay {
          if (this.completionBox != null && !this.completions.isEmpty()) {
             int[] b = this.completionBox;
             if (mx >= (double)b[0] && mx < (double)(b[0] + b[2]) && my >= (double)b[1] && my < (double)(b[1] + b[3])) {
-               this.acceptCompletion((int)Math.floor((my - (double)b[1] - 2.0) / 11.0));
+               this.acceptCompletion(this.completionScroll + (int)Math.floor((my - (double)b[1] - 2.0) / 11.0));
                return true;
             }
          }
@@ -3449,6 +3484,15 @@ public final class ItemListOverlay {
    }
 
    public boolean mouseScrolled(double mx, double my, double delta) {
+      if (this.active && !this.hidden && delta != 0.0 && this.completionBox != null && !this.completions.isEmpty()) {
+         int[] b = this.completionBox;
+         if (mx >= (double)b[0] && mx < (double)(b[0] + b[2]) && my >= (double)b[1] && my < (double)(b[1] + b[3])) {
+            int max = Math.max(0, this.completions.size() - 8);
+            this.completionScroll = Math.max(0, Math.min(max, this.completionScroll + (delta > 0.0 ? -1 : 1)));
+            return true;
+         }
+      }
+
       if (this.active && !this.hidden && delta != 0.0) {
          for (ItemListOverlay.OpenRecipe r : this.openRecipes) {
             if (r.frame(mx, my) && r.display().mouseScrolled((mx - (double)r.x()) / (double)r.scale(), (my - (double)r.y()) / (double)r.scale(), delta)) {
@@ -3573,6 +3617,12 @@ public final class ItemListOverlay {
                return true;
             } else if (key == 265 || key == 264) {
                this.completionSel = Math.floorMod(this.completionSel + (key == 265 ? -1 : 1), this.completions.size());
+               if (this.completionSel < this.completionScroll) {
+                  this.completionScroll = this.completionSel;
+               } else if (this.completionSel >= this.completionScroll + 8) {
+                  this.completionScroll = this.completionSel - 7;
+               }
+
                return true;
             } else if (key == 256) {
                this.completionDismissed = this.completionFor;

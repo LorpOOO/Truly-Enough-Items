@@ -5,7 +5,6 @@ import mezz.jei.api.gui.drawable.IDrawableAnimated;
 import mezz.jei.api.gui.drawable.IDrawableStatic;
 import net.minecraft.client.gui.GuiGraphics;
 
-/** JEI's internal animated drawable, for JEI plugins that construct it directly instead of through IGuiHelper. */
 public class DrawableAnimated implements IDrawableAnimated {
    private final IDrawableAnimated delegate;
 

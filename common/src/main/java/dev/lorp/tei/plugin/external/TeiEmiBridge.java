@@ -32,15 +32,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Makes the emulated {@code EmiApi.getRecipeManager()} cover every recipe TEI shows, not only the ones EMI plugins added.
- * Recipes that came from EMI plugins are returned as the plugin's own {@link EmiRecipe}; TEI's native displays (vanilla
- * crafting, smelting, loot, data menus, ...) are wrapped in {@link DisplayRecipe}, whose widgets draw the display exactly as
- * TEI's recipe screen does and expose its slots as {@link SlotWidget}s. Lookups follow TEI's own order. Client only.
- */
 public final class TeiEmiBridge {
    public static final EmiRecipeManager MANAGER = new Manager();
-   // Adapters for the current index only. (A WeakHashMap would never let go: each adapter holds its display, its key.)
    private static Object cacheOwner;
    private static final Map<TeiDisplay, EmiRecipe> RECIPES = new java.util.IdentityHashMap<>();
    private static final Map<TeiCategory, EmiRecipeCategory> CATEGORIES = new java.util.IdentityHashMap<>();
@@ -57,14 +50,12 @@ public final class TeiEmiBridge {
    private TeiEmiBridge() {
    }
 
-   /** Index swapped: drop the adapters of the previous one (they hold its displays). */
    public static synchronized void onIndexSwap() {
       cacheOwner = null;
       RECIPES.clear();
       CATEGORIES.clear();
    }
 
-   /** The EMI view of a TEI display: the original recipe for EMI-plugin displays, an adapter otherwise. */
    public static EmiRecipe recipe(TeiDisplay d) {
       EmiRecipe own = WidgetDisplay.emiRecipeOf(d);
       if (own != null) {
@@ -77,7 +68,6 @@ public final class TeiEmiBridge {
       }
    }
 
-   /** The EMI category for a TEI category: the plugin's own category when an EMI plugin made it, an adapter otherwise. */
    public static EmiRecipeCategory category(TeiCategory c) {
       for (EmiRecipeCategory ec : EmiRecipes.manager.getCategories()) {
          try {
@@ -118,7 +108,6 @@ public final class TeiEmiBridge {
       return out;
    }
 
-   /** TEI-ordered results first, then any EMI-plugin recipe the index did not list (e.g. fluid lookups). */
    private static List<EmiRecipe> merge(List<EmiRecipe> first, List<EmiRecipe> base) {
       if (base.isEmpty()) {
          return first;
@@ -261,7 +250,6 @@ public final class TeiEmiBridge {
       }
    }
 
-   /** EMI view of a native TEI display. */
    public static final class DisplayRecipe implements EmiRecipe {
       private final TeiDisplay display;
 
@@ -370,7 +358,6 @@ public final class TeiEmiBridge {
       }
    }
 
-   /** Draws the display (slot backs, stacks, arrows, text, decorations) like TEI's recipe screen, minus TEI's panel. */
    static final class DisplayWidget extends Widget {
       private final TeiDisplay display;
 
@@ -386,8 +373,6 @@ public final class TeiEmiBridge {
       @Override
       public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
          try {
-            // Only other mods draw through this widget (TEI's own screens draw displays directly), so leave out TEI's panel:
-            // the caller has its own frame. Slot backs, arrows, text and decorations stay.
             DisplayRenderer.renderEmbedded(g, this.display, 0, 0, mouseX, mouseY, CycleClock.tick());
          } catch (Throwable t) {
             TrulyEnoughItems.LOGGER.debug("[TEI] Display {} failed to draw through the EMI bridge", this.display.id(), t);
@@ -409,7 +394,6 @@ public final class TeiEmiBridge {
       }
    }
 
-   /** A slot that DisplayWidget already draws: keeps the stack, tooltip and clicks, draws nothing itself. */
    static final class SilentSlotWidget extends SlotWidget {
       SilentSlotWidget(EmiIngredient stack, int x, int y) {
          super(stack, x, y);

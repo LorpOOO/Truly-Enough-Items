@@ -15,7 +15,6 @@ public class TooltipNodePalette {
    private static final Logger LOGGER = LogUtils.getLogger();
    private final Map<CacheKey, TooltipNode> pool = new HashMap<>();
    private final List<TooltipNode> idToNode = new ArrayList<>();
-   // TooltipNode has identity equality, so this gives the same answer as idToNode.indexOf without the linear scan.
    private final Map<TooltipNode, Integer> nodeToId = new IdentityHashMap<>();
    private int hits = 0;
    private int misses = 0;

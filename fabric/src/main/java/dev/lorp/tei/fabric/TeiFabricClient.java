@@ -61,8 +61,6 @@ public final class TeiFabricClient implements ClientModInitializer {
          }
 
          if (dev.lorp.tei.client.TeiBenchmark.ENABLED) {
-            // Frame timing for -Dtei.benchmark=true (NeoForge uses ScreenEvent.Render.Pre/Post). Without it the benchmark
-            // waited forever for frames after opening the inventory.
             ScreenEvents.beforeRender(screen).register((s, g, mx, my, pt) -> dev.lorp.tei.client.TeiBenchmark.onRenderPre());
          }
 

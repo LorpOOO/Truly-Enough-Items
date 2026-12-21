@@ -119,7 +119,6 @@ public final class CatalogRuntime {
             }
          }
       } else if (index != RecipeIndex.EMPTY && !index.displays().isEmpty()) {
-         // The recipe index was let go for a rebuild (low heap): let go of it here too, and of the runtime built on it.
          if (runtime != null) {
             runtime = null;
 

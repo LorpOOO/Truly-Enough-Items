@@ -7,10 +7,6 @@ import dev.emi.emi.api.widget.WidgetHolder;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * EMI API base for a page that shows one ingredient and every stack it stands for (Kiwi's block-family switch groups use
- * it). The ingredient sits at the top left, the stacks in rows of eight below it.
- */
 public abstract class EmiIngredientRecipe implements EmiRecipe {
    private static final int COLUMNS = 8;
 

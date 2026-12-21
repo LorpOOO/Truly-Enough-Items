@@ -88,10 +88,6 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       }
    }
 
-   /**
-    * Optional injectors (require = 0) fail silently. Their handler methods are still merged into the target, so a handler
-    * that nothing in the target calls means the injection point was not found; say so in the log.
-    */
    private static void warnUnapplied(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
       ClassNode mixin = mixinInfo.getClassNode(0);
       if (mixin == null || mixin.methods == null) {
@@ -111,9 +107,6 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       }
 
       for (MethodNode handler : mixin.methods) {
-         // Only optional injectors: a required one that misses its target already fails the launch, and
-         // MixinExtras wrappers (WrapOperation/WrapWithCondition) are linked after this hook runs, so checking
-         // them here reports false failures.
          if (isOptionalInjector(handler)) {
             boolean applied = false;
             boolean found = false;

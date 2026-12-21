@@ -54,7 +54,9 @@ category with that id exists yet and the file brings its own recipes, it creates
 | `overlay` | Elements drawn on top of everything, items included. |
 | `tooltips` | Areas that show a tooltip on hover. See [Tooltips](#tooltips). |
 | `replace_decorations` | `true` hides the window's own drawings (arrows, flames, text) so only yours show. |
-| `replace` | `true` drops every page TEI's own code builds for this window, so the whole window comes from this file. Pages that other mods add to the same window through their JEI or EMI plugins stay. |
+| `replace` | `true` drops every page TEI's own code builds for this window, so the whole window comes from this file. If this file also makes its own pages (`recipe_type`, `recipes`, `info`, `for_each` or `pages`), the pages a JEI or EMI plugin adds to the same window are dropped too. Otherwise they stay. |
+| `add` | `true` adds this file's `recipes`, `info`, `pages` and `workstations` to another file for the same `category` instead of replacing it. Its other fields are ignored when that file exists. Lets several mods or packs add pages to one window, for example `tei:information`. |
+| `info` | Information pages: items plus wrapped text, laid out for you. See [Information pages](#information-pages). |
 | `for_each` | New window: repeat the page once per entry of a list. See [Pages from a list](#pages-from-a-list). |
 | `pages` | Several page groups in one window, each with its own `for_each`, `recipe_type` or `recipes`, `slots` and elements. See [Page groups](#page-groups). |
 | `id_prefix` | Recipe id start for `for_each` pages, for example `"tei:anvil/repair/"`. Default `<category>/`. |
@@ -200,6 +202,57 @@ its own `values`, `background`, `decorations`, `overlay` and `tooltips`, added o
 
 `id` is optional (recipes are numbered `<category>/0`, `<category>/1`...). Favorites, bookmarks and the
 recipe tree remember recipes by id, so keep it stable once players use it.
+
+### Information pages
+
+`info` makes pages that explain an item, like JEI's information pages. Each entry puts its `items` in a
+row at the top (one slot per entry, so a tag cycles in one slot) and its `text` underneath, wrapped to the
+window width. The page grows as tall as its text. Write the text as lang keys so it can be translated.
+
+`data/mypack/tei/menu/recipe/info.json`:
+
+```json
+{
+  "category": "tei:information",
+  "add": true,
+  "info": [
+    {
+      "id": "mypack:info/clibano",
+      "items": ["forbidden_arcanus:clibano_core", "#forbidden_arcanus:clibano_fuel"],
+      "text": ["mypack.info.clibano.build", "mypack.info.clibano.fuel"]
+    },
+    {
+      "id": "mypack:info/ore",
+      "items": "mymod:strange_ore",
+      "text": { "translate": "mypack.info.ore", "with": ["12"] }
+    }
+  ]
+}
+```
+
+`assets/mypack/lang/en_us.json`:
+
+```json
+{
+  "mypack.info.clibano.build": "Build a 3x3x3 Clibano out of Clibano Bricks with the core in the middle of one side.",
+  "mypack.info.clibano.fuel": "Put fuel in the core. Soul fire and enchanted fire unlock more recipes.",
+  "mypack.info.ore": "Found below Y %s near lava lakes."
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Page id. Default `<category>/<number>`. |
+| `items` | One [stack](#stacks), or a list with one entry per slot. |
+| `text` | One [text](#text), or a list of texts shown as separate paragraphs. |
+| `role` | Slot role for the items. Default `output`, so the page shows under the item's recipes. Use `input` to show it under uses. |
+| `color` | Text color. Default `#404040`. |
+| `height` | Fixed page height. Leave it out and the page fits its text. |
+| `values`, `decorations`, `tooltips`, `background`, `overlay` | As in [hand-written recipes](#hand-written-recipes), added on top. |
+
+The window's `width` (default 160) sets how wide the text wraps. With `"add": true` and the category
+`tei:information`, the pages join TEI's Information tab next to the ones mods add through JEI. Several
+files can each add to it. Without `add`, the file makes or replaces the window on its own.
 
 ### Pages from a list
 
@@ -364,8 +417,8 @@ TEI's beacon windows are written this way. `data/tei/menu/recipe/beacon_payment.
       "height": 92,
       "layout": [
         { "x": 63, "y": 0, "role": "catalyst", "source": "workstation" },
-        { "x": 72, "y": 22, "role": "output", "stacks": "effect:minecraft:speed" },
-        { "x": 92, "y": 22, "role": "output", "stacks": "effect:minecraft:haste" }
+        { "x": 63, "y": 22, "role": "output", "stacks": "effect:minecraft:speed" },
+        { "x": 83, "y": 22, "role": "output", "stacks": "effect:minecraft:haste" }
       ],
       "decorations": [
         { "type": "text", "x": 0, "y": 27, "text": { "translate": "tei.beacon.tier", "with": ["1"] } }
@@ -414,7 +467,7 @@ string such as `"{time}"`.
 | `bar` | `width`, `height`, `value`, `max`, `time`, `direction`, `reverse`, `color`, `background`, `border`, `texture`, `u`, `v`, `background_u`, `background_v`, `texture_width`, `texture_height` | A progress or energy bar. Filled part = `value` / `max`, or with `time` (ms) it fills in a loop. `direction`: `right` (default), `left`, `up`, `down`. `reverse` empties instead. Colors, or a `texture` where `u`,`v` is the full sprite and `background_u`,`background_v` the empty one. |
 | `fluid` | `fluid`, `width`, `height`, `amount`, `capacity` | A fluid tank filled to `amount` / `capacity`. |
 | `rect` | `width`, `height`, `color`, `border` | A filled rectangle, an outline, or both. |
-| `text` | `text`, `color`, `shadow`, `align`, `scale`, `max_width` | Text. `align`: `left`, `center` (`x` is the middle) or `right` (`x` is the right edge). Longer than `max_width`, it shrinks to fit. |
+| `text` | `text`, `color`, `shadow`, `align`, `scale`, `max_width`, `wrap`, `paragraphs`, `line_height` | Text. `align`: `left`, `center` (`x` is the middle) or `right` (`x` is the right edge). Longer than `max_width`, it shrinks to fit. `wrap: true` breaks it into lines at `max_width` instead of shrinking it (in hand-written recipes and `info` pages `max_width` defaults to the rest of the page width); `paragraphs` is a list of texts shown below `text`, a blank line apart, and turns on `wrap`. In hand-written recipes and `info` pages, the page grows to fit wrapped text. `line_height` sets the line spacing (default 10). |
 | `item` | `stack`, `scale` | An item, not a slot (no tooltip, no lookup). |
 | `effect` | `effect`, `size` | A status effect's icon, for example `"effect": "minecraft:speed"`. `size` defaults to 18. |
 | `slot` | `size` | An empty slot frame. `size` defaults to 18. |

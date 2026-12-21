@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 public record TeiSlot(int x, int y, List<ItemStack> stacks, TeiSlot.Role role, boolean large, int amount, @Nullable Component note, boolean drawBack) {
    public TeiSlot(int x, int y, List<ItemStack> stacks, TeiSlot.Role role, boolean large, int amount, @Nullable Component note, boolean drawBack) {
-      // Shared stacks instead of one copy per slot (see StackPool): most of TEI's recipe memory was duplicate stacks.
       List<ItemStack> interned = dev.lorp.tei.core.StackPool.internAll(stacks);
       if (interned != stacks) {
          dev.lorp.tei.core.StackPool.carryOver(stacks, interned);

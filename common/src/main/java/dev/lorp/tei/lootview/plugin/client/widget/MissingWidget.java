@@ -16,9 +16,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class MissingWidget implements IWidget {
-   // A "missing" entry's tooltip is the server's dump of a loot entry the client has no widget for; some are thousands of
-   // lines. Built when hovered (the node is kept anyway) and cut to a readable length: building them all up front held
-   // about 3 million text components on the Fallen Eden TEST server.
    private static final int MAX_LINES = 40;
    @Nullable
    private final IDataNode entry;

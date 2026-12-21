@@ -66,7 +66,6 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
       }
    }
 
-   /** Keeps a remembered tag when a slot's list is replaced by its interned copy (StackPool). */
    public static void carry(List<ItemStack> from, List<ItemStack> to) {
       if (!from.isEmpty()) {
          TagKey<Item> tag = KNOWN.get(from);

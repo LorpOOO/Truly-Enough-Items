@@ -337,7 +337,7 @@ public final class TeiConfigScreen extends Screen {
             .build()
       );
       this.addRenderableWidget(
-         Button.builder(Component.literal("\u21BA"), b -> {
+         Button.builder(Component.translatable("tei.config.reset_defaults.button"), b -> {
                long now = System.currentTimeMillis();
                if (now - this.resetArmedAt < 3000L) {
                   this.resetArmedAt = 0L;

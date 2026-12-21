@@ -98,8 +98,6 @@ public final class IndexManager {
          dirtyReason = caller();
       }
 
-      // A build that started without a usable index on screen (join, or the old one let go) is about to be replaced by the
-      // build this data asks for: start over now instead of finishing it first (one build instead of two after /reload).
       if ((pending != null || building) && !hasFullIndex() && restarts < 2 && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
          cancelBuild("new " + (dirtyReason.isEmpty() ? "data" : dirtyReason) + " data");
       }
@@ -108,7 +106,6 @@ public final class IndexManager {
       dirtyAt = System.nanoTime();
    }
 
-   /** What first asked for the next build, for the build log line (e.g. "LootData", "recipes", "join"). */
    private static volatile String dirtyReason = "";
    private static int buildCount;
 
@@ -125,10 +122,6 @@ public final class IndexManager {
       }
    }
 
-   /**
-    * Marks the index dirty for data that plugins read during prepare or register, unless the pending build has not prepared
-    * any plugin yet: that build will read the new data itself, so a second full rebuild is not needed. Main thread only.
-    */
    public static void markDirtyUnlessUnprepared() {
       IndexManager.Build b = pending;
       if (b == null || b.plugin > 0 || b.prepared) {
@@ -149,19 +142,12 @@ public final class IndexManager {
       recipesSinceJoin = false;
    }
 
-   // ---- recipe syncs and the memory a rebuild needs
-   // Recipes the current index was built from, and those the running build started from (0 = unknown).
    private static long builtStamp;
    private static long buildingStamp;
    private static int restarts;
    private static final boolean RELEASE_ALWAYS = Boolean.getBoolean("tei.releaseOnRebuild");
-   /** Share of max heap that heap in use plus a second index may reach before the old index is let go for a rebuild. */
    private static final double REBUILD_HEAP_LIMIT = rebuildHeapLimit();
 
-   /**
-    * A fingerprint of the client's recipes: their network encoding, hashed. A server that sends the same recipes again
-    * (some do, right after join) then costs no rebuild.
-    */
    static long recipeStamp(Minecraft mc) {
       try {
          if (mc.level == null) {
@@ -211,7 +197,6 @@ public final class IndexManager {
       TrulyEnoughItems.LOGGER.info("[TEI] Index build {} stopped: {}; it starts again", buildCount, why);
    }
 
-   /** Heap in use without the young generation's eden (mostly garbage that the next young GC frees). */
    private static long heapInUse() {
       long used = 0L;
       boolean any = false;
@@ -230,11 +215,6 @@ public final class IndexManager {
       return any ? used : rt.totalMemory() - rt.freeMemory();
    }
 
-   /**
-    * Lets the current index go before a rebuild when the heap could not hold it and the new one together: the item list
-    * stays, recipes come back with the new index. Without this a 4 GB client froze in back-to-back full GCs on the second
-    * build after join.
-    */
    private static double rebuildHeapLimit() {
       try {
          double v = Double.parseDouble(System.getProperty("tei.rebuildHeapLimit", "0.75"));
@@ -252,9 +232,6 @@ public final class IndexManager {
       RecipeIndex old = current;
       long max = Runtime.getRuntime().maxMemory();
       long used = heapInUse();
-      // About 3x what one index keeps (5-6 KB a display on FallenEden TEST): the new index, the garbage its build makes, and room
-      // for G1 to evacuate. Past ~85% live heap the client falls into back-to-back full GCs, so keep the old index only if the
-      // heap stays under 75% of max with the new one built next to it.
       long need = Math.max(1024L << 20, old.displays().size() * 16000L);
       long limit = (long)(max * REBUILD_HEAP_LIMIT);
       if (RELEASE_ALWAYS || used + need > limit) {
@@ -291,7 +268,6 @@ public final class IndexManager {
          }
 
          if (inBuild && !hasFullIndex() && restarts < 2) {
-            // Nothing usable is shown yet: finishing this build would only show recipes that are about to be replaced.
             cancelBuild("the server sent changed recipes");
          }
       }
@@ -695,7 +671,6 @@ public final class IndexManager {
                   }
                }
             }));
-      // Not f itself: a finished future keeps its result, and that would keep this index alive after the next swap.
       background = f.handle((r, e) -> null);
    }
 

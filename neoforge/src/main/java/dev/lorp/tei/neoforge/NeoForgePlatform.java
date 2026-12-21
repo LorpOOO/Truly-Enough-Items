@@ -138,6 +138,21 @@ public final class NeoForgePlatform implements Platform {
    }
 
    @Override
+   public ItemStack drainedContainer(ItemStack stack) {
+      try {
+         ItemStack copy = stack.copyWithCount(1);
+         net.neoforged.neoforge.fluids.capability.IFluidHandlerItem h = copy.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.ITEM);
+         if (h == null || h.drain(1000, net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty()) {
+            return ItemStack.EMPTY;
+         } else {
+            return h.getContainer().copy();
+         }
+      } catch (Throwable t) {
+         return ItemStack.EMPTY;
+      }
+   }
+
+   @Override
    public int burnTime(ItemStack stack) {
       return stack.getBurnTime(null);
    }

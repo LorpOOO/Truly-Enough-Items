@@ -7,7 +7,6 @@ import mezz.jei.api.gui.drawable.IDrawableBuilder;
 import mezz.jei.api.gui.drawable.IDrawableStatic;
 import net.minecraft.resources.ResourceLocation;
 
-/** JEI's internal drawable builder, for JEI plugins that construct it directly instead of through IGuiHelper. */
 public class DrawableBuilder implements IDrawableBuilder {
    private final IDrawableBuilder delegate;
 

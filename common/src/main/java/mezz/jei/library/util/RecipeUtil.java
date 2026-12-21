@@ -6,7 +6,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
-/** The part of JEI's internal RecipeUtil that JEI plugins call directly (e.g. Eternal Starlight's drying and geyser pages). */
 public final class RecipeUtil {
    private RecipeUtil() {
    }

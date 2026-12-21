@@ -48,7 +48,6 @@ public class LootRecipePlugin implements EmiPlugin {
    }
 
    private static byte[] cachedData;
-   // Weak: only compared by identity, and must not keep a previous level alive until logout.
    private static java.lang.ref.WeakReference<ClientLevel> cachedLevel;
    private static LootViewConfig cachedConfig;
    private static List<Object[]> cachedCalls;

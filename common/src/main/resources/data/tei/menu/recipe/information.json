@@ -1,4 +1,7 @@
 {
   "category": "tei:information",
-  "title": "tei.category.tei.information"
+  "title": "tei.category.tei.information",
+  "icon": "minecraft:book",
+  "width": 160,
+  "recipe_tree": false
 }

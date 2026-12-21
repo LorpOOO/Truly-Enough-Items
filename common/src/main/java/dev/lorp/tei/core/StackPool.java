@@ -6,27 +6,13 @@ import java.util.RandomAccess;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * One shared ItemStack per distinct stack (item, all components, count) for the stacks recipe slots show.
- *
- * <p>Recipe plugins hand TEI a fresh copy of every stack for every slot: a tag slot with 40 planks in 300 recipes is 12,000
- * stacks, each with its own component map. With ~65,000 displays that was over 3 million stacks (~800 MB with their
- * component maps) where a few hundred thousand distinct ones exist. Display stacks are never changed in place (everything
- * that edits a stack edits a copy), so identical ones can be one instance.
- *
- * <p>The pool lives for the connection, so a rebuild after join reuses the stacks of the previous build instead of holding
- * a second set while both indexes are alive. It is cleared on disconnect. Thread safe: plugins register off the main thread.
- */
 public final class StackPool {
    private static final ConcurrentHashMap<Key, ItemStack> POOL = new ConcurrentHashMap<>();
-   // One list per distinct sequence of shared stacks: the same tag or output list appears in hundreds of slots, and each
-   // used to carry its own array (about 70 MB of ItemStack[] on the Fallen Eden pack).
    private static final ConcurrentHashMap<ListKey, Interned> LISTS = new ConcurrentHashMap<>();
 
    private StackPool() {
    }
 
-   /** The shared instance equal to {@code s}; {@code s} itself becomes the shared one if it is new. The caller must not change it afterwards. */
    public static ItemStack intern(ItemStack s) {
       if (s == null || s.isEmpty()) {
          return ItemStack.EMPTY;
@@ -36,7 +22,6 @@ public final class StackPool {
       return prev != null ? prev : s;
    }
 
-   /** Like {@link #intern} for a stack the caller keeps using: a new entry stores a copy. */
    public static ItemStack internCopy(ItemStack s) {
       if (s == null || s.isEmpty()) {
          return ItemStack.EMPTY;
@@ -46,7 +31,6 @@ public final class StackPool {
       return prev != null ? prev : intern(s.copy());
    }
 
-   /** An unmodifiable list of the shared instances; a list this method already returned is passed through as is. */
    public static List<ItemStack> internAll(List<ItemStack> stacks) {
       if (stacks instanceof Interned) {
          return stacks;
@@ -69,7 +53,6 @@ public final class StackPool {
 
    private static final ConcurrentHashMap<net.minecraft.network.chat.Component, net.minecraft.network.chat.Component> NOTES = new ConcurrentHashMap<>();
 
-   /** One instance per distinct slot note ("Not consumed", "25%", ...); notes are only ever copied before styling. */
    public static net.minecraft.network.chat.Component internNote(net.minecraft.network.chat.Component c) {
       try {
          net.minecraft.network.chat.Component prev = NOTES.putIfAbsent(c, c);
@@ -83,7 +66,6 @@ public final class StackPool {
       return LISTS.size();
    }
 
-   /** Lets the client move per-list knowledge (the tag a slot list stands for) from a plugin's list to the interned one. */
    public static volatile java.util.function.BiConsumer<List<ItemStack>, List<ItemStack>> carry = (from, to) -> {
    };
 
@@ -104,7 +86,6 @@ public final class StackPool {
       NOTES.clear();
    }
 
-   /** A list of shared stacks, compared by element identity (the elements are already interned). */
    private static final class ListKey {
       private final ItemStack[] stacks;
       private final int hash;
@@ -160,7 +141,6 @@ public final class StackPool {
       }
    }
 
-   /** Unmodifiable list over shared stacks; also marks a list as already interned. */
    static final class Interned extends AbstractList<ItemStack> implements RandomAccess {
       static final Interned EMPTY = new Interned(new ItemStack[0]);
       private final ItemStack[] stacks;

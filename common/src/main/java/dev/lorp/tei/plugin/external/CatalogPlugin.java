@@ -831,6 +831,37 @@ public final class CatalogPlugin extends SlicedBridge {
       return tc;
    }
 
+   private static void fixDrainedOutputs(CatalogLayout layout) {
+      for (CatalogLayout.Slot out : layout.slots) {
+         if (out.role == RecipeIngredientRole.OUTPUT) {
+            for (int i = 0; i < out.stacks.size(); i++) {
+               ItemStack st = out.stacks.get(i);
+               if (!st.isEmpty() && fedBack(layout, st)) {
+                  ItemStack drained = dev.lorp.tei.platform.Services.PLATFORM.drainedContainer(st);
+                  if (!drained.isEmpty() && !ItemStack.isSameItemSameComponents(drained, st)) {
+                     drained.setCount(st.getCount());
+                     out.stacks.set(i, dev.lorp.tei.core.StackPool.intern(drained));
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   private static boolean fedBack(CatalogLayout layout, ItemStack st) {
+      for (CatalogLayout.Slot in : layout.slots) {
+         if (in.role == RecipeIngredientRole.INPUT) {
+            for (ItemStack o : in.stacks) {
+               if (ItemStack.isSameItemSameComponents(o, st)) {
+                  return true;
+               }
+            }
+         }
+      }
+
+      return false;
+   }
+
    @Nullable
    static CatalogPlugin.CatalogDisplay buildDisplay(IRecipeCategory<Object> cat, Object recipe, TeiCategory tc, ResourceLocation uid, int index) {
       if (!cat.isHandled(recipe)) {
@@ -840,6 +871,10 @@ public final class CatalogPlugin extends SlicedBridge {
          long t0 = timed ? System.nanoTime() : 0L;
          CatalogLayout layout = new CatalogLayout();
          cat.setRecipe(layout.builder(), recipe, EMPTY_FOCUS);
+         if (uid.getNamespace().equals("create") && uid.getPath().equals("draining")) {
+            fixDrainedOutputs(layout);
+         }
+
          long t1 = timed ? System.nanoTime() : 0L;
          CatalogPlugin.CatalogDisplay d = new CatalogPlugin.CatalogDisplay(cat, recipe, tc, layout, recipeId(cat, recipe, uid, index), tc.width(), tc.height());
          long t2 = timed ? System.nanoTime() : 0L;
@@ -974,6 +1009,11 @@ public final class CatalogPlugin extends SlicedBridge {
       }
    }
 
+   public static void dropLiveViews() {
+      CatalogPlugin.CatalogDisplay.dropViews();
+      WidgetDisplay.dropLive();
+   }
+
    public static boolean isJeiDisplay(TeiDisplay d) {
       return d instanceof CatalogPlugin.CatalogDisplay;
    }
@@ -982,7 +1022,7 @@ public final class CatalogPlugin extends SlicedBridge {
    static CatalogTransfer.Source jeiSource(TeiDisplay d) {
       if (d instanceof CatalogPlugin.CatalogDisplay jd) {
          try {
-            return new CatalogTransfer.Source(jd.recipe, jd.cat.getRecipeType().getUid(), jd.view);
+            return new CatalogTransfer.Source(jd.recipe, jd.cat.getRecipeType().getUid(), jd.view());
          } catch (Throwable var3) {
             return null;
          }
@@ -994,10 +1034,12 @@ public final class CatalogPlugin extends SlicedBridge {
    @Override
    public void register(TeiRegistry registry) {
       for (TeiCategory c : this.categories) {
-         registry.addCategory(c);
+         if (!dev.lorp.tei.api.TeiMenus.takesOver(c.id())) {
+            registry.addCategory(c);
+         }
       }
 
-      registry.addDisplays(this.displays);
+      registry.addDisplays(this.displays.stream().filter(d -> !dev.lorp.tei.api.TeiMenus.takesOver(d.category().id())).toList());
    }
 
    private final class DisplayJob implements SlicedBridge.SliceJob {
@@ -1361,23 +1403,25 @@ public final class CatalogPlugin extends SlicedBridge {
       private final ResourceLocation id;
       private final int width;
       private final int height;
-      private final List<TeiSlot> all = new ArrayList<>();
-      private final List<TeiSlot> visible = new ArrayList<>();
-      private final List<Object[]> extras = new ArrayList<>();
-      private final IRecipeSlotsView view;
+      private static final int LIVE_VIEWS_LIMIT = 256;
+      private static final LinkedHashMap<CatalogPlugin.CatalogDisplay, Boolean> LIVE_VIEWS = new LinkedHashMap<>(64, 0.75F, true);
+      private List<TeiSlot> all;
+      private List<TeiSlot> visible = Collections.emptyList();
+      private List<Object[]> extras = Collections.emptyList();
+      private volatile IRecipeSlotsView view;
       private boolean failed;
-      private final List<CatalogPlugin.CatalogDisplay.Grid> grids = new ArrayList<>();
-      private final List<IRecipeWidget> widgets = new ArrayList<>();
-      private final List<IJeiGuiEventListener> listeners = new ArrayList<>();
-      private final List<IJeiInputHandler> inputHandlers = new ArrayList<>();
+      private List<CatalogPlugin.CatalogDisplay.Grid> grids = Collections.emptyList();
+      private List<IRecipeWidget> widgets = Collections.emptyList();
+      private List<IJeiGuiEventListener> listeners = Collections.emptyList();
+      private List<IJeiInputHandler> inputHandlers = Collections.emptyList();
       private long widgetTick = Long.MIN_VALUE;
       private long shownCycle = Long.MIN_VALUE;
-      private final Map<TeiSlot, CatalogLayout.Slot> slotByTei = new IdentityHashMap<>();
-      private Map<TeiSlot, CatalogLayout.Slot> gridSlotByTei = new IdentityHashMap<>();
+      private Map<TeiSlot, CatalogLayout.Slot> slotByTei = Collections.emptyMap();
+      private Map<TeiSlot, CatalogLayout.Slot> gridSlotByTei = Collections.emptyMap();
       private List<TeiSlot> renderCache;
       private int[] renderKey;
-      private final Map<Object, CatalogLayout.Slot> slotOf = new IdentityHashMap<>();
-      private final List<CatalogPlugin.CatalogDisplay.TooltipArea> tooltipAreas = new ArrayList<>();
+      private Map<Object, CatalogLayout.Slot> slotOf = Collections.emptyMap();
+      private List<CatalogPlugin.CatalogDisplay.TooltipArea> tooltipAreas = Collections.emptyList();
       private int lastMx = -10000;
       private int lastMy = -10000;
 
@@ -1390,11 +1434,70 @@ public final class CatalogPlugin extends SlicedBridge {
          this.width = width;
          this.height = height;
 
+         List<TeiSlot> slots = new ArrayList<>(layout.slots.size());
+
          for (CatalogLayout.Slot s : layout.slots) {
-            this.all.add(teiSlot(s, s.x - 1, s.y - 1, s.standardBackground));
+            slots.add(teiSlot(s, s.x - 1, s.y - 1, s.standardBackground));
          }
 
-         this.view = this.slotsView();
+         this.all = slots;
+      }
+
+      private static <T> List<T> grow(List<T> l) {
+         return l instanceof ArrayList ? l : new ArrayList<>(l);
+      }
+
+      private static <K, V> Map<K, V> grow(Map<K, V> m) {
+         return m instanceof IdentityHashMap ? m : new IdentityHashMap<>(m);
+      }
+
+      private static <T> List<T> trim(List<T> l) {
+         if (l.isEmpty()) {
+            return Collections.emptyList();
+         } else {
+            if (l instanceof ArrayList<T> a) {
+               a.trimToSize();
+            }
+
+            return l;
+         }
+      }
+
+      IRecipeSlotsView view() {
+         IRecipeSlotsView v = this.view;
+         CatalogPlugin.CatalogDisplay evict = null;
+         synchronized (LIVE_VIEWS) {
+            if (v == null) {
+               v = this.view;
+               if (v == null) {
+                  v = this.slotsView();
+                  this.view = v;
+               }
+            }
+
+            LIVE_VIEWS.put(this, Boolean.TRUE);
+            if (LIVE_VIEWS.size() > LIVE_VIEWS_LIMIT) {
+               Iterator<CatalogPlugin.CatalogDisplay> it = LIVE_VIEWS.keySet().iterator();
+               evict = it.next();
+               it.remove();
+            }
+         }
+
+         if (evict != null && evict != this) {
+            evict.view = null;
+         }
+
+         return v;
+      }
+
+      static void dropViews() {
+         synchronized (LIVE_VIEWS) {
+            for (CatalogPlugin.CatalogDisplay d : LIVE_VIEWS.keySet()) {
+               d.view = null;
+            }
+
+            LIVE_VIEWS.clear();
+         }
       }
 
       Object recipe() {
@@ -1502,10 +1605,23 @@ public final class CatalogPlugin extends SlicedBridge {
          for (CatalogLayout.Slot s : this.layout.slots) {
             if (!s.invisible && !inGrid.contains(s) && s.customRenderer == null && !s.fluidRenderer) {
                TeiSlot t = teiSlot(s, s.x - 1, s.y - 1, s.standardBackground && !s.widgetOwned, true);
-               this.visible.add(t);
-               this.slotByTei.put(t, s);
+               (this.visible = grow(this.visible)).add(t);
+               (this.slotByTei = grow(this.slotByTei)).put(t, s);
             }
+
+            trim(s.stacks);
+            trim(s.fluids);
+            trim(s.others);
          }
+
+         this.visible = trim(this.visible);
+         this.extras = trim(this.extras);
+         this.grids = trim(this.grids);
+         this.widgets = trim(this.widgets);
+         this.listeners = trim(this.listeners);
+         this.inputHandlers = trim(this.inputHandlers);
+         this.tooltipAreas = trim(this.tooltipAreas);
+         trim(this.layout.slots);
       }
 
       private void drawWidgets(GuiGraphics g, double rx, double ry) {
@@ -1665,7 +1781,7 @@ public final class CatalogPlugin extends SlicedBridge {
          Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
          h.put("addDrawable", (p, a) -> {
             int[] pos = a.length >= 3 ? new int[]{(Integer)a[1], (Integer)a[2]} : new int[]{0, 0};
-            this.extras.add(new Object[]{a[0], pos});
+            (this.extras = grow(this.extras)).add(new Object[]{a[0], pos});
             return a.length >= 3 ? null : placeable(pos);
          });
          h.put("addRecipeArrow", (p, a) -> this.addExtra(CatalogDrawables.widget(44, 0, 24, 17), a));
@@ -1691,7 +1807,7 @@ public final class CatalogPlugin extends SlicedBridge {
             }
 
             CatalogPlugin.CatalogDisplay.Grid g = new CatalogPlugin.CatalogDisplay.Grid(gs, (Integer)a[1], (Integer)a[2]);
-            this.grids.add(g);
+            (this.grids = grow(this.grids)).add(g);
             return CatalogProxy.of(IScrollGridWidget.class, Map.of("setPosition", (pp, aa) -> {
                int[] pos = CatalogLayout.place(aa, g.width(), g.height());
                g.x = pos[0];
@@ -1726,7 +1842,7 @@ public final class CatalogPlugin extends SlicedBridge {
             boolean legacy = a.length == 5;
             patt0$temp = new CatalogPlugin.CatalogDisplay.TextExtra(lines, (Integer)a[legacy ? 3 : 1], (Integer)a[legacy ? 4 : 2]);
             int[] pos = legacy ? new int[]{(Integer)a[1], (Integer)a[2]} : new int[]{0, 0};
-            this.extras.add(new Object[]{patt0$temp, pos});
+            (this.extras = grow(this.extras)).add(new Object[]{patt0$temp, pos});
             return this.textWidget((CatalogPlugin.CatalogDisplay.TextExtra)patt0$temp, pos);
          });
          h.put("addDrawableWidget", (p, a) -> this.drawableWidget((IDrawable)a[0]));
@@ -1748,16 +1864,16 @@ public final class CatalogPlugin extends SlicedBridge {
                CatalogPlugin.CatalogDisplay.TooltipArea area = new CatalogPlugin.CatalogDisplay.TooltipArea(
                   (Integer)a[0], (Integer)a[1], (Integer)a[2], (Integer)a[3]
                );
-               this.tooltipAreas.add(area);
+               (this.tooltipAreas = grow(this.tooltipAreas)).add(area);
                return this.areaWidget(area);
             }
          );
          h.put("addWidget", (p, a) -> {
-            this.widgets.add((IRecipeWidget)a[0]);
+            (this.widgets = grow(this.widgets)).add((IRecipeWidget)a[0]);
             return null;
          });
          h.put("addSlottedWidget", (p, a) -> {
-            this.widgets.add((IRecipeWidget)a[0]);
+            (this.widgets = grow(this.widgets)).add((IRecipeWidget)a[0]);
             if (a.length > 1) {
                Object patt0$temp = a[1];
                if (patt0$temp instanceof List) {
@@ -1773,11 +1889,11 @@ public final class CatalogPlugin extends SlicedBridge {
             return null;
          });
          h.put("addGuiEventListener", (p, a) -> {
-            this.listeners.add((IJeiGuiEventListener)a[0]);
+            (this.listeners = grow(this.listeners)).add((IJeiGuiEventListener)a[0]);
             return null;
          });
          h.put("addInputHandler", (p, a) -> {
-            this.inputHandlers.add((IJeiInputHandler)a[0]);
+            (this.inputHandlers = grow(this.inputHandlers)).add((IJeiInputHandler)a[0]);
             return null;
          });
          return CatalogProxy.of(IRecipeExtrasBuilder.class, h);
@@ -1832,7 +1948,7 @@ public final class CatalogPlugin extends SlicedBridge {
          h.put("setTooltip", (p, a) -> {
             CatalogPlugin.CatalogDisplay.TooltipArea area = new CatalogPlugin.CatalogDisplay.TooltipArea(pos[0], pos[1], t.w, t.h);
             addTooltipLines(area.lines(), a[0]);
-            this.tooltipAreas.add(area);
+            (this.tooltipAreas = grow(this.tooltipAreas)).add(area);
             return p;
          });
          return CatalogProxy.of(ITextWidget.class, h);
@@ -1840,7 +1956,7 @@ public final class CatalogPlugin extends SlicedBridge {
 
       private Object drawableWidget(IDrawable d) {
          int[] pos = new int[]{0, 0};
-         this.extras.add(new Object[]{d, pos});
+         (this.extras = grow(this.extras)).add(new Object[]{d, pos});
          Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
          h.put("setPosition", (p, a) -> {
             int[] np = CatalogLayout.place(a, d.getWidth(), d.getHeight());
@@ -1853,7 +1969,7 @@ public final class CatalogPlugin extends SlicedBridge {
          h.put("setTooltip", (p, a) -> {
             CatalogPlugin.CatalogDisplay.TooltipArea area = new CatalogPlugin.CatalogDisplay.TooltipArea(pos[0], pos[1], d.getWidth(), d.getHeight());
             addTooltipLines(area.lines(), a[0]);
-            this.tooltipAreas.add(area);
+            (this.tooltipAreas = grow(this.tooltipAreas)).add(area);
             return p;
          });
          return CatalogProxy.of(IDrawableWidget.class, h);
@@ -1879,7 +1995,7 @@ public final class CatalogPlugin extends SlicedBridge {
 
       private Object addExtra(IDrawable d, Object[] posArgs) {
          int[] pos = posArgs.length >= 2 ? new int[]{(Integer)posArgs[0], (Integer)posArgs[1]} : new int[]{0, 0};
-         this.extras.add(new Object[]{d, pos});
+         (this.extras = grow(this.extras)).add(new Object[]{d, pos});
          return posArgs.length >= 2 ? null : placeable(pos);
       }
 
@@ -1963,7 +2079,7 @@ public final class CatalogPlugin extends SlicedBridge {
          h.put("createDisplayOverrides", (p, a) -> CatalogProxy.of(IIngredientConsumer.class, Map.of()));
          h.put("addTooltipCallback", (p, a) -> null);
          Object d = CatalogProxy.of(IRecipeSlotDrawable.class, h);
-         this.slotOf.put(d, s);
+         (this.slotOf = grow(this.slotOf)).put(d, s);
          return d;
       }
 
@@ -2214,7 +2330,7 @@ public final class CatalogPlugin extends SlicedBridge {
                   }
                }
 
-               this.cat.draw(this.recipe, this.view, g, (double)(mx - x), (double)(my - y));
+               this.cat.draw(this.recipe, this.view(), g, (double)(mx - x), (double)(my - y));
                this.drawWidgets(g, (double)(mx - x), (double)(my - y));
             } catch (Throwable var18) {
                this.failed = true;
@@ -2260,6 +2376,18 @@ public final class CatalogPlugin extends SlicedBridge {
             }
 
             g.pose().popPose();
+            if (!s.stacks.isEmpty() && v instanceof ItemStack) {
+               g.pose().pushPose();
+               g.pose().translate(0.0F, 0.0F, 450.0F);
+               int[] size = customSize(s);
+               if (dev.lorp.tei.client.TagTooltip.find(s.stacks) != null) {
+                  dev.lorp.tei.client.gui.TeiDraw.tex(g, dev.lorp.tei.client.gui.TeiDraw.WIDGETS, x, y + size[1] - 4, 0, 252, 4, 4);
+               } else if (s.stacks.size() > 1) {
+                  dev.lorp.tei.client.gui.TeiDraw.tex(g, dev.lorp.tei.client.gui.TeiDraw.WIDGETS, x, y, 8, 252, 4, 4);
+               }
+
+               g.pose().popPose();
+            }
          }
       }
 
@@ -2380,10 +2508,10 @@ public final class CatalogPlugin extends SlicedBridge {
          return lines;
       }
 
-      private final Map<CatalogLayout.Slot, Boolean> fluidKept = new IdentityHashMap<>();
+      private Map<CatalogLayout.Slot, Boolean> fluidKept = Collections.emptyMap();
 
       private boolean fluidNotConsumed(CatalogLayout.Slot s) {
-         return this.fluidKept.computeIfAbsent(s, k -> {
+         return (this.fluidKept = grow(this.fluidKept)).computeIfAbsent(s, k -> {
             for (Component c : this.callbackLines(k)) {
                if (c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t) {
                   String key = t.getKey().toLowerCase(java.util.Locale.ROOT);
@@ -2524,7 +2652,9 @@ public final class CatalogPlugin extends SlicedBridge {
             if (!s.invisible && s.customRenderer != null) {
                int[] size = customSize(s);
                if (relX >= s.x && relX < s.x + size[0] && relY >= s.y && relY < s.y + size[1]) {
-                  return Optional.empty();
+                  return !s.stacks.isEmpty() && dev.lorp.tei.client.TagTooltip.find(s.stacks) != null
+                     ? Optional.of(new dev.lorp.tei.client.TagTooltip(s.stacks))
+                     : Optional.empty();
                }
             }
          }
@@ -2661,9 +2791,9 @@ public final class CatalogPlugin extends SlicedBridge {
                return lines;
             }
 
-            this.cat.getTooltip(tb, this.recipe, this.view, (double)relX, (double)relY);
+            this.cat.getTooltip(tb, this.recipe, this.view(), (double)relX, (double)relY);
             if (lines.isEmpty()) {
-               lines.addAll(this.cat.getTooltipStrings(this.recipe, this.view, (double)relX, (double)relY));
+               lines.addAll(this.cat.getTooltipStrings(this.recipe, this.view(), (double)relX, (double)relY));
             }
          } catch (Throwable var8) {
          }

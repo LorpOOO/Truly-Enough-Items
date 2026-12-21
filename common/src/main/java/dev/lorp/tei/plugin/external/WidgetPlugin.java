@@ -739,10 +739,12 @@ public final class WidgetPlugin extends SlicedBridge {
    @Override
    public void register(TeiRegistry registry) {
       for (TeiCategory c : this.categories) {
-         registry.addCategory(c);
+         if (!dev.lorp.tei.api.TeiMenus.takesOver(c.id())) {
+            registry.addCategory(c);
+         }
       }
 
-      registry.addDisplays(this.displays);
+      registry.addDisplays(this.displays.stream().filter(d -> !dev.lorp.tei.api.TeiMenus.takesOver(d.category().id())).toList());
    }
 
    private static record Container(EmiPlugin plugin, String modId) {
@@ -968,9 +970,6 @@ public final class WidgetPlugin extends SlicedBridge {
          EmiRecipes.manager = new EmiRecipes.Manager(new ArrayList<>(WidgetPlugin.this.emiCategories.values()), ws, this.all);
          WidgetPlugin.this.categories = List.copyOf(this.outCats);
          WidgetPlugin.this.displays = List.copyOf(this.out);
-         // Every recipe EMI plugins registered, the ones skipped as shown elsewhere too (Create's 11,000 JEI-covered
-         // recipes on Fallen Eden): only sorting them needed the list. The kept ones live on in their displays and in
-         // EmiRecipes.manager; the next prepare registers all of them again.
          WidgetPlugin.this.recipes.clear();
          WidgetPlugin.this.recipes.trimToSize();
          WidgetPlugin.this.owner.clear();

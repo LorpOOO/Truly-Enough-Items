@@ -19,15 +19,15 @@
     },
     {
       "id": "tei:beacon_effects",
-      "height": 92,
+      "height": 96,
       "layout": [
         { "x": 63, "y": 0, "role": "catalyst", "source": "workstation" },
-        { "x": 72, "y": 22, "role": "output", "stacks": "effect:minecraft:speed" },
-        { "x": 92, "y": 22, "role": "output", "stacks": "effect:minecraft:haste" },
-        { "x": 72, "y": 40, "role": "output", "stacks": "effect:minecraft:resistance" },
-        { "x": 92, "y": 40, "role": "output", "stacks": "effect:minecraft:jump_boost" },
-        { "x": 72, "y": 58, "role": "output", "stacks": "effect:minecraft:strength" },
-        { "x": 72, "y": 76, "role": "output", "stacks": "effect:minecraft:regeneration" }
+        { "x": 63, "y": 22, "role": "output", "stacks": "effect:minecraft:speed" },
+        { "x": 83, "y": 22, "role": "output", "stacks": "effect:minecraft:haste" },
+        { "x": 63, "y": 40, "role": "output", "stacks": "effect:minecraft:resistance" },
+        { "x": 83, "y": 40, "role": "output", "stacks": "effect:minecraft:jump_boost" },
+        { "x": 63, "y": 58, "role": "output", "stacks": "effect:minecraft:strength" },
+        { "x": 63, "y": 76, "role": "output", "stacks": "effect:minecraft:regeneration" }
       ],
       "decorations": [
         { "type": "text", "x": 0, "y": 27, "text": { "translate": "tei.beacon.tier", "with": ["1"] } },

@@ -107,7 +107,6 @@ public final class DisplayRenderer {
       return content(g, d, x, y, mx, my, tick, x + b[0] - 3, y + b[1] - 3, x + b[0] + b[2] + overflowRight(d), y + b[1] + b[3] + 3, true);
    }
 
-   /** Like {@link #render} but without TEI's panel background, for drawing a display inside another mod's own frame. */
    @Nullable
    public static DisplayRenderer.Hover renderEmbedded(GuiGraphics g, TeiDisplay d, int x, int y, int mx, int my, long tick) {
       int[] b = bounds(d);

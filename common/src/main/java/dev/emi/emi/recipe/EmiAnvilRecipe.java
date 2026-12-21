@@ -13,10 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * EMI's anvil repair recipe (an internal EMI class, not API). Some mods' EMI plugins construct it directly, e.g. Shield API
- * and Ranged Weapon API. A worn tool plus the repair material gives the tool with a quarter of its durability restored.
- */
 public class EmiAnvilRecipe implements EmiRecipe {
    private final EmiStack tool;
    private final EmiIngredient resource;

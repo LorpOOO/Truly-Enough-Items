@@ -62,19 +62,14 @@ final class WidgetDisplay implements TeiDisplay {
    private Object builtUi;
    private boolean freshUi;
    private final List<EmiRecipeDecorator> decorators;
-   // EMI plugin widgets exist only while the display is on screen (see ensureWidgets): keeping them for all ~50,000 EMI
-   // recipes held their text, tooltips and stacks and was most of TEI's extra memory over EMI.
    private List<Widget> widgets = new ArrayList<>();
    private boolean live;
    private float[] factChance;
    private byte[] factFlags;
-   /** Fluid slots drawn by the plugin (x, y, w, h per entry) and their fluids, for fluidsAt without widgets. */
    private int[] fluidBounds;
    private List<List<TeiFluidStack>> fluidLists;
    private static final int LIVE_LIMIT = 256;
    private static final java.util.LinkedHashMap<WidgetDisplay, Boolean> LIVE = new java.util.LinkedHashMap<>(64, 0.75F, true);
-   // Working lists of the last build. Other threads (the recipe tree) read only the published copies, which a rebuild
-   // replaces once it has finished, so they never see a list change under them.
    private List<TeiSlot> all = new ArrayList<>();
    private List<TeiSlot> visible = new ArrayList<>();
    private volatile List<TeiSlot> publishedAll = List.of();
@@ -88,6 +83,12 @@ final class WidgetDisplay implements TeiDisplay {
    private int cachedY = Integer.MIN_VALUE;
    private long cachedAt;
    private WidgetTooltipImage.Parts cached = WidgetTooltipImage.Parts.EMPTY;
+
+   static void dropLive() {
+      synchronized (LIVE) {
+         LIVE.clear();
+      }
+   }
 
    EmiRecipe emiRecipe() {
       return this.recipe;
@@ -151,7 +152,6 @@ final class WidgetDisplay implements TeiDisplay {
       this.release();
    }
 
-   /** Per-slot facts the recipe tree needs (chance, catalyst, not consumed), kept so it does not need the widgets. */
    private void recordFacts() {
       int n = this.all.size();
       float[] chance = new float[n];
@@ -241,7 +241,6 @@ final class WidgetDisplay implements TeiDisplay {
       return -1;
    }
 
-   /** Drops the widgets; slots and facts stay. A list handed out by emiWidgets() is left intact for its holder. */
    private void release() {
       if (this.live) {
          this.recordFacts();
@@ -257,13 +256,8 @@ final class WidgetDisplay implements TeiDisplay {
       this.live = false;
    }
 
-   /**
-    * Builds the widgets again when the display is drawn or used, keeping the slot objects the index and the recipe tree
-    * already hold when the layout is unchanged. The last {@link #LIVE_LIMIT} displays used keep their widgets.
-    */
    private boolean ensureWidgets() {
       if (!this.live && !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
-         // Plugins' addWidgets is only safe on the render thread; off it (index build, recipe tree) callers use the facts.
          return false;
       }
 
@@ -508,8 +502,6 @@ final class WidgetDisplay implements TeiDisplay {
                   ItemStack is = s.getItemStack();
                   if (!is.isEmpty()) {
                      long amount = safeStacks(ing).size() > 1 ? ing.getAmount() : s.getAmount();
-                     // ItemEmiStack.getItemStack() returns a new stack each call: set the count on it instead of copying
-                     // again. Other EmiStack classes (other mods') may return a stack they keep, so those are still copied.
                      int count = (int)Math.max(1L, Math.min(2147483647L, amount));
                      if (s.getClass() == dev.emi.emi.api.stack.ItemEmiStack.class) {
                         is.setCount(count);
@@ -1033,8 +1025,6 @@ final class WidgetDisplay implements TeiDisplay {
    @Override
    public List<Component> slotTooltip(TeiSlot slot) {
       if (!this.live) {
-         // Without widgets only the "not consumed" note is known (the recipe tree reads it); screens draw the display,
-         // which builds the widgets, before they ask for slot tooltips.
          int i = this.factIndex(slot);
          return i >= 0 && this.factFlags != null && (this.factFlags[i] & 2) != 0 ? NOT_CONSUMED : List.of();
       }

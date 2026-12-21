@@ -142,7 +142,6 @@ public abstract class AbstractServer {
       serverRegistry.getTooltipCache().encode(serverRegistry, buf);
       this.writeLootData(buf, lootTableItemStacks, lootNodes);
       this.writeTradeData(buf, tradeNodes, tradeItems, wanderingTraderNode, wanderingTraderItems);
-      // Built into a local list and swapped in only on success, so a failure keeps the previous data.
       this.chunks = List.copyOf(compressData(rawBuf));
       serverRegistry.printRuntimeInfo();
       this.fakeLootDataManager.clearLootTables();
@@ -161,13 +160,10 @@ public abstract class AbstractServer {
          this.lastSync.values().removeIf(t -> now - t >= SYNC_COOLDOWN_MS);
          Long last = this.lastSync.get(uuid);
          if (last != null) {
-            // Throttled: answer once the cooldown ends (one pending answer per player) instead of dropping the request,
-            // which left the client waiting for its 30 s timeout.
             if (this.deferredSync.add(uuid)) {
                net.minecraft.server.MinecraftServer server = serverPlayer.server;
                long delay = Math.max(1L, SYNC_COOLDOWN_MS - (now - last));
                java.util.concurrent.CompletableFuture.delayedExecutor(delay, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> server.execute(() -> {
-                  // A stopped server runs the task inline on the timer thread: only sync on the server thread.
                   if (server.isSameThread() && this.deferredSync.remove(uuid)) {
                      ServerPlayer current = server.getPlayerList().getPlayer(uuid);
                      if (current != null) {
@@ -189,7 +185,6 @@ public abstract class AbstractServer {
             try {
                this.sendLootDataChunkMessage(serverPlayer, message);
             } catch (Throwable var6) {
-               // The client cannot use partial data; stop here and let Done tell it to retry.
                LOGGER.warn("Failed to send loot data chunk {} to {}; aborting this sync: {}", new Object[]{message.index(), player.getScoreboardName(), var6.getMessage(), var6});
                break;
             }
@@ -322,12 +317,6 @@ public abstract class AbstractServer {
       return lootNodes;
    }
 
-   /**
-    * Building an entity runs its mod's constructor (and whatever that hooks into), so only build types that can have loot:
-    * a loot table under the default key, registered variants, or, when entity loot modifiers exist, a non-misc mob type.
-    * Hooks, projectiles, items and other misc entities without a table are skipped. {@code disabledEntities} in
-    * {@code config/tei/loot_common.json} skips any type outright.
-    */
    private static boolean mayHaveLoot(LootServerRegistry serverRegistry, EntityType<?> type, Set<ResourceLocation> knownTables, boolean entityModifiers) {
       try {
          return knownTables.contains(type.getDefaultLootTable().location())
@@ -517,7 +506,6 @@ public abstract class AbstractServer {
       if (items.isEmpty()) {
          return true;
       } else {
-         // getOperations() builds the operations on every call: compute them once per modifier, not once per item.
          List<IOperation> operations = modifier.getOperations();
          return items.stream().anyMatch(i -> {
             ItemStack stack = i.getDefaultInstance();

@@ -59,19 +59,62 @@ public final class TeiMenus {
       return m != null && m.replace();
    }
 
+   public static boolean takesOver(ResourceLocation category) {
+      TeiMenus.Menu m = get(category);
+      return m != null && m.replace() && m.definesRecipes();
+   }
+
    public static List<TeiMenus.Menu> all() {
       return List.copyOf(menus.values());
    }
 
    public static void receive(List<String> files) {
-      Map<ResourceLocation, TeiMenus.Menu> out = new LinkedHashMap<>();
+      Map<ResourceLocation, JsonObject> merged = new LinkedHashMap<>();
+      List<JsonObject> adds = new ArrayList<>();
       for (String json : files) {
          try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
-            TeiMenus.Menu m = parse(ResourceLocation.parse(GsonHelper.getAsString(o, "category")), o);
-            out.put(m.id, m);
+            ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(o, "category"));
+            if (GsonHelper.getAsBoolean(o, "add", false)) {
+               adds.add(o);
+            } else {
+               merged.put(cid, o);
+            }
          } catch (Exception ex) {
             TrulyEnoughItems.LOGGER.warn("[TEI] Could not read menu: {}", ex.toString());
+         }
+      }
+
+      for (JsonObject a : adds) {
+         ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(a, "category"));
+         JsonObject base = merged.get(cid);
+         if (base == null) {
+            merged.put(cid, a);
+            continue;
+         }
+
+         for (String key : new String[]{"recipes", "info", "pages", "workstations"}) {
+            if (a.has(key)) {
+               JsonArray into = base.has(key) && base.get(key).isJsonArray() ? base.getAsJsonArray(key) : new JsonArray();
+               JsonElement add = a.get(key);
+               if (add.isJsonArray()) {
+                  into.addAll(add.getAsJsonArray());
+               } else {
+                  into.add(add);
+               }
+
+               base.add(key, into);
+            }
+         }
+      }
+
+      Map<ResourceLocation, TeiMenus.Menu> out = new LinkedHashMap<>();
+      for (Map.Entry<ResourceLocation, JsonObject> e : merged.entrySet()) {
+         try {
+            TeiMenus.Menu m = parse(e.getKey(), e.getValue());
+            out.put(m.id, m);
+         } catch (Exception ex) {
+            TrulyEnoughItems.LOGGER.warn("[TEI] Could not read menu {}: {}", e.getKey(), ex.toString());
          }
       }
 
@@ -425,6 +468,71 @@ public final class TeiMenus {
          n++;
       }
 
+      int infoWidth = GsonHelper.getAsInt(o, "width", 160);
+      for (JsonElement e : GsonHelper.getAsJsonArray(o, "info", new JsonArray())) {
+         JsonObject r = e.getAsJsonObject();
+         List<JsonElement> items = new ArrayList<>();
+         if (r.has("items")) {
+            JsonElement it = r.get("items");
+            if (it.isJsonArray()) {
+               it.getAsJsonArray().forEach(items::add);
+            } else {
+               items.add(it);
+            }
+         }
+
+         int cols = Math.max(1, infoWidth / 18);
+         int rows = items.isEmpty() ? 0 : (items.size() + cols - 1) / cols;
+         List<TeiMenus.SlotDef> layout = new ArrayList<>();
+         for (int i = 0; i < items.size(); i++) {
+            JsonObject sd = new JsonObject();
+            sd.addProperty("x", (i % cols) * 18);
+            sd.addProperty("y", (i / cols) * 18);
+            sd.addProperty("role", GsonHelper.getAsString(r, "role", "output"));
+            sd.add("stacks", items.get(i));
+            layout.add(TeiMenus.SlotDef.parse(sd, layout.size()));
+         }
+
+         JsonObject deco = new JsonObject();
+         deco.addProperty("type", "text");
+         deco.addProperty("x", 0);
+         deco.addProperty("y", rows * 18 + (rows > 0 ? 4 : 0));
+         deco.addProperty("wrap", true);
+         deco.addProperty("max_width", infoWidth);
+         JsonArray paras = new JsonArray();
+         JsonElement t = r.get("text");
+         if (t != null && t.isJsonArray()) {
+            t.getAsJsonArray().forEach(paras::add);
+         } else if (t != null) {
+            paras.add(t);
+         }
+
+         deco.add("paragraphs", paras);
+         if (r.has("color")) {
+            deco.add("color", r.get("color"));
+         }
+
+         List<JsonObject> decos = new ArrayList<>(layers(r, "decorations"));
+         decos.add(0, deco);
+         Map<String, String> vals = new LinkedHashMap<>();
+         if (r.has("values")) {
+            for (Map.Entry<String, JsonElement> v : r.getAsJsonObject("values").entrySet()) {
+               vals.put(v.getKey(), v.getValue().getAsString());
+            }
+         }
+
+         ResourceLocation rid = r.has("id")
+            ? ResourceLocation.parse(GsonHelper.getAsString(r, "id"))
+            : ResourceLocation.fromNamespaceAndPath(cid.getNamespace(), cid.getPath() + "/" + n);
+         recipes.add(
+            new TeiMenus.Recipe(
+               rid, List.of(), vals, List.copyOf(layout), infoWidth, r.has("height") ? GsonHelper.getAsInt(r, "height") : null,
+               layers(r, "background"), decos, layers(r, "overlay"), layers(r, "tooltips")
+            )
+         );
+         n++;
+      }
+
       List<TeiMenus.ClickArea> areas = new ArrayList<>();
       for (JsonElement e : GsonHelper.getAsJsonArray(o, "click_areas", new JsonArray())) {
          JsonObject a = e.getAsJsonObject();
@@ -497,6 +605,76 @@ public final class TeiMenus {
       }
 
       return List.copyOf(out);
+   }
+
+   private static List<Component> paragraphs(JsonObject o, @Nullable Function<String, String> values) {
+      List<Component> out = new ArrayList<>();
+      if (o.has("paragraphs")) {
+         for (JsonElement e : GsonHelper.getAsJsonArray(o, "paragraphs")) {
+            out.add(text(e, values));
+         }
+      }
+
+      if (o.has("text")) {
+         out.add(0, text(o.get("text"), values));
+      }
+
+      return out;
+   }
+
+   private static List<net.minecraft.util.FormattedCharSequence> wrapLines(Font f, List<Component> paras, int maxWidth, float scale) {
+      List<net.minecraft.util.FormattedCharSequence> out = new ArrayList<>();
+      int w = maxWidth > 0 ? Math.max(1, (int)(maxWidth / scale)) : Integer.MAX_VALUE;
+      for (int i = 0; i < paras.size(); i++) {
+         if (i > 0) {
+            out.add(net.minecraft.util.FormattedCharSequence.EMPTY);
+         }
+
+         out.addAll(f.split(paras.get(i), w));
+      }
+
+      return out;
+   }
+
+   private static float lineHeight(Font f, JsonObject o, float scale) {
+      return o.has("line_height") ? GsonHelper.getAsFloat(o, "line_height") : (f.lineHeight + 1) * scale;
+   }
+
+   public static int wrappedBottom(List<JsonObject> list, @Nullable Function<String, String> values, int pageWidth) {
+      Font f;
+      try {
+         f = net.minecraft.client.Minecraft.getInstance().font;
+      } catch (Throwable t) {
+         return 0;
+      }
+
+      if (f == null) {
+         return 0;
+      }
+
+      int bottom = 0;
+      for (JsonObject o : list) {
+         try {
+            if (!GsonHelper.getAsString(o, "type", "").equals("text") || !(GsonHelper.getAsBoolean(o, "wrap", false) || o.has("paragraphs"))) {
+               continue;
+            }
+
+            int x = (int)number(o, "x", 0, values);
+            int y = (int)number(o, "y", 0, values);
+            float scale = (float)number(o, "scale", 1.0, values);
+            int maxWidth = (int)number(o, "max_width", 0, values);
+            if (maxWidth <= 0 && pageWidth > 0) {
+               maxWidth = pageWidth - x;
+               o.addProperty("max_width", maxWidth);
+            }
+
+            int lines = wrapLines(f, paragraphs(o, values), maxWidth, scale).size();
+            bottom = Math.max(bottom, y + (int)Math.ceil(lines * lineHeight(f, o, scale)) - 1);
+         } catch (Exception ignored) {
+         }
+      }
+
+      return bottom;
    }
 
    public static List<TeiMenus.Decoration> decorations(List<JsonObject> list, @Nullable Function<String, String> values) {
@@ -645,6 +823,28 @@ public final class TeiMenus {
             };
          }
          case "text" -> {
+            if (GsonHelper.getAsBoolean(o, "wrap", false) || o.has("paragraphs")) {
+               List<Component> paras = paragraphs(o, values);
+               int color = color(o, "color", 0xFF404040);
+               boolean shadow = GsonHelper.getAsBoolean(o, "shadow", false);
+               float scale = (float)number(o, "scale", 1.0, values);
+               int maxWidth = (int)number(o, "max_width", 0, values);
+               boolean center = GsonHelper.getAsString(o, "align", "left").equals("center");
+               yield (g, f, dx, dy) -> {
+                  List<net.minecraft.util.FormattedCharSequence> lines = wrapLines(f, paras, maxWidth, scale);
+                  float lh = lineHeight(f, o, scale);
+                  for (int i = 0; i < lines.size(); i++) {
+                     net.minecraft.util.FormattedCharSequence line = lines.get(i);
+                     float ox = center ? -f.width(line) * scale / 2.0F : 0.0F;
+                     g.pose().pushPose();
+                     g.pose().translate(dx + x + ox, dy + y + i * lh, 0.0F);
+                     g.pose().scale(scale, scale, 1.0F);
+                     g.drawString(f, line, 0, 0, color, shadow);
+                     g.pose().popPose();
+                  }
+               };
+            }
+
             Component text = text(o.get("text"), values);
             int color = color(o, "color", 0xFF404040);
             boolean shadow = GsonHelper.getAsBoolean(o, "shadow", false);

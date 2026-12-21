@@ -137,7 +137,6 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
 
    public void clearLootTables() {
       this.lootTableMap.clear();
-      // Sub-table hits are only meaningful for the read that recorded them; stale hits hid tables after /reload.
       this.hitMap.clear();
    }
 

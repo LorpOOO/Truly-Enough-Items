@@ -57,6 +57,10 @@ public interface Platform {
 
    int burnTime(ItemStack var1);
 
+   default ItemStack drainedContainer(ItemStack stack) {
+      return ItemStack.EMPTY;
+   }
+
    float compostChance(Item var1);
 
    @Nullable

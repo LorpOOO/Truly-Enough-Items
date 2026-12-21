@@ -13,6 +13,7 @@ import dev.lorp.tei.api.TeiRegistry;
 import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.plugin.generic.GenericRecipePlugin;
 import java.lang.reflect.Field;
+import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -138,7 +139,16 @@ public final class DataMenuPlugin implements ITeiPlugin {
                }
 
                slots.forEach(b::slot);
-               size(b, m, recipe.width(), recipe.height(), slots);
+               int pageWidth = recipe.width() != null ? recipe.width() : m.width() != null ? m.width() : 0;
+               List<JsonObject> wrapped = new ArrayList<>(m.decorationJson());
+               wrapped.addAll(recipe.decorations());
+               int textBottom = TeiMenus.wrappedBottom(wrapped, values, pageWidth);
+               Integer height = recipe.height() != null ? recipe.height() : m.height();
+               if (textBottom > 0 && (height == null || height < textBottom)) {
+                  height = textBottom;
+               }
+
+               size(b, m, recipe.width(), height, slots);
 
                layers(b, m, values);
                layers(b, recipe.background(), recipe.decorations(), recipe.overlay(), recipe.tooltips(), values);
@@ -373,6 +383,7 @@ public final class DataMenuPlugin implements ITeiPlugin {
             raw = given.get(name);
          } else if (name.startsWith("field:") && recipe != null) {
             raw = field(recipe, name.substring(6));
+         } else if (recipe != null && (raw = recipeValue(recipe, name)) != null) {
          } else {
             return null;
          }
@@ -402,6 +413,57 @@ public final class DataMenuPlugin implements ITeiPlugin {
       } catch (NumberFormatException e) {
          return raw;
       }
+   }
+
+   @Nullable
+   private static String recipeValue(Recipe<?> recipe, String name) {
+      String camel = camel(name);
+      String v = field(recipe, name);
+      if (v == null && !camel.equals(name)) {
+         v = field(recipe, camel);
+      }
+
+      if (v == null) {
+         String cap = Character.toUpperCase(camel.charAt(0)) + camel.substring(1);
+         for (String m : new String[]{camel, "get" + cap}) {
+            try {
+               java.lang.reflect.Method method = recipe.getClass().getMethod(m);
+               if (method.getParameterCount() == 0 && method.getReturnType() != void.class) {
+                  Object o = method.invoke(recipe);
+                  if (o != null) {
+                     v = String.valueOf(o);
+                     break;
+                  }
+               }
+            } catch (Throwable ignored) {
+            }
+         }
+      }
+
+      if (v == null) {
+         return null;
+      }
+
+      try {
+         return dev.lorp.tei.client.gui.TeiDraw.number(Double.parseDouble(v));
+      } catch (NumberFormatException e) {
+         return v;
+      }
+   }
+
+   private static String camel(String name) {
+      StringBuilder b = new StringBuilder();
+      boolean up = false;
+      for (char c : name.toCharArray()) {
+         if (c == '_') {
+            up = true;
+         } else {
+            b.append(up ? Character.toUpperCase(c) : c);
+            up = false;
+         }
+      }
+
+      return b.toString();
    }
 
    private static String field(Object o, String path) {

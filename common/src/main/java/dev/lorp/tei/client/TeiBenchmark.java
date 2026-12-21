@@ -156,7 +156,6 @@ public final class TeiBenchmark {
             break;
          case 1:
             if (rebuilds > 0) {
-               // Dirty but not started yet counts as busy: builds start after a short settle delay.
                if (IndexManager.isBuilding() || IndexManager.isDirty() || IndexManager.get().displays().isEmpty()) {
                   return;
                }
@@ -497,8 +496,6 @@ public final class TeiBenchmark {
    private static boolean framesDone() {
       if (frameNs.size() < 300) {
          if (framesStartedAt != 0L && System.nanoTime() - framesStartedAt > 60_000_000_000L) {
-            // No screen frames reached the benchmark in 60 s (screen closed, or no render hook): note it and go on, so the
-            // run still ends with a report instead of waiting forever.
             report.add("");
             report.add("== Frames: " + frameLabel + ": only " + frameNs.size() + " frames in 60 s, skipped ==");
             IndexTimings.stopSampling();

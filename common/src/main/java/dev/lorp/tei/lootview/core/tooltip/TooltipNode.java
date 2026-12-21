@@ -349,7 +349,6 @@ public class TooltipNode {
       return empty(CorePluginManager.INSTANCE.serverRegistry.getTooltipCache());
    }
 
-   /** Empty node in the given palette; client-side nodes must pass the client palette (there is no server registry on a remote client). */
    @NotNull
    public static TooltipNode empty(TooltipNodePalette cache) {
       return getOrCreate(cache, null, null, null, (short)8, Collections.emptyList());

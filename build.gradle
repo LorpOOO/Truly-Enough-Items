@@ -33,7 +33,6 @@ subprojects {
             url = 'https://maven.architectury.dev/'
             content { includeGroup 'dev.architectury' }
         }
-        // Last, so a stale local artifact never shadows a remote one.
         mavenLocal()
     }
 

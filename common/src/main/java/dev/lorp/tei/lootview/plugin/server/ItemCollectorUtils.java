@@ -30,8 +30,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import oshi.util.tuples.Pair;
 
 public class ItemCollectorUtils {
-   // Loot tables currently being collected on this thread; a table that (indirectly) references itself is skipped
-   // instead of recursing until StackOverflowError.
    private static final ThreadLocal<java.util.Set<LootTable>> COLLECTING = ThreadLocal.withInitial(
       () -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())
    );

@@ -30,6 +30,11 @@ public final class TreeKey {
    private TreeKey() {
    }
 
+   public static void clear() {
+      MODS.clear();
+      SUBS.clear();
+   }
+
    @Nullable
    public static Object of(ItemStack stack) {
       if (stack == null || stack.isEmpty()) {

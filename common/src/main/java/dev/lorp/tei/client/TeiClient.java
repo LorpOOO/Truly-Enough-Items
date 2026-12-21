@@ -149,6 +149,8 @@ public final class TeiClient {
       Craftables.reset();
       History.clear();
       ModIngredientStacks.clear();
+      dev.lorp.tei.core.TreeKey.clear();
+      dev.lorp.tei.plugin.external.CatalogPlugin.dropLiveViews();
       RecipeScreen.clearStatics();
       dev.emi.emi.runtime.EmiTagKey.CACHE.clear();
       dev.lorp.tei.api.CategoryIcons.clear();
@@ -229,6 +231,7 @@ public final class TeiClient {
 
    private static void onIndexSwap() {
       RecipeTransfer.clearCache();
+      dev.lorp.tei.plugin.external.CatalogPlugin.dropLiveViews();
       ItemListOverlay.INSTANCE.forgetIndex();
       Craftables.forgetIndex();
       DefaultRecipes.forgetIndex();
@@ -282,7 +285,9 @@ public final class TeiClient {
          Component label = failed > 0
             ? Component.translatable("tei.dev_mode.label_errors", failed).withStyle(net.minecraft.ChatFormatting.RED)
             : Component.translatable("tei.dev_mode.label").withStyle(net.minecraft.ChatFormatting.GRAY);
-         graphics.drawString(Minecraft.getInstance().font, label, 2, screen.height - 10, -1, true);
+         net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
+         int[] at = ItemListOverlay.INSTANCE.devLabelPos(font.width(label), screen.height);
+         graphics.drawString(font, label, at[0], at[1], -1, true);
       }
 
       TeiDraw.renderTruncatedTooltip(graphics, mouseX, mouseY);
