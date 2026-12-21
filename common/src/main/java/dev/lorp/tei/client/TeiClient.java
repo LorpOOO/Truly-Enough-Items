@@ -232,6 +232,7 @@ public final class TeiClient {
       ItemListOverlay.INSTANCE.forgetIndex();
       Craftables.forgetIndex();
       DefaultRecipes.forgetIndex();
+      CostTooltip.forgetIndex();
       try {
          dev.lorp.tei.plugin.external.TeiEmiBridge.onIndexSwap();
       } catch (Throwable ignored) {

@@ -155,6 +155,8 @@ public final class IndexManager {
    private static long buildingStamp;
    private static int restarts;
    private static final boolean RELEASE_ALWAYS = Boolean.getBoolean("tei.releaseOnRebuild");
+   /** Share of max heap that heap in use plus a second index may reach before the old index is let go for a rebuild. */
+   private static final double REBUILD_HEAP_LIMIT = rebuildHeapLimit();
 
    /**
     * A fingerprint of the client's recipes: their network encoding, hashed. A server that sends the same recipes again
@@ -233,6 +235,15 @@ public final class IndexManager {
     * stays, recipes come back with the new index. Without this a 4 GB client froze in back-to-back full GCs on the second
     * build after join.
     */
+   private static double rebuildHeapLimit() {
+      try {
+         double v = Double.parseDouble(System.getProperty("tei.rebuildHeapLimit", "0.75"));
+         return v > 0.1 && v <= 1.0 ? v : 0.75;
+      } catch (NumberFormatException e) {
+         return 0.75;
+      }
+   }
+
    private static void releaseForRebuild() {
       if (!hasFullIndex()) {
          return;
@@ -241,9 +252,12 @@ public final class IndexManager {
       RecipeIndex old = current;
       long max = Runtime.getRuntime().maxMemory();
       long used = heapInUse();
-      // The new index plus what building it allocates; G1 also needs room to evacuate young objects.
+      // About 3x what one index keeps (5-6 KB a display on FallenEden TEST): the new index, the garbage its build makes, and room
+      // for G1 to evacuate. Past ~85% live heap the client falls into back-to-back full GCs, so keep the old index only if the
+      // heap stays under 75% of max with the new one built next to it.
       long need = Math.max(1024L << 20, old.displays().size() * 16000L);
-      if (RELEASE_ALWAYS || max - used < need) {
+      long limit = (long)(max * REBUILD_HEAP_LIMIT);
+      if (RELEASE_ALWAYS || used + need > limit) {
          current = old.withoutRecipes();
          itemsOnly = true;
          itemsOnlyGen = GENERATION.get() + 1;
@@ -257,8 +271,8 @@ public final class IndexManager {
          }
 
          TrulyEnoughItems.LOGGER.info(
-            "[TEI] {} MB of {} MB heap in use: the recipe index is let go while it rebuilds (a second one needs about {} MB)",
-            used >> 20, max >> 20, need >> 20
+            "[TEI] {} MB of {} MB heap in use: the recipe index is let go while it rebuilds (keeping it needs about {} MB more, over the {} MB limit)",
+            used >> 20, max >> 20, need >> 20, limit >> 20
          );
          fireSwap();
       }

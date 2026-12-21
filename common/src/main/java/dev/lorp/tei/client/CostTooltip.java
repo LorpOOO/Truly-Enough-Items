@@ -43,6 +43,13 @@ public record CostTooltip(List<ItemStack> stacks, List<String> amounts) implemen
    private static Object lastIndex;
    private static int[] lastVersions = new int[0];
 
+   /** Drops the cached costs and the index they came from, so a released or replaced index can be collected. */
+   public static void forgetIndex() {
+      CACHE.clear();
+      lastIndex = null;
+      lastVersions = new int[0];
+   }
+
    private record Key(TeiDisplay display, Item item) {
    }
 
