@@ -477,6 +477,8 @@ public final class TeiBenchmark {
       report.add(String.format(Locale.ROOT, "uses:    avg %.1f us, max %.2f ms, %d displays total", (double)use / 1000.0 / (double)n, ms(maxUse), useHits));
    }
 
+   private static long framesStartedAt;
+
    private static void startFrames(String label) {
       screenNs.clear();
       overlayNs.clear();
@@ -484,6 +486,7 @@ public final class TeiBenchmark {
       preAt = 0L;
       lastFrameAt = 0L;
       frameLabel = label;
+      framesStartedAt = System.nanoTime();
       wait = 20;
       FRAME_SAMPLES.clear();
       IndexTimings.sink = FRAME_SAMPLES;
@@ -492,6 +495,17 @@ public final class TeiBenchmark {
 
    private static boolean framesDone() {
       if (frameNs.size() < 300) {
+         if (framesStartedAt != 0L && System.nanoTime() - framesStartedAt > 60_000_000_000L) {
+            // No screen frames reached the benchmark in 60 s (screen closed, or no render hook): note it and go on, so the
+            // run still ends with a report instead of waiting forever.
+            report.add("");
+            report.add("== Frames: " + frameLabel + ": only " + frameNs.size() + " frames in 60 s, skipped ==");
+            IndexTimings.stopSampling();
+            IndexTimings.sink = IndexTimings.SAMPLES;
+            frameLabel = null;
+            return true;
+         }
+
          return false;
       } else {
          report.add("");

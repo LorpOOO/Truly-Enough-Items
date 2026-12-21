@@ -94,8 +94,29 @@ public final class IndexManager {
    public static volatile java.util.function.BooleanSupplier waitForData = () -> false;
 
    public static void markDirty() {
+      if (!dirty) {
+         dirtyReason = caller();
+      }
+
       dirty = true;
       dirtyAt = System.nanoTime();
+   }
+
+   /** What first asked for the next build, for the build log line (e.g. "LootData", "recipes", "join"). */
+   private static volatile String dirtyReason = "";
+   private static int buildCount;
+
+   private static String caller() {
+      try {
+         return StackWalker.getInstance()
+            .walk(st -> st.map(f -> f.getClassName())
+               .filter(c -> !c.equals(IndexManager.class.getName()) && !c.startsWith("java."))
+               .findFirst()
+               .map(c -> c.substring(c.lastIndexOf('.') + 1))
+               .orElse("?"));
+      } catch (Throwable t) {
+         return "?";
+      }
    }
 
    /**
@@ -110,6 +131,7 @@ public final class IndexManager {
    }
 
    public static void onJoin() {
+      dirtyReason = "join";
       dirty = true;
       dirtyAt = System.nanoTime();
       if (!JOIN_LOADING) {
@@ -122,6 +144,10 @@ public final class IndexManager {
    }
 
    public static void onRecipes() {
+      if (!dirty) {
+         dirtyReason = "recipes";
+      }
+
       dirty = true;
       dirtyAt = System.nanoTime();
       recipesSinceJoin = true;
@@ -239,6 +265,8 @@ public final class IndexManager {
 
       int gen = GENERATION.incrementAndGet();
       building = true;
+      TrulyEnoughItems.LOGGER.info("[TEI] Index build {} started (requested by {})", ++buildCount, dirtyReason.isEmpty() ? "?" : dirtyReason);
+      dirtyReason = "";
       pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), enabledPlugins());
    }
 
@@ -496,6 +524,7 @@ public final class IndexManager {
                      itemsOnly = false;
                      joinHold = false;
                      failedBuilds = 0;
+                     logSummary(index);
 
                      if (IndexTimings.itemListNs == 0L) {
                         IndexTimings.itemListNs = IndexTimings.sinceDirtyNs;
@@ -588,6 +617,27 @@ public final class IndexManager {
          this.recipes = recipes;
          this.access = access;
          this.plugins = plugins;
+      }
+   }
+
+   private static void logSummary(RecipeIndex index) {
+      try {
+         int slots = 0;
+         long refs = 0L;
+         for (dev.lorp.tei.api.TeiDisplay d : index.displays()) {
+            for (dev.lorp.tei.api.TeiSlot s : d.slots()) {
+               slots++;
+               refs += s.stacks().size();
+            }
+         }
+
+         Runtime rt = Runtime.getRuntime();
+         TrulyEnoughItems.LOGGER.info(
+            "[TEI] Index ready in {} ms: {} displays, {} slots ({} stack refs, {} distinct shared stacks); heap in use {} MB of {} MB",
+            IndexTimings.sinceDirtyNs / 1000000L, index.displays().size(), slots, refs, StackPool.size(), (rt.totalMemory() - rt.freeMemory()) >> 20,
+            rt.maxMemory() >> 20
+         );
+      } catch (Throwable ignored) {
       }
    }
 

@@ -120,7 +120,7 @@ final class CatalogLayout {
    static void addAny(CatalogLayout.Slot s, @Nullable Object o) {
       if (o instanceof ItemStack st) {
          if (!st.isEmpty()) {
-            s.stacks.add(st.copy());
+            s.stacks.add(dev.lorp.tei.core.StackPool.internCopy(st));
          }
       } else {
          TeiFluidStack var5 = CatalogFluids.asFluid(o);
@@ -131,7 +131,7 @@ final class CatalogLayout {
                s.fluids.set(s.fluids.size() - 1, var5.copy());
             }
          } else if (o instanceof ItemLike il) {
-            s.stacks.add(new ItemStack(il));
+            s.stacks.add(dev.lorp.tei.core.StackPool.intern(new ItemStack(il)));
          }
       }
    }

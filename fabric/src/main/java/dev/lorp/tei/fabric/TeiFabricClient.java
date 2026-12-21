@@ -60,11 +60,20 @@ public final class TeiFabricClient implements ClientModInitializer {
             TeiClient.onScreenInit(screen);
          }
 
+         if (dev.lorp.tei.client.TeiBenchmark.ENABLED) {
+            // Frame timing for -Dtei.benchmark=true (NeoForge uses ScreenEvent.Render.Pre/Post). Without it the benchmark
+            // waited forever for frames after opening the inventory.
+            ScreenEvents.beforeRender(screen).register((s, g, mx, my, pt) -> dev.lorp.tei.client.TeiBenchmark.onRenderPre());
+         }
+
          ScreenEvents.afterRender(screen).register((s, g, mx, my, pt) -> {
             TeiClient.onScreenRender(s, g, mx, my, pt);
             EffectScreens.onRender(s, g, mx, my);
             TeiClient.onScreenRenderLast(s, g, mx, my);
          });
+         if (dev.lorp.tei.client.TeiBenchmark.ENABLED) {
+            ScreenEvents.afterRender(screen).register((s, g, mx, my, pt) -> dev.lorp.tei.client.TeiBenchmark.onRenderPost());
+         }
          ScreenMouseEvents.allowMouseClick(screen)
             .register((s, mx, my, button) -> !CraftBinds.onMouse(s, mx, my, button) && !TeiClient.onMouseClick(s, mx, my, button));
          ScreenMouseEvents.allowMouseRelease(screen).register((s, mx, my, button) -> !TeiClient.onMouseRelease(s, mx, my, button));

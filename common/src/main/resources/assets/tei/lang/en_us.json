@@ -2656,5 +2656,6 @@
     "tei.config.ui.show_search_aliases": "Show Search Aliases",
     "tei.config.tooltip.ui.show_search_aliases": "With advanced tooltips on (F3 + H), item tooltips list the item's search aliases.",
     "tei.config.ui.show_creative_tab_names": "Show Creative Tab Names",
-    "tei.config.tooltip.ui.show_creative_tab_names": "Item tooltips list the creative tabs the item is in."
+    "tei.config.tooltip.ui.show_creative_tab_names": "Item tooltips list the creative tabs the item is in.",
+    "tei.slot.not_consumed":  "Not consumed"
 }

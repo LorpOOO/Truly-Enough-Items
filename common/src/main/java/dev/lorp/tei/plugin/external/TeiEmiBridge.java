@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
@@ -41,8 +40,19 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TeiEmiBridge {
    public static final EmiRecipeManager MANAGER = new Manager();
-   private static final Map<TeiDisplay, EmiRecipe> RECIPES = Collections.synchronizedMap(new WeakHashMap<>());
-   private static final Map<TeiCategory, EmiRecipeCategory> CATEGORIES = Collections.synchronizedMap(new WeakHashMap<>());
+   // Adapters for the current index only. (A WeakHashMap would never let go: each adapter holds its display, its key.)
+   private static Object cacheOwner;
+   private static final Map<TeiDisplay, EmiRecipe> RECIPES = new java.util.IdentityHashMap<>();
+   private static final Map<TeiCategory, EmiRecipeCategory> CATEGORIES = new java.util.IdentityHashMap<>();
+
+   private static synchronized void checkOwner() {
+      RecipeIndex now = IndexManager.get();
+      if (cacheOwner != now) {
+         cacheOwner = now;
+         RECIPES.clear();
+         CATEGORIES.clear();
+      }
+   }
 
    private TeiEmiBridge() {
    }
@@ -50,7 +60,14 @@ public final class TeiEmiBridge {
    /** The EMI view of a TEI display: the original recipe for EMI-plugin displays, an adapter otherwise. */
    public static EmiRecipe recipe(TeiDisplay d) {
       EmiRecipe own = WidgetDisplay.emiRecipeOf(d);
-      return own != null ? own : RECIPES.computeIfAbsent(d, DisplayRecipe::new);
+      if (own != null) {
+         return own;
+      }
+
+      synchronized (TeiEmiBridge.class) {
+         checkOwner();
+         return RECIPES.computeIfAbsent(d, DisplayRecipe::new);
+      }
    }
 
    /** The EMI category for a TEI category: the plugin's own category when an EMI plugin made it, an adapter otherwise. */
@@ -64,7 +81,10 @@ public final class TeiEmiBridge {
          }
       }
 
-      return CATEGORIES.computeIfAbsent(c, CategoryAdapter::new);
+      synchronized (TeiEmiBridge.class) {
+         checkOwner();
+         return CATEGORIES.computeIfAbsent(c, CategoryAdapter::new);
+      }
    }
 
    @Nullable

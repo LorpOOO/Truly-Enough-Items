@@ -134,23 +134,10 @@ public final class RecipeTree {
          return index.outputIndices(item);
       }
 
-      List<TeiDisplay> all = index.displays();
       List<TeiDisplay> rs = index.recipesFor(TreeKey.stack(key));
       it.unimi.dsi.fastutil.ints.IntArrayList out = new it.unimi.dsi.fastutil.ints.IntArrayList(rs.size());
-      it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay> pos = FLUID_POS.get(index);
-      if (pos == null) {
-         pos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>(all.size());
-         pos.defaultReturnValue(-1);
-
-         for (int i = 0; i < all.size(); i++) {
-            pos.put(all.get(i), i);
-         }
-
-         FLUID_POS.put(index, pos);
-      }
-
       for (TeiDisplay d : rs) {
-         int i = pos.getInt(d);
+         int i = index.positionOf(d);
          if (i >= 0) {
             out.add(i);
          }
@@ -159,8 +146,6 @@ public final class RecipeTree {
       return out.toIntArray();
    }
 
-   private static final Map<RecipeIndex, it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay>> FLUID_POS =
-      new com.google.common.collect.MapMaker().weakKeys().makeMap();
 
    @Nullable
    public static volatile java.util.function.Function<List<Object>, Object> slotPick;

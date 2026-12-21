@@ -53,6 +53,7 @@ public final class TeiClient {
       TeiConfig.SPEC.load(Services.PLATFORM.configDir().resolve("tei-client.toml"));
       RecipeTree.defaultRecipe = DefaultRecipes::get;
       LootData.onChange = IndexManager::markDirty;
+      dev.lorp.tei.core.StackPool.carry = TagTooltip::carry;
       dev.lorp.tei.api.TeiMenus.onReload = () -> {
          if (net.minecraft.client.Minecraft.getInstance().level != null) {
             IndexManager.markDirtyUnlessUnprepared();
@@ -134,6 +135,7 @@ public final class TeiClient {
 
    public static void onLoggingOut() {
       IndexManager.clear();
+      dev.lorp.tei.core.StackPool.clear();
       RecipeSyncWarning.onLeave();
       LootData.clear();
       dev.lorp.tei.api.TeiMenus.clear();

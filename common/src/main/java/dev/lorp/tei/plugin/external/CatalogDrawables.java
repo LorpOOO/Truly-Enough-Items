@@ -11,7 +11,17 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-final class CatalogDrawables {
+public final class CatalogDrawables {
+   /** For JEI internal classes some plugins construct directly (mezz.jei.library.gui.elements.DrawableBuilder). */
+   public static IDrawableBuilder builder(ResourceLocation texture, int u, int v, int width, int height) {
+      return new CatalogDrawables.Builder(texture, u, v, width, height);
+   }
+
+   /** For mezz.jei.common.gui.elements.DrawableAnimated. */
+   public static IDrawableAnimated animatedPublic(IDrawableStatic d, int ticksPerCycle, IDrawableAnimated.StartDirection dir, boolean inverted) {
+      return animated(d, ticksPerCycle, dir, inverted);
+   }
+
    private CatalogDrawables() {
    }
 

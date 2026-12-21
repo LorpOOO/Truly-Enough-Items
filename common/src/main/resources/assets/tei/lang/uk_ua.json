@@ -1927,5 +1927,6 @@
     "tei.config.ui.show_search_aliases": "Показувати пошукові псевдоніми",
     "tei.config.tooltip.ui.show_search_aliases": "Коли увімкнено розширені підказки (F3 + H), підказки предметів показують їхні пошукові псевдоніми.",
     "tei.config.ui.show_creative_tab_names": "Показувати вкладки творчого режиму",
-    "tei.config.tooltip.ui.show_creative_tab_names": "Підказки предметів показують вкладки творчого режиму, у яких є предмет."
+    "tei.config.tooltip.ui.show_creative_tab_names": "Підказки предметів показують вкладки творчого режиму, у яких є предмет.",
+    "tei.slot.not_consumed":  "Не витрачається"
 }

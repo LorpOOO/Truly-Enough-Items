@@ -421,6 +421,32 @@ public final class RecipeIndex {
       }
    }
 
+   // Position of each display in displays(), built on first use. Kept here, not in a static map keyed by the index: a
+   // weak-keyed static map kept the previous index's whole display set alive until its next write (one or two extra
+   // indexes' worth of displays after every rebuild).
+   private volatile it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay> positions;
+
+   public int positionOf(TeiDisplay d) {
+      it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<TeiDisplay> pos = this.positions;
+      if (pos == null) {
+         synchronized (this) {
+            pos = this.positions;
+            if (pos == null) {
+               List<TeiDisplay> all = this.displays;
+               pos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>(all.size());
+               pos.defaultReturnValue(-1);
+               for (int i = 0; i < all.size(); i++) {
+                  pos.put(all.get(i), i);
+               }
+
+               this.positions = pos;
+            }
+         }
+      }
+
+      return pos.getInt(d);
+   }
+
    public List<TeiDisplay> displays() {
       return this.displays;
    }

@@ -47,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 
 final class WidgetDisplay implements TeiDisplay {
    private static final Map<Class<?>, Boolean> PLAIN_SLOT_CLASSES = new ConcurrentHashMap<>();
+   private static final List<Component> NOT_CONSUMED = List.of(Component.translatable("tei.slot.not_consumed"));
    private final EmiRecipe recipe;
    private final TeiCategory category;
    private final ResourceLocation id;
@@ -61,9 +62,23 @@ final class WidgetDisplay implements TeiDisplay {
    private Object builtUi;
    private boolean freshUi;
    private final List<EmiRecipeDecorator> decorators;
-   private final List<Widget> widgets = new ArrayList<>();
-   private final List<TeiSlot> all = new ArrayList<>();
-   private final List<TeiSlot> visible = new ArrayList<>();
+   // EMI plugin widgets exist only while the display is on screen (see ensureWidgets): keeping them for all ~50,000 EMI
+   // recipes held their text, tooltips and stacks and was most of TEI's extra memory over EMI.
+   private List<Widget> widgets = new ArrayList<>();
+   private boolean live;
+   private float[] factChance;
+   private byte[] factFlags;
+   /** Fluid slots drawn by the plugin (x, y, w, h per entry) and their fluids, for fluidsAt without widgets. */
+   private int[] fluidBounds;
+   private List<List<TeiFluidStack>> fluidLists;
+   private static final int LIVE_LIMIT = 256;
+   private static final java.util.LinkedHashMap<WidgetDisplay, Boolean> LIVE = new java.util.LinkedHashMap<>(64, 0.75F, true);
+   // Working lists of the last build. Other threads (the recipe tree) read only the published copies, which a rebuild
+   // replaces once it has finished, so they never see a list change under them.
+   private List<TeiSlot> all = new ArrayList<>();
+   private List<TeiSlot> visible = new ArrayList<>();
+   private volatile List<TeiSlot> publishedAll = List.of();
+   private volatile List<TeiSlot> publishedVisible = List.of();
    private final Map<TeiSlot, SlotWidget> slotOf = new IdentityHashMap<>();
    private final Map<Widget, Boolean> teiDrawn = new IdentityHashMap<>();
    private final Map<Widget, Boolean> broken = new IdentityHashMap<>();
@@ -93,6 +108,7 @@ final class WidgetDisplay implements TeiDisplay {
    }
 
    List<Widget> emiWidgets() {
+      this.ensureWidgets();
       return this.widgets;
    }
 
@@ -131,6 +147,176 @@ final class WidgetDisplay implements TeiDisplay {
          this.fullHeight = true;
          this.build(this.naturalHeight);
       }
+
+      this.release();
+   }
+
+   /** Per-slot facts the recipe tree needs (chance, catalyst, not consumed), kept so it does not need the widgets. */
+   private void recordFacts() {
+      int n = this.all.size();
+      float[] chance = new float[n];
+      byte[] flags = new byte[n];
+
+      for (int i = 0; i < n; i++) {
+         TeiSlot slot = this.all.get(i);
+         SlotWidget sw = this.slotOf.get(slot);
+         chance[i] = 1.0F;
+         if (sw == null) {
+            continue;
+         }
+
+         try {
+            chance[i] = sw.getStack().getChance();
+         } catch (Throwable ignored) {
+         }
+
+         try {
+            if (sw.tei$isCatalyst()) {
+               flags[i] |= 1;
+            }
+         } catch (Throwable e) {
+            flags[i] |= 1;
+         }
+
+         if (slot.role() == TeiSlot.Role.INPUT) {
+            try {
+               for (Component c : WidgetTooltipImage.textOnly(sw.tei$slotTooltip())) {
+                  if (c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t) {
+                     String key = t.getKey().toLowerCase(java.util.Locale.ROOT);
+                     if (key.endsWith("notconsumed") || key.endsWith("not_consumed")) {
+                        flags[i] |= 2;
+                     }
+                  }
+               }
+            } catch (Throwable ignored) {
+            }
+         }
+
+         flags[i] |= 4;
+      }
+
+      this.factChance = chance;
+      this.factFlags = flags;
+      List<int[]> bounds = new ArrayList<>();
+      List<List<TeiFluidStack>> fluids = new ArrayList<>();
+      for (Widget w : this.widgets) {
+         if (w instanceof SlotWidget sw && !this.teiDrawn.containsKey(sw)) {
+            try {
+               List<TeiFluidStack> f = sw.getStack() == null ? null : fluidsOf(sw.getStack());
+               if (f != null) {
+                  Bounds b = sw.getBounds();
+                  bounds.add(new int[]{b.x(), b.y(), b.width(), b.height()});
+                  fluids.add(List.copyOf(f));
+               }
+            } catch (Throwable ignored) {
+            }
+         }
+      }
+
+      if (fluids.isEmpty()) {
+         this.fluidBounds = null;
+         this.fluidLists = null;
+      } else {
+         int[] flat = new int[bounds.size() * 4];
+         for (int i = 0; i < bounds.size(); i++) {
+            System.arraycopy(bounds.get(i), 0, flat, i * 4, 4);
+         }
+
+         this.fluidBounds = flat;
+         this.fluidLists = List.copyOf(fluids);
+      }
+   }
+
+   private int factIndex(TeiSlot slot) {
+      List<TeiSlot> slots = this.publishedAll;
+      float[] chance = this.factChance;
+      byte[] flags = this.factFlags;
+      int n = chance == null || flags == null ? 0 : Math.min(slots.size(), Math.min(chance.length, flags.length));
+      for (int i = 0; i < n; i++) {
+         if (slots.get(i) == slot) {
+            return i;
+         }
+      }
+
+      return -1;
+   }
+
+   /** Drops the widgets; slots and facts stay. A list handed out by emiWidgets() is left intact for its holder. */
+   private void release() {
+      if (this.live) {
+         this.recordFacts();
+      }
+
+      this.widgets = new ArrayList<>();
+      this.slotOf.clear();
+      this.teiDrawn.clear();
+      this.broken.clear();
+      this.builtUi = null;
+      this.cachedX = Integer.MIN_VALUE;
+      this.cached = WidgetTooltipImage.Parts.EMPTY;
+      this.live = false;
+   }
+
+   /**
+    * Builds the widgets again when the display is drawn or used, keeping the slot objects the index and the recipe tree
+    * already hold when the layout is unchanged. The last {@link #LIVE_LIMIT} displays used keep their widgets.
+    */
+   private boolean ensureWidgets() {
+      if (!this.live && !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+         // Plugins' addWidgets is only safe on the render thread; off it (index build, recipe tree) callers use the facts.
+         return false;
+      }
+
+      if (!this.live) {
+         List<TeiSlot> oldAll = new ArrayList<>(this.all);
+         List<TeiSlot> oldVisible = new ArrayList<>(this.visible);
+         this.build(this.height);
+         this.keepSlots(oldAll, oldVisible);
+      }
+
+      WidgetDisplay evict = null;
+      synchronized (LIVE) {
+         LIVE.put(this, Boolean.TRUE);
+         if (LIVE.size() > LIVE_LIMIT) {
+            java.util.Iterator<WidgetDisplay> it = LIVE.keySet().iterator();
+            evict = it.next();
+            it.remove();
+         }
+      }
+
+      if (evict != null && evict != this) {
+         evict.release();
+      }
+
+      return true;
+   }
+
+   private void keepSlots(List<TeiSlot> oldAll, List<TeiSlot> oldVisible) {
+      if (oldAll.isEmpty() || oldAll.size() != this.all.size() || oldVisible.size() != this.visible.size()) {
+         return;
+      }
+
+      for (int i = 0; i < oldAll.size(); i++) {
+         TeiSlot a = oldAll.get(i);
+         TeiSlot b = this.all.get(i);
+         if (a.x() != b.x() || a.y() != b.y() || a.role() != b.role() || a.large() != b.large()) {
+            return;
+         }
+      }
+
+      Map<TeiSlot, TeiSlot> same = new IdentityHashMap<>();
+      for (int i = 0; i < oldAll.size(); i++) {
+         same.put(this.all.get(i), oldAll.get(i));
+      }
+
+      Map<TeiSlot, SlotWidget> slotOf = new IdentityHashMap<>();
+      this.slotOf.forEach((k, v) -> slotOf.put(same.getOrDefault(k, k), v));
+      this.all = oldAll;
+      this.visible = oldVisible;
+      this.publishedAll = oldAll;
+      this.publishedVisible = oldVisible;
+      this.slotOf.clear();
+      this.slotOf.putAll(slotOf);
    }
 
    private void dropCachedUi() {
@@ -201,9 +387,10 @@ final class WidgetDisplay implements TeiDisplay {
    private void build(int buildHeight) {
       this.height = buildHeight;
       this.gridFill = -1;
+      this.live = true;
       this.widgets.clear();
-      this.all.clear();
-      this.visible.clear();
+      this.all = new ArrayList<>();
+      this.visible = new ArrayList<>();
       this.slotOf.clear();
       this.teiDrawn.clear();
       this.broken.clear();
@@ -254,6 +441,9 @@ final class WidgetDisplay implements TeiDisplay {
       } else {
          this.fallbackSlots();
       }
+
+      this.publishedAll = this.all;
+      this.publishedVisible = this.visible;
    }
 
    private void indexSlots() {
@@ -318,7 +508,15 @@ final class WidgetDisplay implements TeiDisplay {
                   ItemStack is = s.getItemStack();
                   if (!is.isEmpty()) {
                      long amount = safeStacks(ing).size() > 1 ? ing.getAmount() : s.getAmount();
-                     items.add(is.copyWithCount((int)Math.max(1L, Math.min(2147483647L, amount))));
+                     // ItemEmiStack.getItemStack() returns a new stack each call: set the count on it instead of copying
+                     // again. Other EmiStack classes (other mods') may return a stack they keep, so those are still copied.
+                     int count = (int)Math.max(1L, Math.min(2147483647L, amount));
+                     if (s.getClass() == dev.emi.emi.api.stack.ItemEmiStack.class) {
+                        is.setCount(count);
+                        items.add(is);
+                     } else {
+                        items.add(is.copyWithCount(count));
+                     }
                   } else {
                      onlyItems = false;
                      if (s instanceof FluidEmiStack) {
@@ -382,7 +580,7 @@ final class WidgetDisplay implements TeiDisplay {
       for (EmiStack s : safeStacks(ing)) {
          ItemStack is = s.getItemStack();
          if (!is.isEmpty()) {
-            items.add(is.copy());
+            items.add(s.getClass() == dev.emi.emi.api.stack.ItemEmiStack.class ? is : is.copy());
          } else {
             Object var6 = s.getKey();
             if (var6 instanceof Fluid) {
@@ -557,12 +755,12 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public List<TeiSlot> slots() {
-      return this.all;
+      return this.publishedAll;
    }
 
    @Override
    public List<TeiSlot> renderSlots() {
-      return this.visible;
+      return this.publishedVisible;
    }
 
    @Override
@@ -599,6 +797,23 @@ final class WidgetDisplay implements TeiDisplay {
    @Nullable
    @Override
    public List<TeiFluidStack> fluidsAt(int relX, int relY) {
+      if (!this.live || !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+         int[] b = this.fluidBounds;
+         List<List<TeiFluidStack>> f = this.fluidLists;
+         if (b != null && f != null) {
+            for (int i = f.size() - 1; i >= 0; i--) {
+               int x = b[i * 4];
+               int y = b[i * 4 + 1];
+               if (relX >= x && relY >= y && relX < x + b[i * 4 + 2] && relY < y + b[i * 4 + 3]) {
+                  return f.get(i);
+               }
+            }
+         }
+
+         return null;
+      }
+
+      this.ensureWidgets();
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Object var5 = this.widgets.get(i);
          if (var5 instanceof SlotWidget) {
@@ -633,6 +848,15 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public boolean catalystMark(TeiSlot slot) {
+      if (!this.live) {
+         int i = this.factIndex(slot);
+         if (i >= 0 && this.factFlags != null && (this.factFlags[i] & 4) != 0) {
+            return (this.factFlags[i] & 1) != 0;
+         }
+
+         return TeiDisplay.super.catalystMark(slot);
+      }
+
       SlotWidget sw = this.slotOf.get(slot);
       if (sw == null) {
          return TeiDisplay.super.catalystMark(slot);
@@ -720,6 +944,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
+      this.ensureWidgets();
       int want = this.currentHeight();
       if (want != this.height) {
          this.build(want);
@@ -788,6 +1013,11 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public float chance(TeiSlot slot) {
+      if (!this.live) {
+         int i = this.factIndex(slot);
+         return i >= 0 && this.factChance != null ? this.factChance[i] : 1.0F;
+      }
+
       SlotWidget sw = this.slotOf.get(slot);
       if (sw == null) {
          return 1.0F;
@@ -802,6 +1032,13 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public List<Component> slotTooltip(TeiSlot slot) {
+      if (!this.live) {
+         // Without widgets only the "not consumed" note is known (the recipe tree reads it); screens draw the display,
+         // which builds the widgets, before they ask for slot tooltips.
+         int i = this.factIndex(slot);
+         return i >= 0 && this.factFlags != null && (this.factFlags[i] & 2) != 0 ? NOT_CONSUMED : List.of();
+      }
+
       SlotWidget sw = this.slotOf.get(slot);
       if (sw == null) {
          return List.of();
@@ -815,6 +1052,7 @@ final class WidgetDisplay implements TeiDisplay {
    }
 
    private WidgetTooltipImage.Parts tooltipAt(int relX, int relY) {
+      this.ensureWidgets();
       long now = System.currentTimeMillis();
       if (relX == this.cachedX && relY == this.cachedY && now - this.cachedAt < 50L) {
          return this.cached;
@@ -896,6 +1134,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public void mouseReleased(double relX, double relY, int button) {
+      this.ensureWidgets();
       double[] m = screenMouse();
 
       for (Widget w : this.widgets) {
@@ -911,6 +1150,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public boolean keyPressed(int key, int scan, int mods) {
+      this.ensureWidgets();
       for (Widget w : this.widgets) {
          GuiEventListener l = ldlibListener(w);
          if (l != null) {
@@ -928,6 +1168,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public boolean mouseClicked(double relX, double relY, int button) {
+      this.ensureWidgets();
       int rx = (int)Math.floor(relX);
       int ry = (int)Math.floor(relY);
 
@@ -982,6 +1223,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public boolean mouseScrolled(double relX, double relY, double delta) {
+      this.ensureWidgets();
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Widget w = this.widgets.get(i);
          GuiEventListener ldlib = ldlibListener(w);
@@ -1024,6 +1266,7 @@ final class WidgetDisplay implements TeiDisplay {
 
    @Override
    public void mouseDragged(double relX, double relY, int button, double dx, double dy) {
+      this.ensureWidgets();
       for (int i = this.widgets.size() - 1; i >= 0; i--) {
          Widget w = this.widgets.get(i);
          GuiEventListener ldlib = ldlibListener(w);
