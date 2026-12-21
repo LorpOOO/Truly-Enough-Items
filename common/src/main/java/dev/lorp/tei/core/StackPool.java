@@ -19,6 +19,9 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class StackPool {
    private static final ConcurrentHashMap<Key, ItemStack> POOL = new ConcurrentHashMap<>();
+   // One list per distinct sequence of shared stacks: the same tag or output list appears in hundreds of slots, and each
+   // used to carry its own array (about 70 MB of ItemStack[] on the Fallen Eden pack).
+   private static final ConcurrentHashMap<ListKey, Interned> LISTS = new ConcurrentHashMap<>();
 
    private StackPool() {
    }
@@ -59,7 +62,25 @@ public final class StackPool {
          out[i] = intern(stacks.get(i));
       }
 
-      return new Interned(out);
+      Interned made = new Interned(out);
+      Interned prev = LISTS.putIfAbsent(new ListKey(out), made);
+      return prev != null ? prev : made;
+   }
+
+   private static final ConcurrentHashMap<net.minecraft.network.chat.Component, net.minecraft.network.chat.Component> NOTES = new ConcurrentHashMap<>();
+
+   /** One instance per distinct slot note ("Not consumed", "25%", ...); notes are only ever copied before styling. */
+   public static net.minecraft.network.chat.Component internNote(net.minecraft.network.chat.Component c) {
+      try {
+         net.minecraft.network.chat.Component prev = NOTES.putIfAbsent(c, c);
+         return prev != null ? prev : c;
+      } catch (Throwable t) {
+         return c;
+      }
+   }
+
+   public static int lists() {
+      return LISTS.size();
    }
 
    /** Lets the client move per-list knowledge (the tag a slot list stands for) from a plugin's list to the interned one. */
@@ -79,6 +100,44 @@ public final class StackPool {
 
    public static void clear() {
       POOL.clear();
+      LISTS.clear();
+      NOTES.clear();
+   }
+
+   /** A list of shared stacks, compared by element identity (the elements are already interned). */
+   private static final class ListKey {
+      private final ItemStack[] stacks;
+      private final int hash;
+
+      ListKey(ItemStack[] stacks) {
+         this.stacks = stacks;
+         int h = 1;
+         for (ItemStack s : stacks) {
+            h = 31 * h + System.identityHashCode(s);
+         }
+
+         this.hash = h;
+      }
+
+      @Override
+      public int hashCode() {
+         return this.hash;
+      }
+
+      @Override
+      public boolean equals(Object o) {
+         if (!(o instanceof ListKey k) || k.hash != this.hash || k.stacks.length != this.stacks.length) {
+            return false;
+         }
+
+         for (int i = 0; i < this.stacks.length; i++) {
+            if (this.stacks[i] != k.stacks[i]) {
+               return false;
+            }
+         }
+
+         return true;
+      }
    }
 
    private static final class Key {

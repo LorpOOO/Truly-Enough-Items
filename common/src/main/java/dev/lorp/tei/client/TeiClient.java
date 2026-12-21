@@ -229,6 +229,14 @@ public final class TeiClient {
 
    private static void onIndexSwap() {
       RecipeTransfer.clearCache();
+      ItemListOverlay.INSTANCE.forgetIndex();
+      Craftables.forgetIndex();
+      DefaultRecipes.forgetIndex();
+      try {
+         dev.lorp.tei.plugin.external.TeiEmiBridge.onIndexSwap();
+      } catch (Throwable ignored) {
+      }
+
       Minecraft mc = Minecraft.getInstance();
       if (mc.level != null) {
          Favorites.ensureLoaded(mc.level.registryAccess());

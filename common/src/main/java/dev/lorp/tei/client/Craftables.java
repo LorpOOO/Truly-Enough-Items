@@ -39,6 +39,10 @@ public final class Craftables {
    private Craftables() {
    }
 
+   public static void forgetIndex() {
+      lastIndex = null;
+   }
+
    public static void reset() {
       cached = List.of();
       lastSignature = Long.MIN_VALUE;

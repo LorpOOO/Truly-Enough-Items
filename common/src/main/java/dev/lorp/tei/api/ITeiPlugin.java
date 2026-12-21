@@ -20,6 +20,13 @@ public interface ITeiPlugin {
    default void clear() {
    }
 
+   /**
+    * The index holding this plugin's displays was let go ahead of a rebuild (the heap is short). Drop references to the
+    * displays handed to {@link TeiRegistry#addDisplay} so they can be freed; the next prepare and register make new ones.
+    */
+   default void releaseDisplays() {
+   }
+
    default int priority() {
       return 0;
    }

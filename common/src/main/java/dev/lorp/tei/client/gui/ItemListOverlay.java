@@ -317,6 +317,26 @@ public final class ItemListOverlay {
          && s.leftPos + s.imageWidth <= screen.width;
    }
 
+   /** Drops what was worked out from the previous index, so nothing here keeps it alive after a swap. */
+   public void forgetIndex() {
+      this.baseFor = null;
+      this.groupsFor = null;
+      this.groupsVersion = -1;
+      this.searchedIndex = null;
+      this.searchMatches = null;
+      this.searchedFor = null;
+      this.matcherIndex = null;
+      this.matcherFor = null;
+      this.matcher = s -> true;
+      this.viewCache.clear();
+      this.viewCacheVisible = null;
+      this.frameButtons.clear();
+      this.frameButtonsAt = -1L;
+      this.showCraftStack = null;
+      this.showCraftRecipe = null;
+      this.showCraftIndex = null;
+   }
+
    public void reset() {
       this.screen = null;
       this.active = false;

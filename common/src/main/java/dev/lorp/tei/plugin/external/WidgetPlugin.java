@@ -102,7 +102,7 @@ public final class WidgetPlugin extends SlicedBridge {
    private volatile List<TeiDisplay> displays = List.of();
    private final Map<ResourceLocation, EmiRecipeCategory> emiCategories = new LinkedHashMap<>();
    private final Map<EmiRecipeCategory, List<EmiIngredient>> workstations = new LinkedHashMap<>();
-   private final List<EmiRecipe> recipes = new ArrayList<>();
+   private final ArrayList<EmiRecipe> recipes = new ArrayList<>();
    private final Map<EmiRecipe, String> owner = new IdentityHashMap<>();
    private final List<Predicate<EmiRecipe>> removals = new ArrayList<>();
    private final List<Entry<String, Consumer<Consumer<EmiRecipe>>>> deferred = new ArrayList<>();
@@ -539,6 +539,11 @@ public final class WidgetPlugin extends SlicedBridge {
    }
 
    @Override
+   public void releaseDisplays() {
+      this.displays = List.of();
+   }
+
+   @Override
    public void clear() {
       this.job = null;
       this.regSteps = null;
@@ -963,6 +968,12 @@ public final class WidgetPlugin extends SlicedBridge {
          EmiRecipes.manager = new EmiRecipes.Manager(new ArrayList<>(WidgetPlugin.this.emiCategories.values()), ws, this.all);
          WidgetPlugin.this.categories = List.copyOf(this.outCats);
          WidgetPlugin.this.displays = List.copyOf(this.out);
+         // Every recipe EMI plugins registered, the ones skipped as shown elsewhere too (Create's 11,000 JEI-covered
+         // recipes on Fallen Eden): only sorting them needed the list. The kept ones live on in their displays and in
+         // EmiRecipes.manager; the next prepare registers all of them again.
+         WidgetPlugin.this.recipes.clear();
+         WidgetPlugin.this.recipes.trimToSize();
+         WidgetPlugin.this.owner.clear();
          Map<ResourceLocation, List<ItemStack>> foreign = new LinkedHashMap<>();
          WidgetPlugin.this.workstations.forEach((ec, ings) -> {
             TeiCategory c = ec == null ? null : this.builtIn.get(ec.getId());

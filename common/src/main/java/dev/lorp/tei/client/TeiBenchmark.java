@@ -156,7 +156,8 @@ public final class TeiBenchmark {
             break;
          case 1:
             if (rebuilds > 0) {
-               if (IndexManager.isBuilding()) {
+               // Dirty but not started yet counts as busy: builds start after a short settle delay.
+               if (IndexManager.isBuilding() || IndexManager.isDirty() || IndexManager.get().displays().isEmpty()) {
                   return;
                }
 

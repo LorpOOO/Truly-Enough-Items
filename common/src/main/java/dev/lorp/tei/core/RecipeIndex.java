@@ -59,6 +59,15 @@ public final class RecipeIndex {
    private volatile int workstationCacheVersion = Integer.MIN_VALUE;
 
    private RecipeIndex(List<TeiCategory> categories, List<TeiDisplay> displays, List<ItemStack> itemList) {
+      this(categories, displays, itemList, null);
+   }
+
+   /** The same item list and search, without recipes: what stays shown while a rebuild runs on a full heap. */
+   public RecipeIndex withoutRecipes() {
+      return new RecipeIndex(List.of(), List.of(), this.itemList, this.search);
+   }
+
+   private RecipeIndex(List<TeiCategory> categories, List<TeiDisplay> displays, List<ItemStack> itemList, @Nullable SearchIndex search) {
       this.categories = categories;
       this.displays = displays;
       this.itemList = itemList;
@@ -96,7 +105,7 @@ public final class RecipeIndex {
       }
 
       this.workstationOf = ws;
-      this.search = new SearchIndex(itemList);
+      this.search = search != null ? search : new SearchIndex(itemList);
       this.tree = new RecipeTree(this);
    }
 

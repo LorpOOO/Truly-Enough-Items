@@ -344,6 +344,12 @@ public final class CatalogPlugin extends SlicedBridge {
    }
 
    @Override
+   public void releaseDisplays() {
+      this.displays = List.of();
+      snapshot = null;
+   }
+
+   @Override
    public void clear() {
       this.abortJob();
       clearIngredientState(true);

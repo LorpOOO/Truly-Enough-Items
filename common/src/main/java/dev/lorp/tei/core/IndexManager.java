@@ -98,6 +98,12 @@ public final class IndexManager {
          dirtyReason = caller();
       }
 
+      // A build that started without a usable index on screen (join, or the old one let go) is about to be replaced by the
+      // build this data asks for: start over now instead of finishing it first (one build instead of two after /reload).
+      if ((pending != null || building) && !hasFullIndex() && restarts < 2 && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) {
+         cancelBuild("new " + (dirtyReason.isEmpty() ? "data" : dirtyReason) + " data");
+      }
+
       dirty = true;
       dirtyAt = System.nanoTime();
    }
@@ -143,7 +149,139 @@ public final class IndexManager {
       recipesSinceJoin = false;
    }
 
+   // ---- recipe syncs and the memory a rebuild needs
+   // Recipes the current index was built from, and those the running build started from (0 = unknown).
+   private static long builtStamp;
+   private static long buildingStamp;
+   private static int restarts;
+   private static final boolean RELEASE_ALWAYS = Boolean.getBoolean("tei.releaseOnRebuild");
+
+   /**
+    * A fingerprint of the client's recipes: their network encoding, hashed. A server that sends the same recipes again
+    * (some do, right after join) then costs no rebuild.
+    */
+   static long recipeStamp(Minecraft mc) {
+      try {
+         if (mc.level == null) {
+            return 0L;
+         }
+
+         net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
+            io.netty.buffer.Unpooled.buffer(1 << 16), mc.level.registryAccess()
+         );
+         java.util.zip.CRC32C crc = new java.util.zip.CRC32C();
+         long n = 0L;
+         try {
+            for (net.minecraft.world.item.crafting.RecipeHolder<?> h : mc.level.getRecipeManager().getRecipes()) {
+               net.minecraft.world.item.crafting.RecipeHolder.STREAM_CODEC.encode(buf, h);
+               n++;
+               if (buf.readableBytes() > 1 << 15) {
+                  crc.update(buf.nioBuffer());
+                  buf.clear();
+               }
+            }
+
+            crc.update(buf.nioBuffer());
+         } finally {
+            buf.release();
+         }
+
+         return n << 32 ^ crc.getValue() | 1L;
+      } catch (Throwable t) {
+         return System.nanoTime() | 1L;
+      }
+   }
+
+   private static boolean hasFullIndex() {
+      return current != RecipeIndex.EMPTY && !itemsOnly && !current.displays().isEmpty();
+   }
+
+   private static void cancelBuild(String why) {
+      IndexManager.Build b = pending;
+      GENERATION.incrementAndGet();
+      pending = null;
+      building = false;
+      restarts++;
+      if (b != null && b.sample) {
+         IndexTimings.stopSampling();
+      }
+
+      TrulyEnoughItems.LOGGER.info("[TEI] Index build {} stopped: {}; it starts again", buildCount, why);
+   }
+
+   /** Heap in use without the young generation's eden (mostly garbage that the next young GC frees). */
+   private static long heapInUse() {
+      long used = 0L;
+      boolean any = false;
+
+      try {
+         for (java.lang.management.MemoryPoolMXBean p : java.lang.management.ManagementFactory.getMemoryPoolMXBeans()) {
+            if (p.getType() == java.lang.management.MemoryType.HEAP && !p.getName().contains("Eden")) {
+               used += p.getUsage().getUsed();
+               any = true;
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+
+      Runtime rt = Runtime.getRuntime();
+      return any ? used : rt.totalMemory() - rt.freeMemory();
+   }
+
+   /**
+    * Lets the current index go before a rebuild when the heap could not hold it and the new one together: the item list
+    * stays, recipes come back with the new index. Without this a 4 GB client froze in back-to-back full GCs on the second
+    * build after join.
+    */
+   private static void releaseForRebuild() {
+      if (!hasFullIndex()) {
+         return;
+      }
+
+      RecipeIndex old = current;
+      long max = Runtime.getRuntime().maxMemory();
+      long used = heapInUse();
+      // The new index plus what building it allocates; G1 also needs room to evacuate young objects.
+      long need = Math.max(1024L << 20, old.displays().size() * 16000L);
+      if (RELEASE_ALWAYS || max - used < need) {
+         current = old.withoutRecipes();
+         itemsOnly = true;
+         itemsOnlyGen = GENERATION.get() + 1;
+
+         for (ITeiPlugin p : PluginManager.plugins()) {
+            try {
+               p.releaseDisplays();
+            } catch (Throwable t) {
+               TrulyEnoughItems.LOGGER.warn("[TEI] Plugin {} failed to release its displays", p.id(), t);
+            }
+         }
+
+         TrulyEnoughItems.LOGGER.info(
+            "[TEI] {} MB of {} MB heap in use: the recipe index is let go while it rebuilds (a second one needs about {} MB)",
+            used >> 20, max >> 20, need >> 20
+         );
+         fireSwap();
+      }
+   }
+
    public static void onRecipes() {
+      Minecraft mc = Minecraft.getInstance();
+      boolean inBuild = pending != null || building;
+      if (inBuild || hasFullIndex()) {
+         long t = System.nanoTime();
+         long stamp = recipeStamp(mc);
+         long ms = (System.nanoTime() - t) / 1000000L;
+         if (stamp == (inBuild ? buildingStamp : builtStamp)) {
+            TrulyEnoughItems.LOGGER.info("[TEI] Recipe sync with the same recipes as the {}: no rebuild ({} ms to compare)", inBuild ? "build in progress" : "index", ms);
+            return;
+         }
+
+         if (inBuild && !hasFullIndex() && restarts < 2) {
+            // Nothing usable is shown yet: finishing this build would only show recipes that are about to be replaced.
+            cancelBuild("the server sent changed recipes");
+         }
+      }
+
       if (!dirty) {
          dirtyReason = "recipes";
       }
@@ -199,6 +337,9 @@ public final class IndexManager {
       failedBuilds = 0;
       joinHold = false;
       recipesSinceJoin = false;
+      builtStamp = 0L;
+      buildingStamp = 0L;
+      restarts = 0;
 
       for (ITeiPlugin p : PluginManager.plugins()) {
          try {
@@ -237,6 +378,7 @@ public final class IndexManager {
 
          if (background == null || background.isDone()) {
             dirty = false;
+            releaseForRebuild();
             start(mc);
             slice(mc);
          }
@@ -267,7 +409,9 @@ public final class IndexManager {
       building = true;
       TrulyEnoughItems.LOGGER.info("[TEI] Index build {} started (requested by {})", ++buildCount, dirtyReason.isEmpty() ? "?" : dirtyReason);
       dirtyReason = "";
+      buildingStamp = recipeStamp(mc);
       pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), enabledPlugins());
+      pending.stamp = buildingStamp;
    }
 
    private static List<ITeiPlugin> enabledPlugins() {
@@ -497,6 +641,7 @@ public final class IndexManager {
       RecipeManager recipes = b.recipes;
       RegistryAccess access = b.access;
       long t0 = b.t0;
+      long stamp = b.stamp;
       long buildStart = System.nanoTime();
       java.util.function.Predicate<dev.lorp.tei.api.TeiDisplay> removed = RecipeIndex.removalFilter;
       CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(
@@ -524,6 +669,8 @@ public final class IndexManager {
                      itemsOnly = false;
                      joinHold = false;
                      failedBuilds = 0;
+                     restarts = 0;
+                     builtStamp = stamp;
                      logSummary(index);
 
                      if (IndexTimings.itemListNs == 0L) {
@@ -534,7 +681,8 @@ public final class IndexManager {
                   }
                }
             }));
-      background = f;
+      // Not f itself: a finished future keeps its result, and that would keep this index alive after the next swap.
+      background = f.handle((r, e) -> null);
    }
 
    private static void refreshCreativeSearch(Minecraft mc, RegistryAccess access) {
@@ -609,6 +757,7 @@ public final class IndexManager {
       long pluginNs;
       boolean waitItems;
       long waitSince;
+      long stamp;
 
       Build(int gen, long t0, boolean sample, RecipeManager recipes, RegistryAccess access, List<ITeiPlugin> plugins) {
          this.gen = gen;
@@ -633,9 +782,9 @@ public final class IndexManager {
 
          Runtime rt = Runtime.getRuntime();
          TrulyEnoughItems.LOGGER.info(
-            "[TEI] Index ready in {} ms: {} displays, {} slots ({} stack refs, {} distinct shared stacks); heap in use {} MB of {} MB",
-            IndexTimings.sinceDirtyNs / 1000000L, index.displays().size(), slots, refs, StackPool.size(), (rt.totalMemory() - rt.freeMemory()) >> 20,
-            rt.maxMemory() >> 20
+            "[TEI] Index ready in {} ms: {} displays, {} slots ({} stack refs, {} distinct shared stacks, {} distinct lists); heap in use {} MB of {} MB",
+            new Object[]{IndexTimings.sinceDirtyNs / 1000000L, index.displays().size(), slots, refs, StackPool.size(), StackPool.lists(), heapInUse() >> 20,
+            rt.maxMemory() >> 20}
          );
       } catch (Throwable ignored) {
       }

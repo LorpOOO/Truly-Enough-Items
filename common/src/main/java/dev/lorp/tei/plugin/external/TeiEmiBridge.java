@@ -57,6 +57,13 @@ public final class TeiEmiBridge {
    private TeiEmiBridge() {
    }
 
+   /** Index swapped: drop the adapters of the previous one (they hold its displays). */
+   public static synchronized void onIndexSwap() {
+      cacheOwner = null;
+      RECIPES.clear();
+      CATEGORIES.clear();
+   }
+
    /** The EMI view of a TEI display: the original recipe for EMI-plugin displays, an adapter otherwise. */
    public static EmiRecipe recipe(TeiDisplay d) {
       EmiRecipe own = WidgetDisplay.emiRecipeOf(d);

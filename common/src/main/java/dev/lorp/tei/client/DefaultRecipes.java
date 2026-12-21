@@ -59,6 +59,10 @@ public final class DefaultRecipes {
       }
    }
 
+   public static synchronized void forgetIndex() {
+      packIndex = null;
+   }
+
    @org.jetbrains.annotations.Nullable
    public static ResourceLocation packDefault(Object key) {
       return key == null ? null : pack().get(key);

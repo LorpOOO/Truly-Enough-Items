@@ -20,7 +20,7 @@ public record TeiSlot(int x, int y, List<ItemStack> stacks, TeiSlot.Role role, b
       this.role = role;
       this.large = large;
       this.amount = amount;
-      this.note = note;
+      this.note = note == null ? null : dev.lorp.tei.core.StackPool.internNote(note);
       this.drawBack = drawBack;
    }
 
