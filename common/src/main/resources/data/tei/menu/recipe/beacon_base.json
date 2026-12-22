@@ -1,7 +1,7 @@
 {
   "category": "tei:beacon_base",
   "title": "tei.category.tei.beacon_base",
-  "icon": "minecraft:iron_block",
+  "icon": "minecraft:beacon",
   "width": 144,
   "order": 71,
   "workstations": ["minecraft:beacon"],

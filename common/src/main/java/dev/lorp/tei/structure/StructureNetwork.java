@@ -24,12 +24,20 @@ public final class StructureNetwork {
    private static CompletableFuture<List<StructureInfo>> analysisSource;
    private static long analysisFailedAt;
    private static final long RETRY_MS = 60000L;
-   private static final Executor ANALYZER = r -> {
-      Thread t = new Thread(r, "TEI-Structures");
-      t.setDaemon(true);
-      t.setPriority(1);
-      t.start();
-   };
+   private static final Executor ANALYZER = analyzer();
+
+   private static Executor analyzer() {
+      java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(
+         1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, "TEI-Structures");
+            t.setDaemon(true);
+            t.setPriority(1);
+            return t;
+         }
+      );
+      pool.allowCoreThreadTimeOut(true);
+      return pool;
+   }
 
    private StructureNetwork() {
    }

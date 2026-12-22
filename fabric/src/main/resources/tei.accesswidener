@@ -268,3 +268,5 @@ accessible field net/minecraft/world/item/BucketItem content Lnet/minecraft/worl
 accessible class net/minecraft/advancements/critereon/EntitySubPredicates$EntityHolderVariantPredicateType
 accessible class net/minecraft/advancements/critereon/EntitySubPredicates$EntityVariantPredicateType
 accessible field net/minecraft/world/item/AxeItem STRIPPABLES Ljava/util/Map;
+accessible field net/minecraft/client/KeyMapping ALL Ljava/util/Map;
+accessible field net/minecraft/client/KeyMapping MAP Ljava/util/Map;

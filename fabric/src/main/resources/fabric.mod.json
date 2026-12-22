@@ -3,7 +3,7 @@
   "id": "tei",
   "version": "${version}",
   "name": "Truly Enough Items",
-  "description": "A standalone, fast recipe viewer for NeoForge and Fabric. Works without JEI, REI or EMI.",
+  "description": "A fast recipe viewer that runs JEI and EMI plugins on its own, so every mod's recipes show up without either installed. It adds a recipe tree that plans whole crafting chains, plus built-in pages for loot tables, villager trades, ore generation, structures and effects. Every window can be restyled or created from a datapack.",
   "authors": [
     "Lorp_OOO"
   ],

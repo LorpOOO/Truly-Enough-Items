@@ -16,7 +16,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Holder;
@@ -79,7 +78,7 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
    public static final TeiCategory GRINDSTONE = cat(ResourceLocation.withDefaultNamespace("grindstone"), Items.GRINDSTONE, 116, 56, 51, Items.GRINDSTONE);
    public static final TeiCategory WORLD = cat(TrulyEnoughItems.id("world_interaction"), Items.GRASS_BLOCK, 125, 18, 60);
    public static final TeiCategory BEACON_PAYMENT = cat(TrulyEnoughItems.id("beacon_payment"), Items.BEACON, 144, 42, 70, Items.BEACON);
-   public static final TeiCategory BEACON_BASE = cat(TrulyEnoughItems.id("beacon_base"), Items.IRON_BLOCK, 144, 42, 71, Items.BEACON);
+   public static final TeiCategory BEACON_BASE = cat(TrulyEnoughItems.id("beacon_base"), Items.BEACON, 144, 42, 71, Items.BEACON);
    public static final TeiCategory OXIDIZING = cat(TrulyEnoughItems.id("oxidizing"), Items.WEATHERED_COPPER, 82, 18, 61);
 
    private static TeiCategory cat(ResourceLocation id, Item icon, int w, int h, int order, Item... ws) {

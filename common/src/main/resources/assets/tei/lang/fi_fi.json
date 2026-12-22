@@ -366,7 +366,6 @@
     "tag.item.fabric.hoes": "Kuokat",
     "tag.item.fabric.swords": "Miekat",
     "tag.item.fabric.shears": "Keritsimet",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "Asetukset",
     "jei.tooltip.show.recipes": "Näytä reseptit",
     "jei.tooltip.delete.item": "Paina poistaaksesi",

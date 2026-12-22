@@ -33,7 +33,7 @@ public final class FillButton {
       Transfer t = RecipeTransfer.find(display);
       boolean can = t != null && t.canCraft();
       int v = !can ? 24 : (hovered ? 12 : 0);
-      TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 24, v, 256, 256);
+      TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 0, v, 256, 256);
       if (t != null && t.buttonColor() != 0) {
          g.fill(bx + 1, by + 1, bx + 12, by + 12, t.buttonColor());
       }

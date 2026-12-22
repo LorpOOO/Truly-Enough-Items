@@ -217,11 +217,16 @@ public final class TeiConfigScreen extends Screen {
       this.group("general");
       this.bool("general.enabled", TeiConfig.SHOW_ITEM_LIST);
       this.enumRow("general.cheat_mode", TeiConfig.CHEAT_MODE);
-      this.enumRow("general.help_level", TeiConfig.HELP_LEVEL);
+      this.enumRow("general.help_level", TeiConfig.HELP_LEVEL, l -> l != TeiConfig.HelpLevel.VERBOSE);
       this.enumRow("general.index_source", TeiConfig.INDEX_SOURCE);
       this.bool("general.recipe_sync_warning", TeiConfig.RECIPE_SYNC_WARNING);
       this.sub("general.search");
-      this.enumRow("general.search_sidebar", TeiConfig.SEARCH_SIDEBAR);
+      this.add(
+         new TeiConfigScreen.EnumRow<>(
+            name("ui.search_bar_position"), tip("ui.search_bar_position"), TeiConfig::searchBarPosition, TeiConfig::setSearchBarPosition, e -> true
+         )
+      );
+      this.enumRow("general.search_sidebar", TeiConfig.SEARCH_SIDEBAR, TeiConfig::hasPages);
       this.enumRow("general.search_tooltip_by_default", TeiConfig.SEARCH_TOOLTIP_BY_DEFAULT);
       this.enumRow("general.search_mod_name_by_default", TeiConfig.SEARCH_MOD_NAME_BY_DEFAULT);
       this.enumRow("general.search_tags_by_default", TeiConfig.SEARCH_TAGS_BY_DEFAULT);
@@ -238,7 +243,7 @@ public final class TeiConfigScreen extends Screen {
       this.endSub();
       this.bool("ui.miscraft_prevention", TeiConfig.MISCRAFT_PREVENTION);
       this.enumRow("ui.fluid_unit", TeiConfig.FLUID_UNIT);
-      this.bool("ui.center_search_bar", TeiConfig.CENTER_SEARCH_BAR);
+      this.add(new TeiConfigScreen.BoolRow(name("ui.mirror_sidebars"), tip("ui.mirror_sidebars"), TeiConfig.MIRROR_SIDEBARS::get, TeiConfig::setMirrored));
       this.enumRow("ui.search_sidebar_focus", TeiConfig.SEARCH_SIDEBAR_FOCUS, t -> t != TeiConfig.SidebarType.CHESS);
       this.enumRow("ui.empty_search_sidebar_focus", TeiConfig.EMPTY_SEARCH_SIDEBAR_FOCUS, t -> t != TeiConfig.SidebarType.CHESS);
       this.enumRow("ui.config_button_visibility", TeiConfig.CONFIG_BUTTON_VISIBILITY);
@@ -303,6 +308,7 @@ public final class TeiConfigScreen extends Screen {
       this.bool("ui.smooth_scrolling", TeiConfig.SMOOTH_SCROLLING);
       this.intRow("ui.smooth_scroll_rate", TeiConfig.SMOOTH_SCROLL_RATE, 1, 90);
       this.enumRow("ui.bookmark_add_position", TeiConfig.BOOKMARK_ADD_POSITION);
+      this.bool("ui.show_folder_names", TeiConfig.SHOW_FOLDER_NAMES);
       this.add(new TeiConfigScreen.IdListRow(name("ui.craftables_categories"), tip("ui.craftables_categories"), TeiConfig.CRAFTABLES_CATEGORIES));
       this.bool("ui.cheat_to_hotbar", TeiConfig.CHEAT_TO_HOTBAR);
       this.bool("ui.show_search_aliases", TeiConfig.SHOW_SEARCH_ALIASES);
@@ -540,6 +546,7 @@ public final class TeiConfigScreen extends Screen {
    private void close() {
       TeiConfig.SPEC.save();
       TeiGlobalConfig.save();
+      ItemListOverlay.INSTANCE.refreshSearch();
       this.minecraft.setScreen(this.parent);
    }
 
@@ -742,6 +749,11 @@ public final class TeiConfigScreen extends Screen {
 
    public boolean mouseClicked(double mx, double my, int button) {
       if (this.activeBind != null) {
+         if (!dev.lorp.tei.client.TeiKeys.allowsMouse(this.activeBind, button)) {
+            this.activeBind = null;
+            return true;
+         }
+
          this.pushModifier(0);
          this.activeBind.setBind(this.activeBindOffset, TeiBind.mouse(button, this.activeModifiers));
          this.activeBind = null;

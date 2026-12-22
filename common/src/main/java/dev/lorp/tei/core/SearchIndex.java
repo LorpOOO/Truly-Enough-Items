@@ -7,7 +7,6 @@ import dev.lorp.tei.client.TeiTags;
 import dev.lorp.tei.platform.Services;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -357,11 +356,6 @@ public final class SearchIndex {
    }
 
    private static volatile Map<Item, String> creativeTabs;
-
-   public static void invalidateCreativeTabs() {
-      creativeTabs = null;
-      creativeTabNames = null;
-   }
 
    private static volatile Map<Item, List<Component>> creativeTabNames;
 

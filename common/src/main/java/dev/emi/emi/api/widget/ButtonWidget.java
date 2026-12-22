@@ -2,6 +2,7 @@ package dev.emi.emi.api.widget;
 
 import dev.emi.emi.EmiRenderHelper;
 import dev.emi.emi.runtime.EmiDrawContext;
+import dev.lorp.tei.client.gui.TeiDraw;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -53,7 +54,12 @@ public class ButtonWidget extends Widget {
       }
 
       context.enableDepthTest();
-      context.drawTexture(this.texture, this.x, this.y, this.u, v, this.width, this.height);
+      boolean ownSheet = this.texture.equals(EmiRenderHelper.BUTTONS);
+      boolean arrow = ownSheet && this.u < 24 && v < 36;
+      boolean moved = ownSheet && this.u >= 24 && this.u < 108;
+      int drawnU = arrow ? this.u + TeiDraw.ARROW_U : moved ? this.u - 24 : this.u;
+      int drawnV = arrow ? v + TeiDraw.ARROW_V : v;
+      context.drawTexture(this.texture, this.x, this.y, drawnU, drawnV, this.width, this.height);
    }
 
    @Override

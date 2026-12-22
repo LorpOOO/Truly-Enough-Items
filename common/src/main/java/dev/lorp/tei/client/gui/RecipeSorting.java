@@ -30,7 +30,7 @@ final class RecipeSorting {
    RecipeSorting(@Nullable Predicate<TeiDisplay> first) {
       this.first = first;
       if (TeiConfig.BOOKMARKED_RECIPES_FIRST.get()) {
-         for (Favorites.Entry e : Favorites.entries()) {
+         for (Favorites.Entry e : Favorites.allEntries()) {
             if (e.recipe() != null) {
                this.bookmarks.add(e.recipe());
             }

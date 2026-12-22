@@ -144,7 +144,11 @@ public class SlotWidget extends Widget {
       Bounds bounds = this.getBounds();
       int xOff = (bounds.width() - 16) / 2;
       int yOff = (bounds.height() - 16) / 2;
-      this.getStack().render(draw, bounds.x() + xOff, bounds.y() + yOff, delta);
+      this.getStack().render(draw, bounds.x() + xOff, bounds.y() + yOff, delta, this.tei$isResult() ? ~EmiIngredient.RENDER_INGREDIENT : -1);
+   }
+
+   protected boolean tei$isResult() {
+      return this.output || this.recipe != null;
    }
 
    public void drawOverlay(GuiGraphics draw, int mouseX, int mouseY, float delta) {

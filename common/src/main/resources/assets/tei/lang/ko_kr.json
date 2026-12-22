@@ -443,7 +443,6 @@
     "tag.item.fabric.hoes": "괭이",
     "tag.item.fabric.swords": "검",
     "tag.item.fabric.shears": "가위",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "JEI 구성",
     "jei.tooltip.show.recipes": "제작법 보기",
     "jei.tooltip.delete.item": "지우려면 클릭",

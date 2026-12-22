@@ -443,7 +443,6 @@
     "tag.item.fabric.hoes": "Azadas",
     "tag.item.fabric.swords": "Espadas",
     "tag.item.fabric.shears": "Tijeras",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "Configuración de JEI",
     "jei.tooltip.show.recipes": "Mostrar recetas",
     "jei.tooltip.delete.item": "Click para borrar",

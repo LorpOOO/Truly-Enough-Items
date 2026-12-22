@@ -443,7 +443,6 @@
     "tag.item.fabric.hoes": "Motyki",
     "tag.item.fabric.swords": "Miecze",
     "tag.item.fabric.shears": "Nożyce",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "Konfiguracja JEI",
     "jei.tooltip.show.recipes": "Pokaż receptury",
     "jei.tooltip.show.all.recipes.hotkey": "Naciśnij „%s”, aby pokazać wszystkie receptury.",

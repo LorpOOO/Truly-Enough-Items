@@ -19,12 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.Map.Entry;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public final class DefaultRecipes {
@@ -61,11 +58,6 @@ public final class DefaultRecipes {
 
    public static synchronized void forgetIndex() {
       packIndex = null;
-   }
-
-   @org.jetbrains.annotations.Nullable
-   public static ResourceLocation packDefault(Object key) {
-      return key == null ? null : pack().get(key);
    }
 
    private static synchronized Map<Object, ResourceLocation> pack() {

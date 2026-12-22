@@ -443,7 +443,6 @@
     "tag.item.fabric.hoes": "Enxadas",
     "tag.item.fabric.swords": "Espadas",
     "tag.item.fabric.shears": "Tesouras",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "Configurações do JEI",
     "jei.tooltip.show.recipes": "Mostrar receitas",
     "jei.tooltip.show.all.recipes.hotkey": "Pressione \"%s\" para mostrar todas as receitas.",

@@ -142,10 +142,10 @@ public final class RecipeScreen extends Screen {
       switch (t) {
          case BOOKMARK:
             boolean marked = Favorites.contains(new Favorites.Entry(bookmarkStack(d), d.id(), true));
-            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 84, ((marked ? 3 : 0) + (over ? 1 : 0)) * 12, 256, 256);
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 60, ((marked ? 3 : 0) + (over ? 1 : 0)) * 12, 256, 256);
             return over ? List.of(Component.translatable(marked ? "tei.button.unbookmark" : "tei.button.bookmark")) : null;
          case TREE:
-            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 36, v + (RecipeTreeScreen.isGoal(d) ? 36 : 0), 256, 256);
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 12, v + (RecipeTreeScreen.isGoal(d) ? 36 : 0), 256, 256);
             return over ? List.of(Component.translatable("tei.button.tree")) : null;
          case DEFAULT:
             DefaultRecipes.Status st = DefaultRecipes.status(d);
@@ -155,7 +155,7 @@ public final class RecipeScreen extends Screen {
                case PARTIAL -> 60;
                case FULL -> 36;
             };
-            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 48, v, 256, 256);
+            TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 24, v, 256, 256);
             return over ? heartTooltip(st, d) : null;
          case SCREENSHOT:
          default:
@@ -214,24 +214,9 @@ public final class RecipeScreen extends Screen {
          return false;
       }
 
-      int perPage = 32;
       Component note = Component.translatable("tei.recipes.alternatives", distinct.size());
-      List<TeiDisplay> pages = new ArrayList<>();
-      for (int start = 0; start < distinct.size(); start += perPage) {
-         List<ItemStack> chunk = distinct.subList(start, Math.min(distinct.size(), start + perPage));
-         int rows = (chunk.size() - 1) / 8 + 1;
-         dev.lorp.tei.api.SimpleDisplay.Builder b = dev.lorp.tei.api.SimpleDisplay.builder(VanillaPlugin.TAGS, TrulyEnoughItems.id(ALT_PREFIX + start / perPage))
-            .size(144, rows * 18 + 24)
-            .recipeTree(false)
-            .slot(TeiSlot.input(63, 0, List.copyOf(distinct)).withNote(note));
-         for (int i = 0; i < chunk.size(); i++) {
-            b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(chunk.get(i))).withNote(note));
-         }
-
-         pages.add(b.build());
-      }
-
-      boolean ok = show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, pages)), null);
+      TeiDisplay page = VanillaPlugin.tagDisplay(TrulyEnoughItems.id(ALT_PREFIX + 0), List.copyOf(distinct), note);
+      boolean ok = show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, List.of(page))), null);
       pickAlts = ok ? treeAlts : null;
       return ok;
    }
@@ -251,8 +236,50 @@ public final class RecipeScreen extends Screen {
          addFluidContents(list, shown, uses, index);
          Object key = uses ? null : dev.lorp.tei.core.TreeKey.of(shown);
          Predicate<TeiDisplay> isDefault = key == null ? null : d -> DefaultRecipes.isDefaultFor(d, key);
-         return show(group(list, index, isDefault), null);
+         return show(forLookup(group(list, index, isDefault), shown, uses), null);
       }
+   }
+
+   private static List<RecipeScreen.Group> forLookup(List<RecipeScreen.Group> groups, ItemStack shown, boolean uses) {
+      List<RecipeScreen.Group> out = new ArrayList<>(groups.size());
+      for (RecipeScreen.Group g : groups) {
+         List<TeiDisplay> list = new ArrayList<>(g.displays());
+         Set<TeiDisplay> narrowed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+         for (int i = 0; i < list.size(); i++) {
+            TeiDisplay d = list.get(i);
+            TeiDisplay n = d.forLookup(shown, uses);
+            if (n != d) {
+               list.set(i, n);
+               narrowed.add(n);
+            }
+         }
+
+         if (!narrowed.isEmpty()) {
+            Set<List<Object>> contents = new HashSet<>();
+            narrowed.forEach(n -> contents.add(contents(n)));
+            list.removeIf(d -> !narrowed.contains(d) && contents.contains(contents(d)));
+         }
+
+         out.add(narrowed.isEmpty() ? g : new RecipeScreen.Group(g.category(), List.copyOf(list)));
+      }
+
+      return out;
+   }
+
+   private static List<Object> contents(TeiDisplay d) {
+      List<Object> out = new ArrayList<>();
+      for (TeiSlot s : d.slots()) {
+         if (!s.stacks().isEmpty()) {
+            Set<Object> stacks = new HashSet<>();
+            for (ItemStack st : s.stacks()) {
+               stacks.add(List.of(st.getItem(), st.getComponentsPatch(), st.getCount()));
+            }
+
+            out.add(List.of(s.role(), stacks));
+         }
+      }
+
+      return out;
    }
 
    public static boolean openResolve(ItemStack stack, @Nullable TeiDisplay current) {
@@ -389,7 +416,7 @@ public final class RecipeScreen extends Screen {
 
    public static boolean openPinned(ResourceLocation recipe, ItemStack fallback) {
       TeiDisplay d = IndexManager.get().byRecipeId(recipe);
-      return d == null ? open(fallback, false) : show(group(List.of(d), IndexManager.get()), d);
+      return d == null ? open(fallback, false) : show(forLookup(group(List.of(d), IndexManager.get()), fallback, false), d);
    }
 
    private static void addFluidContents(List<TeiDisplay> list, ItemStack shown, boolean uses, RecipeIndex index) {
@@ -569,14 +596,21 @@ public final class RecipeScreen extends Screen {
    }
 
    private static final java.util.concurrent.atomic.AtomicInteger PREWARM_TOKEN = new java.util.concurrent.atomic.AtomicInteger();
-   private static final java.util.concurrent.ExecutorService PREWARM_POOL = java.util.concurrent.Executors.newFixedThreadPool(
-      Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1)), r -> {
-         Thread t = new Thread(r, "TEI Recipe Page Loader");
-         t.setDaemon(true);
-         t.setPriority(Thread.MIN_PRIORITY);
-         return t;
-      }
-   );
+   private static final java.util.concurrent.ExecutorService PREWARM_POOL = prewarmPool();
+
+   private static java.util.concurrent.ExecutorService prewarmPool() {
+      int n = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
+      java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(
+         n, n, 30L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, "TEI Recipe Page Loader");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+         }
+      );
+      pool.allowCoreThreadTimeOut(true);
+      return pool;
+   }
 
    private void prewarm() {
       int token = PREWARM_TOKEN.incrementAndGet();
@@ -709,7 +743,7 @@ public final class RecipeScreen extends Screen {
 
          for (int j = 0; j < pages.size(); j++) {
             for (RecipeScreen.Laid l : pages.get(j)) {
-               if (l.d == d) {
+               if (l.d == d || l.d.category() == d.category() && l.d.id() != null && l.d.id().equals(d.id())) {
                   this.setPage(this.tabPage, i, j);
                   return;
                }
@@ -790,6 +824,10 @@ public final class RecipeScreen extends Screen {
    }
 
    public void render(GuiGraphics g, int mx, int my, float pt) {
+      dev.lorp.tei.client.SmoothTextures.draw(() -> this.renderContents(g, mx, my, pt));
+   }
+
+   private void renderContents(GuiGraphics g, int mx, int my, float pt) {
       this.renderTransparentBackground(g);
       this.lastMx = mx;
       this.lastMy = my;
@@ -974,7 +1012,7 @@ public final class RecipeScreen extends Screen {
                } else if (b.type() == RecipeScreen.ButtonType.BOOKMARK) {
                   boolean marked = Favorites.contains(new Favorites.Entry(bookmarkStack(d), d.id(), true));
                   int state = (marked ? 3 : 0) + (over ? 1 : 0);
-                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 84, state * 12, 256, 256);
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 60, state * 12, 256, 256);
                   if (over) {
                      tooltip = List.of(Component.translatable(marked ? "tei.button.unbookmark" : "tei.button.bookmark"));
                   }
@@ -983,12 +1021,12 @@ public final class RecipeScreen extends Screen {
                      v += 36;
                   }
 
-                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 36, v, 256, 256);
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 12, v, 256, 256);
                   if (over) {
                      tooltip = List.of(Component.translatable("tei.button.tree"));
                   }
                } else if (b.type() == RecipeScreen.ButtonType.SCREENSHOT) {
-                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 60, v, 256, 256);
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 36, v, 256, 256);
                   if (over) {
                      tooltip = List.of(Component.translatable("tei.button.screenshot"));
                   }
@@ -1000,7 +1038,7 @@ public final class RecipeScreen extends Screen {
                      case PARTIAL -> 60;
                      case FULL -> 36;
                   };
-                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 48, v, 256, 256);
+                  TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 24, v, 256, 256);
                   if (over) {
                      tooltip = heartTooltip(st, d);
                   }
@@ -1286,7 +1324,7 @@ public final class RecipeScreen extends Screen {
    }
 
    private void arrow(GuiGraphics g, int bx, int by, int u, int mx, int my, boolean active) {
-      TeiDraw.button(g, bx, by, 12, 12, u, 0, in((double)mx, (double)my, bx, by, 12, 12), active);
+      TeiDraw.button(g, bx, by, 12, 12, TeiDraw.ARROW_U + u, TeiDraw.ARROW_V, in((double)mx, (double)my, bx, by, 12, 12), active);
    }
 
    private static List<Component> heartTooltip(DefaultRecipes.Status st, TeiDisplay d) {
@@ -1379,7 +1417,38 @@ public final class RecipeScreen extends Screen {
       return this.hoveredOutputOf;
    }
 
+   private boolean mouseBind(double mx, double my, int button) {
+      if (TeiKeys.matchesMouse(TeiKeys.PIN_TOOLTIP, button) && this.pinHoveredTooltip()) {
+         return true;
+      } else if (TeiKeys.matchesMouse(TeiKeys.EXPORT_CATEGORY, button)) {
+         this.confirmExportCategory();
+      } else if (TeiKeys.matchesMouse(TeiKeys.EXPORT_RECIPE, button) && this.recipeAt(mx, my) != null) {
+         this.click();
+         RecipeScreenshot.take(this.recipeAt(mx, my));
+      } else if (TeiKeys.matchesMouse(TeiKeys.PAUSE_CYCLING, button)) {
+         dev.lorp.tei.client.CycleClock.togglePause();
+      } else if (TeiKeys.matchesMouse(TeiKeys.NEXT_RECIPE_PAGE, button)) {
+         this.setPage(this.tabPage, this.tab, this.page + 1);
+      } else if (TeiKeys.matchesMouse(TeiKeys.PREVIOUS_RECIPE_PAGE, button)) {
+         this.setPage(this.tabPage, this.tab, this.page - 1);
+      } else if (TeiKeys.matchesMouse(TeiKeys.NEXT_CATEGORY, button)) {
+         this.setPage(this.tabPage, this.tab + 1, 0);
+      } else if (TeiKeys.matchesMouse(TeiKeys.PREVIOUS_CATEGORY, button)) {
+         this.setPage(this.tabPage, this.tab - 1, 0);
+      } else if (TeiKeys.matchesMouse(TeiKeys.DISPLAY_ALL_RECIPES, button) && !this.tabs.isEmpty()) {
+         openAll(this.tabs.get(this.tab).category);
+      } else {
+         return false;
+      }
+
+      return true;
+   }
+
    public boolean mouseClicked(double mx, double my, int button) {
+      if (button >= 2 && this.mouseBind(mx, my, button)) {
+         return true;
+      }
+
       if (this.pinned != null) {
          if (this.pinned.over(mx, my)) {
             ItemStack hs = this.hoveredStack;
@@ -1669,7 +1738,7 @@ public final class RecipeScreen extends Screen {
          this.draggingOut = false;
          if (wasDragging && l.d.id() != null) {
             if (ItemListOverlay.INSTANCE.isOverFavorites(mx, my)) {
-               Favorites.insert(new Favorites.Entry(bookmarkStack(l.d), l.d.id(), true), Favorites.entries().size());
+               Favorites.append(new Favorites.Entry(bookmarkStack(l.d), l.d.id(), true));
             } else if (mx < (double)(this.x - 22) || mx > (double)(this.x + this.backgroundWidth)) {
                PinnedRecipes.add(l.d.id(), (int)(mx - (this.pressX - (double)l.dx())), (int)(my - (this.pressY - (double)l.dy())));
             }
@@ -1864,7 +1933,14 @@ public final class RecipeScreen extends Screen {
       }
 
       TeiDisplay recipe = this.recipeAt((double)this.lastMx, (double)this.lastMy);
-      if (recipe != null && matches.test(TeiKeys.COPY_RECIPE_ID)) {
+      if (recipe != null && (matches.test(TeiKeys.CRAFT_HOVERED_RECIPE_ALL) || matches.test(TeiKeys.CRAFT_HOVERED_RECIPE))) {
+         int amount = matches.test(TeiKeys.CRAFT_HOVERED_RECIPE_ALL) ? Integer.MAX_VALUE : 1;
+         if (dev.lorp.tei.client.transfer.RecipeTransfer.perform(recipe, amount, dev.lorp.tei.client.transfer.Transfer.Destination.NONE)) {
+            this.click();
+         }
+
+         return true;
+      } else if (recipe != null && matches.test(TeiKeys.COPY_RECIPE_ID)) {
          this.click();
          String id = String.valueOf(recipe.id());
          this.minecraft.keyboardHandler.setClipboard(id);

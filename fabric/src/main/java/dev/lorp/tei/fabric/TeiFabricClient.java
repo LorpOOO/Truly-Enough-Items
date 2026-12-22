@@ -1,7 +1,6 @@
 package dev.lorp.tei.fabric;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import dev.lorp.tei.lootview.fabric.TeiLootFabric;
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.client.TeiClient;
 import dev.lorp.tei.client.TeiTags;
@@ -34,6 +33,7 @@ public final class TeiFabricClient implements ClientModInitializer {
    @Override
    public void onInitializeClient() {
       TeiClient.init();
+      FabricKeys.register();
       FabricClientNetwork.init();
       dev.lorp.tei.lootview.fabric.TeiLootFabricClient.init();
       int n = 0;

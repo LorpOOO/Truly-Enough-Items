@@ -365,7 +365,7 @@ public final class DisplayRenderer {
          g.pose().translate(0.0F, 0.0F, 200.0F);
          if (info.tag != null) {
             TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy + 12, 0, 252, 4, 4);
-         } else if (s.stacks().size() > 1) {
+         } else if (info.several) {
             TeiDraw.tex(g, TeiDraw.WIDGETS, sx, sy, 8, 252, 4, 4);
          }
 
@@ -416,7 +416,7 @@ public final class DisplayRenderer {
          }
 
          boolean mark = s.role() == TeiSlot.Role.CATALYST ? catalystMark(d, s) : s.role() == TeiSlot.Role.INPUT && notConsumed(d, s);
-         info = new DisplayRenderer.SlotInfo(stacks, gen, tag, list, rem, chance, mark);
+         info = new DisplayRenderer.SlotInfo(stacks, gen, tag, list, rem, chance, mark, s.role() != TeiSlot.Role.OUTPUT && dev.lorp.tei.client.SlotVariety.several(stacks));
          SLOT_INFO.put(s, info);
          return info;
       }
@@ -558,7 +558,8 @@ public final class DisplayRenderer {
    }
 
    private static record SlotInfo(
-      List<ItemStack> stacks, int generation, @Nullable TagKey<Item> tag, @Nullable List<TagTooltip.Entry> list, int remainderU, boolean chance, boolean notConsumed
+      List<ItemStack> stacks, int generation, @Nullable TagKey<Item> tag, @Nullable List<TagTooltip.Entry> list, int remainderU, boolean chance, boolean notConsumed,
+      boolean several
    ) {
    }
 }

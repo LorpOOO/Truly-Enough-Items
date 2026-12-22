@@ -399,7 +399,10 @@ public final class TeiMenus {
       ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(o, "category", id.toString()));
       Component title = o.has("title") ? text(o.get("title")) : null;
       ItemStack icon = null;
-      if (o.has("icon")) {
+      TeiMenus.IconSprite sprite = o.has("icon") && o.get("icon").isJsonObject() && o.getAsJsonObject("icon").has("texture")
+         ? TeiMenus.IconSprite.parse(o.getAsJsonObject("icon"))
+         : null;
+      if (o.has("icon") && sprite == null) {
          List<ItemStack> l = stacks(o.get("icon"));
          icon = l.isEmpty() ? null : l.getFirst();
       }
@@ -547,7 +550,7 @@ public final class TeiMenus {
          );
       }
 
-      return new TeiMenus.Menu(
+      TeiMenus.Menu menu = new TeiMenus.Menu(
          cid,
          GsonHelper.getAsBoolean(o, "replace", false),
          List.copyOf(areas),
@@ -577,6 +580,31 @@ public final class TeiMenus {
          GsonHelper.getAsBoolean(o, "alternative_inputs", false),
          GsonHelper.getAsBoolean(o, "input_count_is_output", false)
       );
+      menu.iconSprite = sprite;
+      return menu;
+   }
+
+   public static record IconSprite(ResourceLocation texture, int u, int v, int width, int height, float scale, int textureWidth, int textureHeight) {
+      static TeiMenus.IconSprite parse(JsonObject o) {
+         return new TeiMenus.IconSprite(
+            ResourceLocation.parse(GsonHelper.getAsString(o, "texture")),
+            GsonHelper.getAsInt(o, "u", 0),
+            GsonHelper.getAsInt(o, "v", 0),
+            GsonHelper.getAsInt(o, "width", 16),
+            GsonHelper.getAsInt(o, "height", 16),
+            GsonHelper.getAsFloat(o, "scale", 1.0F),
+            GsonHelper.getAsInt(o, "texture_width", 256),
+            GsonHelper.getAsInt(o, "texture_height", 256)
+         );
+      }
+
+      public void draw(net.minecraft.client.gui.GuiGraphics g, int x, int y) {
+         g.pose().pushPose();
+         g.pose().translate(x + (16.0F - this.width * this.scale) / 2.0F, y + (16.0F - this.height * this.scale) / 2.0F, 0.0F);
+         g.pose().scale(this.scale, this.scale, 1.0F);
+         g.blit(this.texture, 0, 0, (float)this.u, (float)this.v, this.width, this.height, this.textureWidth, this.textureHeight);
+         g.pose().popPose();
+      }
    }
 
    private static List<TeiMenus.Menu> pages(ResourceLocation cid, JsonObject o) {
@@ -1036,6 +1064,8 @@ public final class TeiMenus {
       private final Boolean last;
       private final boolean alternativeInputs;
       private final boolean inputCountIsOutput;
+      @Nullable
+      TeiMenus.IconSprite iconSprite;
 
       Menu(
          ResourceLocation id,
@@ -1126,6 +1156,11 @@ public final class TeiMenus {
       @Nullable
       public ItemStack icon() {
          return this.icon;
+      }
+
+      @Nullable
+      public TeiMenus.IconSprite iconSprite() {
+         return this.iconSprite;
       }
 
       @Nullable

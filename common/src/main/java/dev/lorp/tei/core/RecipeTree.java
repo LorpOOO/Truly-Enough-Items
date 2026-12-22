@@ -18,12 +18,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import dev.lorp.tei.platform.Services;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -34,7 +31,6 @@ public final class RecipeTree {
    private final RecipeIndex index;
    private static final double EPS = 1.0E-6;
    private final Map<Object, TeiDisplay> plans;
-   private final Map<Object, RecipeTree.Cost> costCache = new ConcurrentHashMap<>();
    private final Map<Object, Optional<TeiDisplay>> replanned = new ConcurrentHashMap<>();
    private final LongOpenHashSet edges;
    private volatile int visibilityVersion = RecipeVisibility.version();
@@ -480,12 +476,10 @@ public final class RecipeTree {
       if (v != this.visibilityVersion) {
          this.visibilityVersion = v;
          this.replanned.clear();
-         this.costCache.clear();
       }
    }
 
    public void invalidate() {
-      this.costCache.clear();
       this.invalidations++;
    }
 
@@ -493,11 +487,6 @@ public final class RecipeTree {
 
    public int invalidations() {
       return this.invalidations;
-   }
-
-   public RecipeTree.Cost rawCost(Object item) {
-      this.checkVisibility();
-      return this.costCache.computeIfAbsent(item, i -> this.cost(i, 1L, null));
    }
 
    public RecipeTree.Cost cost(Object item, long amount, @Nullable RecipeTree.Plan rootPlan) {

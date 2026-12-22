@@ -119,7 +119,7 @@ public class LootViewConfig {
          .add(
             new GameplayLootCategory(
                Utils.modLoc("piglin_bartering"),
-               Items.GOLD_INGOT,
+               Items.PIGLIN_HEAD,
                false,
                of(Items.PIGLIN_SPAWN_EGG, Items.GOLD_INGOT),
                List.of(Pattern.compile("^.*:gameplay/piglin_bartering.*$"))

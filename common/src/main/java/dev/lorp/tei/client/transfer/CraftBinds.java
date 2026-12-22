@@ -41,7 +41,7 @@ public final class CraftBinds {
    }
 
    public static boolean onMouse(Screen screen, double mouseX, double mouseY, int button) {
-      return handle(screen, mouseX, mouseY, b -> b.matchesMouse(button));
+      return !ItemListOverlay.INSTANCE.overSelection(mouseX, mouseY) && handle(screen, mouseX, mouseY, b -> b.matchesMouse(button));
    }
 
    public static boolean onKey(Screen screen, int keyCode, int scanCode) {
@@ -52,8 +52,29 @@ public final class CraftBinds {
       if (ItemListOverlay.supports(screen) && !ItemListOverlay.INSTANCE.isDragging()) {
          AbstractContainerScreen<?> hs = RecipeTransfer.handledScreen();
          if (hs != null && hs.getMenu().getCarried().isEmpty()) {
+            Favorites.Entry open = ItemListOverlay.INSTANCE.openRecipeAt(mx, my);
+            if (open != null && open.recipe() != null) {
+               return pinned(open, pressed, ItemListOverlay.INSTANCE.openRecipeHover() == null);
+            }
+
             Favorites.Entry entry = ItemListOverlay.INSTANCE.hovered(mx, my);
-            if (entry != null && !entry.display()) {
+            if (entry != null && entry.display() && entry.recipe() != null) {
+               return pinned(entry, pressed, true);
+            }
+
+            if (entry != null && !entry.display() && Favorites.folderOf(entry.stack()) == null
+               && (pressed.test(TeiKeys.QUICK_CRAFT_ALL) || pressed.test(TeiKeys.QUICK_CRAFT))) {
+               TeiDisplay recipe = entry.recipe() != null ? IndexManager.get().byRecipeId(entry.recipe(), entry.stack()) : preferred(entry.stack(), true);
+               int amount = pressed.test(TeiKeys.QUICK_CRAFT_ALL) ? Integer.MAX_VALUE : 1;
+               if (recipe != null && RecipeTransfer.perform(recipe, amount, Transfer.Destination.NONE)) {
+                  Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                  return true;
+               } else {
+                  return false;
+               }
+            }
+
+            if (entry != null && !entry.display() && Favorites.folderOf(entry.stack()) == null) {
                Transfer.Destination destination = null;
                boolean all = false;
                if (pressed.test(TeiKeys.CRAFT_ALL_TO_INVENTORY)) {
@@ -75,7 +96,7 @@ public final class CraftBinds {
                } else {
                   boolean craftable = isCraftable(screen, entry);
                   TeiDisplay recipe = entry.recipe() != null
-                     ? IndexManager.get().byRecipeId(entry.recipe())
+                     ? IndexManager.get().byRecipeId(entry.recipe(), entry.stack())
                      : (craftable ? preferred(entry.stack(), true) : null);
                   if (recipe == null) {
                      return false;
@@ -98,6 +119,34 @@ public final class CraftBinds {
          }
       } else {
          return false;
+      }
+   }
+
+   private static boolean pinned(Favorites.Entry open, Predicate<TeiBind> pressed, boolean offSlot) {
+      Transfer.Destination destination = null;
+      boolean all = false;
+      if (pressed.test(TeiKeys.CRAFT_ALL_TO_INVENTORY)) {
+         destination = Transfer.Destination.INVENTORY;
+         all = true;
+      } else if (pressed.test(TeiKeys.CRAFT_ALL)) {
+         destination = Transfer.Destination.NONE;
+         all = true;
+      } else if (offSlot && pressed.test(TeiKeys.CRAFT_ONE_TO_INVENTORY)) {
+         destination = Transfer.Destination.INVENTORY;
+      } else if (offSlot && pressed.test(TeiKeys.CRAFT_ONE_TO_CURSOR)) {
+         destination = Transfer.Destination.CURSOR;
+      }
+
+      if (destination == null) {
+         return false;
+      } else {
+         TeiDisplay recipe = IndexManager.get().byRecipeId(open.recipe(), open.stack());
+         if (recipe != null && RecipeTransfer.perform(recipe, all ? Integer.MAX_VALUE : 1, destination)) {
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            return true;
+         } else {
+            return false;
+         }
       }
    }
 

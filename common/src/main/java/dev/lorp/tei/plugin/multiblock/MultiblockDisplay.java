@@ -7,7 +7,6 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat.Mode;
 import com.mojang.math.Axis;
 import dev.lorp.tei.api.TeiCategory;
@@ -26,8 +25,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -42,7 +39,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -305,8 +301,8 @@ public final class MultiblockDisplay implements TeiDisplay {
       if (this.variants.size() > 1) {
          int ax = x + 20;
          int aw = 138;
-         TeiDraw.button(g, ax, y + 20, 12, 12, 0, 0, this.onVarArrow((double)(mx - x), (double)(my - y)) < 0, true);
-         TeiDraw.button(g, ax + aw - 12, y + 20, 12, 12, 12, 0, this.onVarArrow((double)(mx - x), (double)(my - y)) > 0, true);
+         TeiDraw.button(g, ax, y + 20, 12, 12, TeiDraw.ARROW_U, TeiDraw.ARROW_V, this.onVarArrow((double)(mx - x), (double)(my - y)) < 0, true);
+         TeiDraw.button(g, ax + aw - 12, y + 20, 12, 12, TeiDraw.ARROW_U + 12, TeiDraw.ARROW_V, this.onVarArrow((double)(mx - x), (double)(my - y)) > 0, true);
          TeiDraw.fitCentered(g, font, this.variantLabels.get(this.variant), ax + aw / 2, y + 20 + 2, aw - 28);
       }
 
@@ -326,7 +322,7 @@ public final class MultiblockDisplay implements TeiDisplay {
          g.pose().pushPose();
          g.pose().translate(0.0F, 0.0F, 300.0F);
          int v = (showHatches ? 36 : 0) + (overHatch ? 12 : 0);
-         TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 96, v, 256, 256);
+         TeiDraw.button13(g, TeiDraw.BUTTONS, bx, by, 72, v, 256, 256);
          g.pose().popPose();
       }
    }

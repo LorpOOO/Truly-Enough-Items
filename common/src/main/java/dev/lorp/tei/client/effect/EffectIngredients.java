@@ -44,7 +44,7 @@ public final class EffectIngredients {
 
       @Override
       public String name(Object ingredient) {
-         return ((MobEffect)((Holder)ingredient).value()).getDisplayName().getString();
+         return displayName((Holder<MobEffect>)ingredient).getString();
       }
 
       @Override
@@ -65,18 +65,29 @@ public final class EffectIngredients {
       return ModIngredientStacks.carrier("tei:effect", "tei:effect", effect, HANDLER, true);
    }
 
-   @Nullable
-   public static Holder<MobEffect> effectOf(ItemStack stack) {
-      ModIngredientStacks.Entry e = ModIngredientStacks.entry(stack);
-      return (Holder<MobEffect>)(e != null && "tei:effect".equals(e.typeId()) && e.ingredient() instanceof Holder<?> h ? h : null);
-   }
-
    public static boolean isHidden(Holder<MobEffect> effect) {
       return effect.is(HIDDEN);
    }
 
+   public static MutableComponent displayName(Holder<MobEffect> effect) {
+      String key = ((MobEffect)effect.value()).getDescriptionId();
+      String path = effect.unwrapKey().map(k -> k.location().getPath()).orElse(key.substring(key.lastIndexOf('.') + 1));
+      StringBuilder pretty = new StringBuilder();
+      for (String w : path.split("[_/]")) {
+         if (!w.isEmpty()) {
+            if (!pretty.isEmpty()) {
+               pretty.append(' ');
+            }
+
+            pretty.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+         }
+      }
+
+      return Component.translatableWithFallback(key, pretty.toString());
+   }
+
    public static MutableComponent name(Holder<MobEffect> effect) {
-      return ((MobEffect)effect.value()).getDisplayName().copy().withStyle(((MobEffect)effect.value()).getCategory().getTooltipFormatting());
+      return displayName(effect).withStyle(((MobEffect)effect.value()).getCategory().getTooltipFormatting());
    }
 
    @Nullable

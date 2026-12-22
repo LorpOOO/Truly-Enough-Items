@@ -46,6 +46,10 @@ public final class TeiKeys {
    public static final TeiBind EXPORT_CATEGORY = bind("exportCategory", "export_category", TeiBind.key(297, 4));
    public static final TeiBind PAUSE_CYCLING = bind("pauseCycling", "pause_cycling", TeiBind.key(NONE, 0));
    public static final TeiBind PIN_TOOLTIP = bind("pinTooltip", "pin_tooltip", TeiBind.key(NONE, 0));
+   public static final TeiBind CRAFT_HOVERED_RECIPE = bind("craftHoveredRecipe", "craft_hovered_recipe", TeiBind.key(NONE, 0));
+   public static final TeiBind CRAFT_HOVERED_RECIPE_ALL = bind("craftHoveredRecipeAll", "craft_hovered_recipe_all", TeiBind.key(NONE, 0));
+   public static final TeiBind QUICK_CRAFT = bind("quickCraft", "quick_craft", TeiBind.key(NONE, 0));
+   public static final TeiBind QUICK_CRAFT_ALL = bind("quickCraftAll", "quick_craft_all", TeiBind.key(NONE, 0));
    public static final List<TeiBind> CRAFTS = List.of(CRAFT_ONE, CRAFT_ALL, CRAFT_ONE_TO_INVENTORY, CRAFT_ALL_TO_INVENTORY, CRAFT_ONE_TO_CURSOR);
    public static final List<TeiBind> CHEATS = List.of(CHEAT_ONE_TO_INVENTORY, CHEAT_STACK_TO_INVENTORY, CHEAT_ONE_TO_CURSOR, CHEAT_STACK_TO_CURSOR);
    public static final TeiBind SHOW_RECIPES = VIEW_RECIPES;
@@ -58,7 +62,16 @@ public final class TeiKeys {
       return b;
    }
 
+   private static final java.util.Set<TeiBind> NO_CLICKS = java.util.Set.of(
+      FOCUS_SEARCH, CLEAR_SEARCH, DISPLAY_ALL_RECIPES, NEXT_PAGE, PREVIOUS_PAGE, TOGGLE_CHEAT_MODE, SHARE_TO_CHAT, NEXT_CATEGORY,
+      PREVIOUS_CATEGORY, NEXT_RECIPE_PAGE, PREVIOUS_RECIPE_PAGE, EXPORT_RECIPE, EXPORT_CATEGORY, PAUSE_CYCLING, PIN_TOOLTIP
+   );
+
    private TeiKeys() {
+   }
+
+   public static boolean allowsMouse(TeiBind bind, int button) {
+      return button >= 2 || !NO_CLICKS.contains(bind);
    }
 
    public static boolean matches(TeiBind bind, int keyCode, int scanCode) {

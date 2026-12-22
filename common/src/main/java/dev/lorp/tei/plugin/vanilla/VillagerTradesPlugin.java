@@ -71,8 +71,6 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
    public void prepare(RegistryAccess access) {
       ClientLevel world = Minecraft.getInstance().level;
       if (world != null) {
-         // No ClientLevel in the key (nor in the prepared data): it would keep the join-time world and its chunks alive after a
-         // dimension change. A new join brings a new RegistryAccess, which is what should trigger sampling again.
          List<Object> key = List.of(access, VillagerTrades.TRADES, VillagerTrades.WANDERING_TRADER_TRADES);
          if (!key.equals(this.preparedFor) || this.prepared.isEmpty()) {
             List<VillagerTradesPlugin.Profession> out = new ArrayList<>();
@@ -212,7 +210,7 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
          g.pose().pushPose();
          g.pose().translate(x + 3.0F, y + 2.0F, 0.0F);
          g.pose().scale(1.25F, 1.25F, 1.0F);
-         g.blit(widgets, 0, 0, 68.0F, 131.0F, 8, 11, 256, 256);
+         g.blit(widgets, 0, 0, 0.0F, 224.0F, 8, 11, 256, 256);
          g.pose().popPose();
       });
 
@@ -228,10 +226,6 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
       }
    }
 
-   /**
-    * The villager drawn on a trade page, made for the world the player is in now. Only a weak reference is kept, so a page
-    * never holds an old world (and its chunks) after a dimension change or a disconnect.
-    */
    static final class Shown {
       @Nullable
       private final VillagerProfession profession;

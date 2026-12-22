@@ -17,6 +17,8 @@ public final class TeiDraw {
    public static final ResourceLocation BACKGROUND = TrulyEnoughItems.id("textures/gui/background.png");
    public static final ResourceLocation WIDGETS = TrulyEnoughItems.id("textures/gui/widgets.png");
    public static final ResourceLocation BUTTONS = TrulyEnoughItems.id("textures/gui/buttons.png");
+   public static final int ARROW_U = 232;
+   public static final int ARROW_V = 68;
    public static final int TEXT = -1;
    public static final ResourceLocation FLUID_SLOT = WIDGETS;
    @Nullable

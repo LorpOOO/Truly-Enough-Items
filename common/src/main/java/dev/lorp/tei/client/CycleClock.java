@@ -24,10 +24,6 @@ public final class CycleClock {
       return millis() / 1000L;
    }
 
-   public static boolean isPaused() {
-      return paused;
-   }
-
    public static void togglePause() {
       long now = System.currentTimeMillis();
       if (paused) {

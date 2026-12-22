@@ -90,7 +90,7 @@ public class ListEmiIngredient implements EmiIngredient {
          current.copy().setAmount(this.amount).render(draw, x, y, delta, 2);
       }
 
-      if ((flags & 4) != 0) {
+      if ((flags & 4) != 0 && dev.lorp.tei.client.SlotVariety.several(this)) {
          EmiRender.renderIngredientIcon(this, draw, x, y);
       }
    }

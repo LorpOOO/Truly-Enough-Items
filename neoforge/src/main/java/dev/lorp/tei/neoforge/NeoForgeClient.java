@@ -53,6 +53,7 @@ public final class NeoForgeClient {
             register(e, type);
          }
       });
+      modBus.addListener((net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent e) -> NeoForgeKeys.register(e));
       modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(TeiClient::onLoadComplete));
       IEventBus bus = NeoForge.EVENT_BUS;
       bus.addListener((RecipesUpdatedEvent e) -> TeiClient.onRecipesUpdated());

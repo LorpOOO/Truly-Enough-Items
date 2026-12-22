@@ -74,15 +74,25 @@ final class WidgetDisplay implements TeiDisplay {
    private List<TeiSlot> visible = new ArrayList<>();
    private volatile List<TeiSlot> publishedAll = List.of();
    private volatile List<TeiSlot> publishedVisible = List.of();
-   private final Map<TeiSlot, SlotWidget> slotOf = new IdentityHashMap<>();
-   private final Map<Widget, Boolean> teiDrawn = new IdentityHashMap<>();
-   private final Map<Widget, Boolean> broken = new IdentityHashMap<>();
+   private Map<TeiSlot, SlotWidget> slotOf = java.util.Collections.emptyMap();
+   private Map<Widget, Boolean> teiDrawn = java.util.Collections.emptyMap();
+   private Map<Widget, Boolean> broken = java.util.Collections.emptyMap();
    private boolean tree;
    private static final Map<Class<?>, Boolean> PLAIN_RENDER_CLASSES = new ConcurrentHashMap<>();
    private int cachedX = Integer.MIN_VALUE;
    private int cachedY = Integer.MIN_VALUE;
    private long cachedAt;
    private WidgetTooltipImage.Parts cached = WidgetTooltipImage.Parts.EMPTY;
+
+   static void releaseLive() {
+      List<WidgetDisplay> live;
+      synchronized (LIVE) {
+         live = new ArrayList<>(LIVE.keySet());
+         LIVE.clear();
+      }
+
+      live.forEach(WidgetDisplay::release);
+   }
 
    static void dropLive() {
       synchronized (LIVE) {
@@ -247,9 +257,9 @@ final class WidgetDisplay implements TeiDisplay {
       }
 
       this.widgets = new ArrayList<>();
-      this.slotOf.clear();
-      this.teiDrawn.clear();
-      this.broken.clear();
+      this.slotOf = java.util.Collections.emptyMap();
+      this.teiDrawn = java.util.Collections.emptyMap();
+      this.broken = java.util.Collections.emptyMap();
       this.builtUi = null;
       this.cachedX = Integer.MIN_VALUE;
       this.cached = WidgetTooltipImage.Parts.EMPTY;
@@ -309,8 +319,7 @@ final class WidgetDisplay implements TeiDisplay {
       this.visible = oldVisible;
       this.publishedAll = oldAll;
       this.publishedVisible = oldVisible;
-      this.slotOf.clear();
-      this.slotOf.putAll(slotOf);
+      this.slotOf = slotOf;
    }
 
    private void dropCachedUi() {
@@ -385,9 +394,9 @@ final class WidgetDisplay implements TeiDisplay {
       this.widgets.clear();
       this.all = new ArrayList<>();
       this.visible = new ArrayList<>();
-      this.slotOf.clear();
-      this.teiDrawn.clear();
-      this.broken.clear();
+      this.slotOf = new IdentityHashMap<>();
+      this.teiDrawn = new IdentityHashMap<>();
+      this.broken = java.util.Collections.emptyMap();
       final int ww = this.width;
       final int hh = this.height;
       WidgetHolder holder = new WidgetHolder() {
@@ -459,10 +468,6 @@ final class WidgetDisplay implements TeiDisplay {
       if (!items.isEmpty()) {
          this.all.add(new TeiSlot(-10000, -10000, items, role, false, 0, null, false));
       }
-   }
-
-   boolean hasSlots() {
-      return !this.all.isEmpty();
    }
 
    private void buildSlots() {
@@ -993,6 +998,10 @@ final class WidgetDisplay implements TeiDisplay {
                   }
                }
             } catch (Throwable var20) {
+               if (this.broken.isEmpty()) {
+                  this.broken = new IdentityHashMap<>();
+               }
+
                this.broken.put(w, Boolean.TRUE);
                TrulyEnoughItems.LOGGER.warn("[TEI] EMI widget {} in {} failed to draw: {}", new Object[]{w.getClass().getName(), this.id, var20.toString()});
             } finally {

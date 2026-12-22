@@ -650,6 +650,7 @@ public final class PackConfigScreen extends Screen {
    }
 
    private void done() {
+      dev.lorp.tei.plugin.external.CatalogPlugin.rebuildLiveViews();
       List<Path> written = new ArrayList<>();
 
       try {

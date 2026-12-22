@@ -29,6 +29,11 @@ public final class CategoryIcons {
       }
 
       TeiMenus.Menu m = TeiMenus.get(c.id());
+      if (m != null && m.iconSprite() != null) {
+         m.iconSprite().draw(g, x, y);
+         return;
+      }
+
       if (m != null && m.icon() != null) {
          g.renderItem(m.icon(), x, y);
          return;

@@ -114,18 +114,6 @@ public final class Cheats {
       return false;
    }
 
-   public static boolean runGamemodeCommand(String mode) {
-      return runCommand(TeiConfig.GAMEMODE_COMMAND.get(), "{gamemode}", mode);
-   }
-
-   public static boolean runTimeCommand(String time) {
-      return runCommand(TeiConfig.TIME_COMMAND.get(), "{time}", time);
-   }
-
-   public static boolean runWeatherCommand(String weather) {
-      return runCommand(TeiConfig.WEATHER_COMMAND.get(), "{weather}", weather);
-   }
-
    public static boolean runCommand(String template, String... placeholders) {
       LocalPlayer player = Minecraft.getInstance().player;
       if (player == null || template == null || template.isBlank()) {

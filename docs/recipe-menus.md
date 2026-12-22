@@ -42,7 +42,7 @@ category with that id exists yet and the file brings its own recipes, it creates
 |---|---|
 | `category` | Category to change or create. |
 | `title` | Window title (see [Text](#text)). |
-| `icon` | Tab icon, as a [stack](#stacks). Replaces any icon the category draws itself. |
+| `icon` | Tab icon, as a [stack](#stacks), or a sprite: `{"texture": "tei:textures/gui/widgets.png", "u": 0, "v": 224, "width": 8, "height": 11, "scale": 1.25}` (optional `texture_width` and `texture_height`, 256 by default). A sprite is centred in the 16×16 icon. Replaces any icon the category draws itself. |
 | `width`, `height` | Window size in pixels. A recipe that sets its own size keeps it. Leave them out on a data window and it fits its slots. |
 | `order` | Tab order. Lower comes first. |
 | `workstations` | Stacks shown as the category's workstations. |

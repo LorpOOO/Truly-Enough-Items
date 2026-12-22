@@ -18,8 +18,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.Holder.Reference;
@@ -29,7 +27,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -147,7 +144,7 @@ public final class VanillaPlugin implements ITeiPlugin {
 
    static final int TAG_ROWS = 6;
 
-   private static TeiDisplay tagDisplay(ResourceLocation id, List<ItemStack> items, Component note) {
+   public static TeiDisplay tagDisplay(ResourceLocation id, List<ItemStack> items, Component note) {
       int rows = (items.size() - 1) / 8 + 1;
       SimpleDisplay.Builder b = SimpleDisplay.builder(TAGS, id)
          .size(150, ScrollingDisplay.height(24, rows * 18, TAG_ROWS * 18))

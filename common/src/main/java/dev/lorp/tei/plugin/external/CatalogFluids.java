@@ -76,10 +76,10 @@ public final class CatalogFluids {
          TagKey<? extends Object> shownTag = tag != null ? tag : (current != null ? current.tag() : null);
          int sh = s.fluidRenderer ? s.fluidH : 16;
          if (!s.fluidRenderer && shownTag != null && TeiTags.renderModel(g, shownTag, x, y)) {
-            markers(g, x, y, sh, shownTag != null, list != null);
+            markers(g, x, y, sh, shownTag != null, list != null && s.role != mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT);
          } else {
             drawFluid(g, s, fluid, x, y);
-            markers(g, x, y, sh, shownTag != null, list != null);
+            markers(g, x, y, sh, shownTag != null, list != null && s.role != mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT);
          }
       }
    }

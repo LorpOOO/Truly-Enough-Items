@@ -19,6 +19,7 @@ public final class TeiConfig {
    private static final List<Runnable> RESETS = new ArrayList<>();
    public static final TeiConfigSpec.BooleanValue SHOW_ITEM_LIST;
    public static final TeiConfigSpec.BooleanValue SHOW_FAVORITES;
+   public static final TeiConfigSpec.BooleanValue SHOW_FOLDER_NAMES;
    public static final TeiConfigSpec.BooleanValue COLLAPSE_STACKS;
    public static final TeiConfigSpec.IntValue MAX_COLUMNS;
    public static final TeiConfigSpec.BooleanValue LEFT_CLICK_SHOWS_RECIPES;
@@ -41,9 +42,6 @@ public final class TeiConfig {
    public static final TeiConfigSpec.EnumValue<TeiConfig.CheatMode> CHEAT_MODE;
    public static final TeiConfigSpec.BooleanValue RECIPE_SYNC_WARNING;
    public static final TeiConfigSpec.ConfigValue<String> GIVE_COMMAND;
-   public static final TeiConfigSpec.ConfigValue<String> GAMEMODE_COMMAND;
-   public static final TeiConfigSpec.ConfigValue<String> TIME_COMMAND;
-   public static final TeiConfigSpec.ConfigValue<String> WEATHER_COMMAND;
    public static final TeiConfigSpec.EnumValue<TeiConfig.HelpLevel> HELP_LEVEL;
    public static final TeiConfigSpec.EnumValue<TeiConfig.IndexSource> INDEX_SOURCE;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarSide> SEARCH_SIDEBAR;
@@ -57,6 +55,8 @@ public final class TeiConfig {
    public static final TeiConfigSpec.BooleanValue MISCRAFT_PREVENTION;
    public static final TeiConfigSpec.EnumValue<TeiConfig.FluidUnit> FLUID_UNIT;
    public static final TeiConfigSpec.BooleanValue CENTER_SEARCH_BAR;
+   public static final TeiConfigSpec.EnumValue<TeiConfig.SearchBarPosition> SEARCH_BAR_POSITION;
+   public static final TeiConfigSpec.BooleanValue MIRROR_SIDEBARS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarType> SEARCH_SIDEBAR_FOCUS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.SidebarType> EMPTY_SEARCH_SIDEBAR_FOCUS;
    public static final TeiConfigSpec.EnumValue<TeiConfig.ButtonVisibility> CONFIG_BUTTON_VISIBILITY;
@@ -279,6 +279,7 @@ public final class TeiConfig {
       b.push("itemList");
       SHOW_ITEM_LIST = bool(b, "showItemList", true);
       SHOW_FAVORITES = bool(b, "showFavorites", true);
+      SHOW_FOLDER_NAMES = bool(b, "showFolderNames", false);
       COLLAPSE_STACKS = bool(b, "collapseStacks", true);
       MAX_COLUMNS = integer(b, "maxColumns", 12, 1, 32);
       LEFT_CLICK_SHOWS_RECIPES = bool(b, "leftClickShowsRecipes", true);
@@ -344,13 +345,10 @@ public final class TeiConfig {
       b.pop();
       b.comment(
             "Commands TEI sends when it cheats without TEI on the server. {player_name} is the player, {item_identifier} the item"
-               + " with its components, {count} the amount, {gamemode} / {time} / {weather} the requested value."
+               + " with its components, {count} the amount."
          )
          .push("commands");
       GIVE_COMMAND = string(b, "give", "/give {player_name} {item_identifier} {count}");
-      GAMEMODE_COMMAND = string(b, "gamemode", "/gamemode {gamemode}");
-      TIME_COMMAND = string(b, "time", "/time set {time}");
-      WEATHER_COMMAND = string(b, "weather", "/weather {weather}");
       b.pop();
       b.push("ui");
       EFFECT_LOCATION = enumValue(b, "effectLocation", TeiConfig.EffectLocation.TOP);
@@ -360,6 +358,8 @@ public final class TeiConfig {
       MISCRAFT_PREVENTION = bool(b, "miscraftPrevention", true);
       FLUID_UNIT = enumValue(b, "fluidUnit", TeiConfig.FluidUnit.MILLIBUCKETS);
       CENTER_SEARCH_BAR = bool(b, "centerSearchBar", true);
+      SEARCH_BAR_POSITION = enumValue(b, "searchBarPosition", TeiConfig.SearchBarPosition.BOTTOM);
+      MIRROR_SIDEBARS = bool(b, "mirrorSidebars", false);
       SEARCH_SIDEBAR_FOCUS = enumValue(b, "searchSidebarFocus", TeiConfig.SidebarType.INDEX);
       EMPTY_SEARCH_SIDEBAR_FOCUS = enumValue(b, "emptySearchSidebarFocus", TeiConfig.SidebarType.NONE);
       CONFIG_BUTTON_VISIBILITY = enumValue(b, "configButtonVisibility", TeiConfig.ButtonVisibility.SHOWN);
@@ -649,6 +649,124 @@ public final class TeiConfig {
       }
 
       public static record Subpanel(TeiConfig.SidebarType type, int rows) {
+      }
+   }
+
+   public static void setMirrored(boolean on) {
+      if (MIRROR_SIDEBARS.get() != on) {
+         MIRROR_SIDEBARS.set(on);
+         TeiConfig.Sidebar l = LEFT_SIDEBAR;
+         TeiConfig.Sidebar r = RIGHT_SIDEBAR;
+         swap(l.pages, r.pages);
+         swap(l.subpanels, r.subpanels);
+         int[] ls = l.sizeValues();
+         int[] rs = r.sizeValues();
+         for (int i = 0; i < 2; i++) {
+            l.setSize(i, rs[i]);
+            r.setSize(i, ls[i]);
+         }
+
+         swap(l.header, r.header);
+         swap(l.theme, r.theme);
+         String lm = l.margins.get();
+         l.margins.set(mirrorMargins(r.margins.get()));
+         r.margins.set(mirrorMargins(lm));
+         TeiConfig.Horizontal lh = l.horizontal();
+         TeiConfig.Vertical lv = l.vertical();
+         l.setAlign(mirror(r.horizontal()), r.vertical());
+         r.setAlign(mirror(lh), lv);
+         SEARCH_SIDEBAR.set(mirror(SEARCH_SIDEBAR.get()));
+         SEARCH_BAR_POSITION.set(switch (SEARCH_BAR_POSITION.get()) {
+            case BOTTOM_LEFT -> TeiConfig.SearchBarPosition.BOTTOM_RIGHT;
+            case BOTTOM_RIGHT -> TeiConfig.SearchBarPosition.BOTTOM_LEFT;
+            case TOP_LEFT -> TeiConfig.SearchBarPosition.TOP_RIGHT;
+            case TOP_RIGHT -> TeiConfig.SearchBarPosition.TOP_LEFT;
+            case BOTTOM -> TeiConfig.SearchBarPosition.BOTTOM;
+            case TOP -> TeiConfig.SearchBarPosition.TOP;
+         });
+         WORKSTATION_LOCATION.set(mirror(WORKSTATION_LOCATION.get()));
+      }
+   }
+
+   private static <T> void swap(TeiConfigSpec.ConfigValue<T> a, TeiConfigSpec.ConfigValue<T> b) {
+      T t = a.get();
+      a.set(b.get());
+      b.set(t);
+   }
+
+   private static String mirrorMargins(String m) {
+      int[] v = parseInts(m, new int[]{2, 2, 2, 2});
+      return v.length == 4 ? joinInts(new int[]{v[0], v[3], v[2], v[1]}) : m;
+   }
+
+   private static TeiConfig.Horizontal mirror(TeiConfig.Horizontal h) {
+      return h == TeiConfig.Horizontal.LEFT ? TeiConfig.Horizontal.RIGHT : (h == TeiConfig.Horizontal.RIGHT ? TeiConfig.Horizontal.LEFT : h);
+   }
+
+   private static TeiConfig.SidebarSide mirror(TeiConfig.SidebarSide s) {
+      return s == TeiConfig.SidebarSide.LEFT ? TeiConfig.SidebarSide.RIGHT : (s == TeiConfig.SidebarSide.RIGHT ? TeiConfig.SidebarSide.LEFT : s);
+   }
+
+   public static TeiConfig.SearchBarPosition searchBarPosition() {
+      TeiConfig.SearchBarPosition p = SEARCH_BAR_POSITION.get();
+      if (!CENTER_SEARCH_BAR.get() && !p.left() && !p.right()) {
+         boolean onLeft = SEARCH_SIDEBAR.get() == TeiConfig.SidebarSide.LEFT;
+         return p.top()
+            ? (onLeft ? TeiConfig.SearchBarPosition.TOP_LEFT : TeiConfig.SearchBarPosition.TOP_RIGHT)
+            : (onLeft ? TeiConfig.SearchBarPosition.BOTTOM_LEFT : TeiConfig.SearchBarPosition.BOTTOM_RIGHT);
+      } else {
+         return p;
+      }
+   }
+
+   public static void setSearchBarPosition(TeiConfig.SearchBarPosition p) {
+      CENTER_SEARCH_BAR.set(true);
+      SEARCH_BAR_POSITION.set(p);
+   }
+
+   public static boolean hasPages(TeiConfig.SidebarSide side) {
+      return switch (side) {
+         case LEFT -> !LEFT_SIDEBAR.pageTypes().isEmpty();
+         case RIGHT -> !RIGHT_SIDEBAR.pageTypes().isEmpty();
+         case TOP -> !TOP_SIDEBAR.pageTypes().isEmpty();
+         case BOTTOM -> !BOTTOM_SIDEBAR.pageTypes().isEmpty();
+         case NONE -> true;
+      };
+   }
+
+   public static TeiConfig.SidebarSide searchSide() {
+      TeiConfig.SidebarSide side = SEARCH_SIDEBAR.get();
+      if (hasPages(side)) {
+         return side;
+      } else if (RIGHT_SIDEBAR.pageTypes().contains(TeiConfig.SidebarType.INDEX)) {
+         return TeiConfig.SidebarSide.RIGHT;
+      } else if (LEFT_SIDEBAR.pageTypes().contains(TeiConfig.SidebarType.INDEX)) {
+         return TeiConfig.SidebarSide.LEFT;
+      } else if (TOP_SIDEBAR.pageTypes().contains(TeiConfig.SidebarType.INDEX)) {
+         return TeiConfig.SidebarSide.TOP;
+      } else {
+         return BOTTOM_SIDEBAR.pageTypes().contains(TeiConfig.SidebarType.INDEX) ? TeiConfig.SidebarSide.BOTTOM : side;
+      }
+   }
+
+   public static enum SearchBarPosition {
+      BOTTOM,
+      BOTTOM_LEFT,
+      BOTTOM_RIGHT,
+      TOP,
+      TOP_LEFT,
+      TOP_RIGHT;
+
+      public boolean top() {
+         return this == TOP || this == TOP_LEFT || this == TOP_RIGHT;
+      }
+
+      public boolean left() {
+         return this == BOTTOM_LEFT || this == TOP_LEFT;
+      }
+
+      public boolean right() {
+         return this == BOTTOM_RIGHT || this == TOP_RIGHT;
       }
    }
 

@@ -27,6 +27,10 @@ public interface TeiDisplay {
       return null;
    }
 
+   default TeiDisplay forLookup(net.minecraft.world.item.ItemStack stack, boolean uses) {
+      return this;
+   }
+
    default List<TeiSlot> renderSlots() {
       return this.slots();
    }

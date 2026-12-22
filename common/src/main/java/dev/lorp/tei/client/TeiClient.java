@@ -87,6 +87,7 @@ public final class TeiClient {
    public static List<PreparableReloadListener> reloadListeners() {
       return List.of(
          (ResourceManagerReloadListener)rm -> IndexManager.get().search().refreshNames(),
+         (ResourceManagerReloadListener)rm -> SmoothTextures.clear(),
          new TeiTags.ExclusionsLoader(),
          new TeiAliases.Loader(),
          new TeiGroups.Loader(),
@@ -112,6 +113,7 @@ public final class TeiClient {
    }
 
    public static void onClientTickEnd() {
+      VanillaKeys.tick();
       IndexManager.tick();
       DevAutoTest.tick();
       RecipeSyncWarning.tick();
@@ -142,9 +144,9 @@ public final class TeiClient {
       OreData.clear();
       EffectData.clear();
       StructureData.clear();
+      ItemListOverlay.INSTANCE.reset();
       Favorites.reset();
       HiddenStacks.reset();
-      ItemListOverlay.INSTANCE.reset();
       RecipeTransfer.invalidate();
       Craftables.reset();
       History.clear();
@@ -155,6 +157,7 @@ public final class TeiClient {
       dev.emi.emi.runtime.EmiTagKey.CACHE.clear();
       dev.lorp.tei.api.CategoryIcons.clear();
       TagTooltip.invalidate();
+      SmoothTextures.clear();
       dev.lorp.tei.compat.ldlib2.LdLib2Screens.reset();
       dev.lorp.tei.client.gui.PinnedOverlay.INSTANCE.reset();
       ItemListOverlay.resetStatics();
@@ -168,12 +171,12 @@ public final class TeiClient {
 
    public static void onScreenRenderLast(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
       if (ItemListOverlay.supports(screen)) {
-         inScreenSpace(graphics, () -> {
+         inScreenSpace(graphics, () -> SmoothTextures.draw(() -> {
             PinnedOverlay.INSTANCE.render(screen, graphics, mouseX, mouseY);
             if (PinnedOverlay.INSTANCE.hoveredStack() == null) {
                ItemListOverlay.INSTANCE.redrawTooltip();
             }
-         });
+         }));
          ScreenTooltips.replay(graphics, (ScreenTooltips.TooltipInvoker)(Object)graphics);
       }
 
@@ -263,7 +266,7 @@ public final class TeiClient {
 
    public static void onScreenRender(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
       ScreenTooltips.overlayStarts();
-      inScreenSpace(graphics, () -> renderOverlay(screen, graphics, mouseX, mouseY, partialTick));
+      inScreenSpace(graphics, () -> SmoothTextures.draw(() -> renderOverlay(screen, graphics, mouseX, mouseY, partialTick)));
    }
 
    private static void renderOverlay(Screen screen, GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -386,6 +389,16 @@ public final class TeiClient {
          }
 
          Favorites.Entry overlayEntry = ItemListOverlay.INSTANCE.hovered(mx, my);
+         if (overlayEntry != null && Favorites.folderOf(overlayEntry.stack()) != null) {
+            Favorites.Folder folder = Favorites.folderOf(overlayEntry);
+            if (folder != null && TeiKeys.matches(TeiKeys.FAVORITE, keyCode, scanCode)) {
+               ItemListOverlay.INSTANCE.pressUnpin(folder);
+               return true;
+            }
+
+            return false;
+         }
+
          ItemStack pinned = PinnedOverlay.INSTANCE.hoveredStack();
          if (pinned == null) {
             pinned = ItemListOverlay.INSTANCE.openRecipeHover();

@@ -33,12 +33,76 @@ import org.jetbrains.annotations.Nullable;
 
 final class CatalogLayout {
    final List<CatalogLayout.Slot> slots = new ArrayList<>();
+   List<List<CatalogLayout.Slot>> links = java.util.Collections.emptyList();
    boolean shapeless;
    int shapelessX = -1;
    int shapelessY = -1;
 
    IRecipeLayoutBuilder builder() {
       return new CatalogLayout.LayoutBuilder();
+   }
+
+   private void link(Iterable<? extends IIngredientAcceptor<?>> acceptors) {
+      List<CatalogLayout.Slot> group = new ArrayList<>();
+      for (IIngredientAcceptor<?> a : acceptors) {
+         if (a instanceof CatalogLayout.SlotBuilder b) {
+            group.add(b.s);
+         }
+      }
+
+      if (group.size() > 1) {
+         (this.links = grow(this.links)).add(group);
+      }
+   }
+
+   void narrow(ItemStack focus, boolean uses) {
+      for (List<CatalogLayout.Slot> group : this.links) {
+         int size = group.get(0).stacks.size();
+         if (size < 2 || group.stream().anyMatch(s -> s.stacks.size() != size || !s.fluids.isEmpty() || !s.others.isEmpty())) {
+            continue;
+         }
+
+         java.util.BitSet keep = new java.util.BitSet(size);
+         for (CatalogLayout.Slot s : group) {
+            if (looksUp(s, uses)) {
+               keep.or(matches(s, focus));
+            }
+         }
+
+         group.forEach(s -> keepOnly(s, keep));
+      }
+
+      for (CatalogLayout.Slot s : this.slots) {
+         if (looksUp(s, uses) && s.stacks.size() > 1 && s.fluids.isEmpty() && s.others.isEmpty()
+            && s.stacks.stream().allMatch(st -> st.getItem() == focus.getItem())) {
+            keepOnly(s, matches(s, focus));
+         }
+      }
+   }
+
+   private static boolean looksUp(CatalogLayout.Slot s, boolean uses) {
+      return uses != (s.role == RecipeIngredientRole.OUTPUT) && s.role != RecipeIngredientRole.RENDER_ONLY;
+   }
+
+   private static java.util.BitSet matches(CatalogLayout.Slot s, ItemStack focus) {
+      java.util.BitSet out = new java.util.BitSet(s.stacks.size());
+      for (int i = 0; i < s.stacks.size(); i++) {
+         if (dev.lorp.tei.core.RecipeIndex.sameVariant(focus, s.stacks.get(i))) {
+            out.set(i);
+         }
+      }
+
+      return out;
+   }
+
+   private static void keepOnly(CatalogLayout.Slot s, java.util.BitSet keep) {
+      if (!keep.isEmpty() && keep.cardinality() < s.stacks.size()) {
+         dev.lorp.tei.client.TagTooltip.remember(s.stacks, null);
+         List<ItemStack> kept = new ArrayList<>();
+         keep.stream().filter(i -> i < s.stacks.size()).forEach(i -> kept.add(s.stacks.get(i)));
+         s.stacks.clear();
+         s.stacks.addAll(kept);
+      }
    }
 
    private CatalogLayout.Slot add(CatalogLayout.Slot s) {
@@ -112,9 +176,13 @@ final class CatalogLayout {
          if (o instanceof ItemStack || CatalogFluids.asFluid(o) != null || o instanceof ItemLike) {
             addAny(s, o);
          } else if (type != null) {
-            s.others.add(new Object[]{type, o});
+            (s.others = grow(s.others)).add(new Object[]{type, o});
          }
       }
+   }
+
+   private static <T> List<T> grow(List<T> l) {
+      return l.isEmpty() ? new ArrayList<>(2) : l;
    }
 
    static void addAny(CatalogLayout.Slot s, @Nullable Object o) {
@@ -139,7 +207,7 @@ final class CatalogLayout {
    static void addFluid(CatalogLayout.Slot s, Fluid fluid, long amount) {
       if (fluid != null && fluid != Fluids.EMPTY) {
          s.stacks.add(FluidIngredients.stack(fluid));
-         s.fluids.add(new TeiFluidStack(fluid, (long)((int)Math.min(2147483647L, amount))));
+         (s.fluids = grow(s.fluids)).add(new TeiFluidStack(fluid, (long)((int)Math.min(2147483647L, amount))));
          s.fluidNote = Component.translatable("tei.jei.fluid", new Object[]{new TeiFluidStack(fluid, 1000L).getHoverName(), FluidAmounts.text(amount)});
       }
    }
@@ -178,10 +246,12 @@ final class CatalogLayout {
 
       @Override
       public void createFocusLink(IIngredientAcceptor<?>... slots) {
+         CatalogLayout.this.link(List.of(slots));
       }
 
       @Override
       public void createFocusLink(Collection<? extends IIngredientAcceptor<?>> slots) {
+         CatalogLayout.this.link(slots);
       }
 
       @Override
@@ -211,9 +281,9 @@ final class CatalogLayout {
       @Nullable
       String name;
       boolean widgetOwned;
-      final List<TeiFluidStack> fluids = new ArrayList<>();
-      final List<Object> tooltipCallbacks = new ArrayList<>();
-      final List<Object[]> others = new ArrayList<>();
+      List<TeiFluidStack> fluids = java.util.Collections.emptyList();
+      List<Object> tooltipCallbacks = java.util.Collections.emptyList();
+      List<Object[]> others = java.util.Collections.emptyList();
       @Nullable
       List<ItemStack> carriers;
       @Nullable
@@ -357,13 +427,13 @@ final class CatalogLayout {
 
       @Override
       public IRecipeSlotBuilder addTooltipCallback(IRecipeSlotTooltipCallback tooltipCallback) {
-         this.s.tooltipCallbacks.add(tooltipCallback);
+         (this.s.tooltipCallbacks = grow(this.s.tooltipCallbacks)).add(tooltipCallback);
          return this;
       }
 
       @Override
       public IRecipeSlotBuilder addRichTooltipCallback(IRecipeSlotRichTooltipCallback tooltipCallback) {
-         this.s.tooltipCallbacks.add(tooltipCallback);
+         (this.s.tooltipCallbacks = grow(this.s.tooltipCallbacks)).add(tooltipCallback);
          return this;
       }
 

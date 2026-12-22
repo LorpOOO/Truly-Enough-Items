@@ -24,7 +24,7 @@ public final class SyntheticFavorites {
          if (hs == null) {
             return List.of();
          } else {
-            TeiDisplay d = IndexManager.get().byRecipeId(entry.recipe());
+            TeiDisplay d = IndexManager.get().byRecipeId(entry.recipe(), entry.stack());
             if (d == null) {
                return List.of();
             } else {

@@ -302,7 +302,6 @@
     "tag.fabric.hoes": "Houes",
     "tag.fabric.swords": "Épées",
     "tag.fabric.shears": "Cisailles",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "Configurer JEI",
     "jei.tooltip.show.recipes": "Afficher les recettes",
     "jei.tooltip.delete.item": "Cliquer pour supprimer",

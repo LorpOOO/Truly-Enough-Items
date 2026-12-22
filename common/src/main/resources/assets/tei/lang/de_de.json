@@ -443,7 +443,6 @@
     "tag.item.fabric.hoes": "Hacken",
     "tag.item.fabric.swords": "Schwerter",
     "tag.item.fabric.shears": "Scheren",
-    "_comment_recipe_viewer_keys": "JEI / EMI keys used by other mods' recipe pages (JEI, EMI: MIT)",
     "jei.tooltip.config": "JEI-Konfiguration",
     "jei.tooltip.show.recipes": "Zeige Rezepte",
     "jei.tooltip.delete.item": "Klicke zum Löschen",

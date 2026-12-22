@@ -39,7 +39,6 @@ import dev.lorp.tei.client.HiddenStacks;
 import dev.lorp.tei.client.ModIngredientStacks;
 import dev.lorp.tei.client.TeiAliases;
 import dev.lorp.tei.core.IndexTimings;
-import dev.lorp.tei.core.PluginManager;
 import dev.lorp.tei.core.RecipeIndex;
 import dev.lorp.tei.platform.BuiltinPlugins;
 import dev.lorp.tei.platform.Platform;

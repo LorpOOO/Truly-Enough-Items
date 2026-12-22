@@ -9,14 +9,12 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
 import dev.lorp.tei.TrulyEnoughItems;
-import dev.lorp.tei.core.IndexManager;
 import dev.lorp.tei.platform.Services;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +25,6 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -319,19 +316,6 @@ public final class HiddenStacks {
    public static int count() {
       ensureLoaded();
       return ITEMS.size() + STACKS.size();
-   }
-
-   private static List<ItemStack> variantsOf(Item item) {
-      List<ItemStack> out = new ArrayList<>();
-      Set<HiddenStacks.Key> seen = new HashSet<>();
-
-      for (ItemStack s : IndexManager.get().itemList()) {
-         if (s.getItem() == item && seen.add(new HiddenStacks.Key(s))) {
-            out.add(s);
-         }
-      }
-
-      return out;
    }
 
    public static synchronized void setRuntimeRemoved(Collection<ItemStack> stacks, boolean removed) {

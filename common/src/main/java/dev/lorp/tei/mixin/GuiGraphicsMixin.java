@@ -2,6 +2,7 @@ package dev.lorp.tei.mixin;
 
 import dev.lorp.tei.client.ModIngredientStacks;
 import dev.lorp.tei.client.ScreenTooltips;
+import dev.lorp.tei.client.SmoothTextures;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
@@ -9,6 +10,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositione
 import org.spongepowered.asm.mixin.Shadow;
 import dev.lorp.tei.client.gui.DisplayRenderer;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -35,6 +37,40 @@ public abstract class GuiGraphicsMixin implements ScreenTooltips.TooltipInvoker 
    @Inject(method = {"renderTooltipInternal"}, at = {@At("HEAD")})
    private void tei$captureTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner, CallbackInfo ci) {
       ScreenTooltips.captured((GuiGraphics)(Object)this, font, lines, x, y, positioner);
+   }
+
+   @Shadow
+   abstract void innerBlit(ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2);
+
+   @Shadow
+   abstract void innerBlit(
+      ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2, float r, float g, float b, float a
+   );
+
+   @Inject(method = {"innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V"}, at = {@At("HEAD")}, cancellable = true)
+   private void tei$smooth(
+      ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2, CallbackInfo ci
+   ) {
+      ResourceLocation smooth = SmoothTextures.replacement(
+         ((GuiGraphics)(Object)this).pose().last().pose(), texture, x1, x2, y1, y2, u1, u2, v1, v2
+      );
+      if (smooth != null) {
+         ci.cancel();
+         this.innerBlit(smooth, x1, x2, y1, y2, z, u1, u2, v1, v2);
+      }
+   }
+
+   @Inject(method = {"innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V"}, at = {@At("HEAD")}, cancellable = true)
+   private void tei$smoothTinted(
+      ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2, float r, float g, float b, float a, CallbackInfo ci
+   ) {
+      ResourceLocation smooth = SmoothTextures.replacement(
+         ((GuiGraphics)(Object)this).pose().last().pose(), texture, x1, x2, y1, y2, u1, u2, v1, v2
+      );
+      if (smooth != null) {
+         ci.cancel();
+         this.innerBlit(smooth, x1, x2, y1, y2, z, u1, u2, v1, v2, r, g, b, a);
+      }
    }
 
    @Unique

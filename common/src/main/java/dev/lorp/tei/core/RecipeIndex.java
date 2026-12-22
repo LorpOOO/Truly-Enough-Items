@@ -11,13 +11,11 @@ import dev.lorp.tei.platform.Services;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,8 +23,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -716,17 +712,6 @@ public final class RecipeIndex {
       }
    }
 
-   public List<TeiDisplay> consumers(ItemStack stack) {
-      List<TeiDisplay> base = this.exact(this.byInput.get(stack.getItem()), stack, r -> r == TeiSlot.Role.INPUT);
-      if (this.plain()) {
-         return base;
-      } else {
-         List<TeiDisplay> out = this.visible(base);
-         this.addedWith(out, stack, r -> r == TeiSlot.Role.INPUT);
-         return out;
-      }
-   }
-
    public List<TeiDisplay> inCategory(TeiCategory category) {
       if (RecipeVisibility.isCategoryHidden(category.id())) {
          return List.of();
@@ -790,6 +775,45 @@ public final class RecipeIndex {
    }
 
    public static volatile java.util.function.Function<ItemStack, Object> subtypeKey = st -> null;
+
+   private final java.util.concurrent.ConcurrentHashMap<List<Object>, TeiDisplay> lookedUp = new java.util.concurrent.ConcurrentHashMap<>();
+   private volatile int lookedUpVersion = -1;
+
+   @Nullable
+   public TeiDisplay byRecipeId(ResourceLocation id, ItemStack made) {
+      TeiDisplay d = this.byRecipeId(id);
+      if (d == null || made.isEmpty() || made.getComponentsPatch().isEmpty()) {
+         return d;
+      }
+
+      int version = RecipeVisibility.version();
+      if (version != this.lookedUpVersion) {
+         this.lookedUp.clear();
+         this.lookedUpVersion = version;
+      }
+
+      List<Object> key = List.of(id, made.getItem(), made.getComponentsPatch());
+      TeiDisplay known = this.lookedUp.get(key);
+      if (known == null) {
+         if (this.lookedUp.size() >= 256) {
+            this.lookedUp.clear();
+         }
+
+         known = d.forLookup(made, false);
+         this.lookedUp.put(key, known);
+      }
+
+      return known;
+   }
+
+   public static boolean sameVariant(ItemStack a, ItemStack b) {
+      if (a.getItem() != b.getItem()) {
+         return false;
+      }
+
+      Object key = subtypeKey.apply(a);
+      return key != null ? key.equals(subtypeKey.apply(b)) : dev.lorp.tei.core.StackIdentity.same(a, b);
+   }
 
    private static boolean matchesExactly(TeiDisplay d, ItemStack stack, Predicate<TeiSlot.Role> roles) {
       Object key = subtypeKey.apply(stack);

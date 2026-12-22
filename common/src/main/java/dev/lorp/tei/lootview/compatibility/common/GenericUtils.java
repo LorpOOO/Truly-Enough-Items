@@ -30,11 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Map.Entry;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -351,52 +348,6 @@ public class GenericUtils {
             });
          }
       }
-   }
-
-   private static <T> void registerBlocking(T emiRegistry, BiConsumer<T, byte[]> registerData) {
-      LOGGER.info("Starting data registration...");
-      int maxRetries = 3;
-      int currentTry = 0;
-
-      while (currentTry < maxRetries) {
-         currentTry++;
-         CompletableFuture<byte[]> futureData = PluginManager.getInstance().clientRegistry.getCurrentDataFuture();
-         if (!futureData.isDone()) {
-            LOGGER.info("Data not ready. Requesting data from server (Attempt {}/{})", currentTry, maxRetries);
-            AbstractClient.INSTANCE.sendLootDataToPlayer(new RequestLootDataMessage());
-         } else {
-            LOGGER.info("Data already received, processing instantly.");
-         }
-
-         try {
-            byte[] fullCompressedData = futureData.get(30L, TimeUnit.SECONDS);
-            registerData.accept(emiRegistry, fullCompressedData);
-            LOGGER.info("Data registration finished successfully.");
-            return;
-         } catch (TimeoutException var8) {
-            LOGGER.warn("Timeout while waiting for server data! The server didn't respond in time or packets were lost.", var8);
-            PluginManager.getInstance().clientRegistry.clearLootData();
-         } catch (CancellationException var9) {
-            LOGGER.warn("Data reception was cancelled. Retrying with new data stream...", var9);
-
-            try {
-               Thread.sleep(500L);
-            } catch (InterruptedException var7) {
-            }
-         } catch (InterruptedException var10) {
-            Thread.currentThread().interrupt();
-            LOGGER.error("Registration thread interrupted!", var10);
-            return;
-         } catch (ExecutionException var11) {
-            LOGGER.error("Failed to finish registering data with error", var11);
-            return;
-         } catch (Throwable var12) {
-            LOGGER.error("Failed to finish registering data with unexpected error", var12);
-            return;
-         }
-      }
-
-      LOGGER.error("CRITICAL: Could not fetch loot data from server after {} attempts. Recipe viewer integration will be empty or incomplete.", maxRetries);
    }
 
    public static Set<Block> getJobSites(@Nullable VillagerProfession profession) {

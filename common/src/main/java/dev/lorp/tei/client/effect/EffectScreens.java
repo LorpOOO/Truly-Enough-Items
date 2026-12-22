@@ -140,12 +140,6 @@ public final class EffectScreens {
    }
 
    @Nullable
-   public static MobEffectInstance effectAt(Screen screen, double mx, double my) {
-      EffectScreens.Hit h = hit(screen, mx, my, IEffectScreenExtension.CallReason.TOOLTIP);
-      return h == null ? null : h.effect();
-   }
-
-   @Nullable
    public static ItemStack hovered(Screen screen, double mx, double my) {
       if (!(screen instanceof AbstractContainerScreen)) {
          return null;

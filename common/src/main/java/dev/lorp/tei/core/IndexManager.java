@@ -49,7 +49,6 @@ public final class IndexManager {
    private static int itemsOnlyGen = -1;
    static final boolean JOIN_LOADING = false;
    private static final long LOADING_SLICE_NS = 150000000L;
-   private static final long JOIN_HOLD_LIMIT_NS = 90000000000L;
    private static final long RECIPE_WAIT_LIMIT_NS = 10000000000L;
    private static volatile boolean joinHold;
    private static long joinedAt;
@@ -143,24 +142,24 @@ public final class IndexManager {
    }
 
    private static long builtStamp;
-   private static long buildingStamp;
+   private static CompletableFuture<Long> buildingStamp = CompletableFuture.completedFuture(0L);
    private static int restarts;
    private static final boolean RELEASE_ALWAYS = Boolean.getBoolean("tei.releaseOnRebuild");
    private static final double REBUILD_HEAP_LIMIT = rebuildHeapLimit();
 
    static long recipeStamp(Minecraft mc) {
-      try {
-         if (mc.level == null) {
-            return 0L;
-         }
+      return mc.level == null ? 0L : recipeStamp(mc.level.getRecipeManager(), mc.level.registryAccess());
+   }
 
+   static long recipeStamp(RecipeManager recipes, RegistryAccess access) {
+      try {
          net.minecraft.network.RegistryFriendlyByteBuf buf = new net.minecraft.network.RegistryFriendlyByteBuf(
-            io.netty.buffer.Unpooled.buffer(1 << 16), mc.level.registryAccess()
+            io.netty.buffer.Unpooled.buffer(1 << 16), access
          );
          java.util.zip.CRC32C crc = new java.util.zip.CRC32C();
          long n = 0L;
          try {
-            for (net.minecraft.world.item.crafting.RecipeHolder<?> h : mc.level.getRecipeManager().getRecipes()) {
+            for (net.minecraft.world.item.crafting.RecipeHolder<?> h : recipes.getRecipes()) {
                net.minecraft.world.item.crafting.RecipeHolder.STREAM_CODEC.encode(buf, h);
                n++;
                if (buf.readableBytes() > 1 << 15) {
@@ -262,7 +261,7 @@ public final class IndexManager {
          long t = System.nanoTime();
          long stamp = recipeStamp(mc);
          long ms = (System.nanoTime() - t) / 1000000L;
-         if (stamp == (inBuild ? buildingStamp : builtStamp)) {
+         if (stamp == (inBuild ? buildingStamp.join() : builtStamp)) {
             TrulyEnoughItems.LOGGER.info("[TEI] Recipe sync with the same recipes as the {}: no rebuild ({} ms to compare)", inBuild ? "build in progress" : "index", ms);
             return;
          }
@@ -281,17 +280,6 @@ public final class IndexManager {
       recipesSinceJoin = true;
       if (joinHold) {
          tick();
-      }
-   }
-
-   public static boolean holdJoinScreen() {
-      if (!joinHold) {
-         return false;
-      } else if (System.nanoTime() - joinedAt > JOIN_HOLD_LIMIT_NS) {
-         joinHold = false;
-         return false;
-      } else {
-         return true;
       }
    }
 
@@ -328,7 +316,7 @@ public final class IndexManager {
       joinHold = false;
       recipesSinceJoin = false;
       builtStamp = 0L;
-      buildingStamp = 0L;
+      buildingStamp = CompletableFuture.completedFuture(0L);
       restarts = 0;
 
       for (ITeiPlugin p : PluginManager.plugins()) {
@@ -399,7 +387,9 @@ public final class IndexManager {
       building = true;
       TrulyEnoughItems.LOGGER.info("[TEI] Index build {} started (requested by {})", ++buildCount, dirtyReason.isEmpty() ? "?" : dirtyReason);
       dirtyReason = "";
-      buildingStamp = recipeStamp(mc);
+      RecipeManager stampRecipes = mc.level.getRecipeManager();
+      RegistryAccess stampAccess = mc.level.registryAccess();
+      buildingStamp = CompletableFuture.supplyAsync(() -> recipeStamp(stampRecipes, stampAccess), POOL);
       pending = new IndexManager.Build(gen, t0, sample, mc.level.getRecipeManager(), mc.level.registryAccess(), enabledPlugins());
       pending.stamp = buildingStamp;
    }
@@ -631,7 +621,7 @@ public final class IndexManager {
       RecipeManager recipes = b.recipes;
       RegistryAccess access = b.access;
       long t0 = b.t0;
-      long stamp = b.stamp;
+      CompletableFuture<Long> stampF = b.stamp;
       long buildStart = System.nanoTime();
       java.util.function.Predicate<dev.lorp.tei.api.TeiDisplay> removed = RecipeIndex.removalFilter;
       CompletableFuture<?> f = CompletableFuture.<RecipeIndex>supplyAsync(
@@ -660,7 +650,7 @@ public final class IndexManager {
                      joinHold = false;
                      failedBuilds = 0;
                      restarts = 0;
-                     builtStamp = stamp;
+                     builtStamp = stampF.join();
                      logSummary(index);
 
                      if (IndexTimings.itemListNs == 0L) {
@@ -746,7 +736,7 @@ public final class IndexManager {
       long pluginNs;
       boolean waitItems;
       long waitSince;
-      long stamp;
+      CompletableFuture<Long> stamp = CompletableFuture.completedFuture(0L);
 
       Build(int gen, long t0, boolean sample, RecipeManager recipes, RegistryAccess access, List<ITeiPlugin> plugins) {
          this.gen = gen;
