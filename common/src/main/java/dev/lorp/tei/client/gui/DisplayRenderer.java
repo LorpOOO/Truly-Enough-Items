@@ -279,7 +279,11 @@ public final class DisplayRenderer {
                extra = d.tooltip(mx - x, my - y);
             }
 
-            if (!extra.isEmpty()) {
+            TeiDisplay.DrawnItem drawn = d.drawnItemAt(mx - x, my - y);
+            if (drawn != null && !drawn.stack().isEmpty()) {
+               // A slot the display draws itself: keep its own tooltip, but tell the screen which item is there.
+               hover = new DisplayRenderer.Hover(drawn.stack(), drawn.slot(), extra, d.tooltipImage(mx - x, my - y));
+            } else if (!extra.isEmpty()) {
                hover = new DisplayRenderer.Hover(null, null, extra, d.tooltipImage(mx - x, my - y));
             }
          }

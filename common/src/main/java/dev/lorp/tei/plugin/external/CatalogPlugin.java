@@ -2787,6 +2787,29 @@ public final class CatalogPlugin extends SlicedBridge {
          return out;
       }
 
+      @Nullable
+      @Override
+      public TeiDisplay.DrawnItem drawnItemAt(int relX, int relY) {
+         for (CatalogPlugin.CatalogDisplay.TooltipArea ar : this.tooltipAreas) {
+            if (!ar.lines().isEmpty() && relX >= ar.x() && relX < ar.x() + ar.w() && relY >= ar.y() && relY < ar.y() + ar.h()) {
+               return null;
+            }
+         }
+
+         for (CatalogLayout.Slot s : this.layout.slots) {
+            if (!s.invisible && s.customRenderer != null && !s.stacks.isEmpty()) {
+               int[] size = customSize(s);
+               if (relX >= s.x && relX < s.x + size[0] && relY >= s.y && relY < s.y + size[1]) {
+                  return displayedAny(s) instanceof ItemStack st && !st.isEmpty()
+                     ? new TeiDisplay.DrawnItem(teiSlot(s, s.x - 1, s.y - 1, false, false), st)
+                     : null;
+               }
+            }
+         }
+
+         return null;
+      }
+
       @Override
       public List<Component> tooltip(int relX, int relY) {
          List<Component> lines = new ArrayList<>();

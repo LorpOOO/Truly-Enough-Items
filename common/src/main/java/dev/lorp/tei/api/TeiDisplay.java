@@ -131,6 +131,19 @@ public interface TeiDisplay {
       return null;
    }
 
+   /**
+    * An item under the mouse that the display draws itself, outside {@link #renderSlots()} (a mod's own slot renderer, e.g.
+    * Create's scaled mechanical crafting grid): the slot it belongs to and the stack shown there now. It makes R/U, clicks
+    * and bookmarks work on that item like on a normal slot.
+    */
+   @Nullable
+   default TeiDisplay.DrawnItem drawnItemAt(int relX, int relY) {
+      return null;
+   }
+
+   record DrawnItem(TeiSlot slot, net.minecraft.world.item.ItemStack stack) {
+   }
+
    default List<List<TeiFluidStack>> fluidInputs() {
       return List.of();
    }
