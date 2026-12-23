@@ -297,6 +297,11 @@ public final class ItemListOverlay {
    }
 
    public static boolean supports(Screen screen) {
+      if (screen instanceof AbstractContainerScreen && dev.lorp.tei.compat.vectorlib.VectorLibScreens.hidesItemList(screen)) {
+         // A canvas screen (shop, lobby) that asked item lists to stay away: no drawing, no clicks, no keys.
+         return false;
+      }
+
       return screen instanceof AbstractContainerScreen || screen instanceof RecipeScreen;
    }
 
