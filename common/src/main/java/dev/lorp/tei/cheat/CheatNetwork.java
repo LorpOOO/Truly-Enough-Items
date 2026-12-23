@@ -36,7 +36,9 @@ public final class CheatNetwork {
 
    private static boolean rateLimited(ServerPlayer player) {
       long now = player.serverLevel().getGameTime();
-      long[] e = RATE.computeIfAbsent(player.getUUID(), k -> new long[]{Long.MIN_VALUE, 0L});
+      // Start the window now: a Long.MIN_VALUE start made "now - e[0]" overflow to a negative number, so the window never
+      // reset and every request after the 40th was dropped until the player reconnected.
+      long[] e = RATE.computeIfAbsent(player.getUUID(), k -> new long[]{now, 0L});
       if (now - e[0] >= 20L || now < e[0]) {
          e[0] = now;
          e[1] = 0L;
@@ -53,6 +55,9 @@ public final class CheatNetwork {
             player.containerMenu.sendAllDataToRemote();
          }
       } else if (rateLimited(player)) {
+         player.displayClientMessage(
+            Component.translatableWithFallback("tei.cheat.too_fast", "Too many items at once: wait a second").withStyle(ChatFormatting.RED), true
+         );
          if (payload.mode() == 1) {
             player.containerMenu.sendAllDataToRemote();
          }
