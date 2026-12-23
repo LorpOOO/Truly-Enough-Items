@@ -54,6 +54,10 @@ public final class CheatNetwork {
          if (payload.mode() == 1) {
             player.containerMenu.sendAllDataToRemote();
          }
+      } else if (payload.mode() == 1 && player.containerMenu != null && dev.lorp.tei.api.TeiProtectedItems.isProtected(player, player.containerMenu.getCarried())) {
+         // Never delete or replace a held stack another mod protects (e.g. a favorite that must stay in the inventory).
+         protectedMessage(player);
+         player.containerMenu.sendAllDataToRemote();
       } else if (rateLimited(player)) {
          player.displayClientMessage(
             Component.translatableWithFallback("tei.cheat.too_fast", "Too many items at once: wait a second").withStyle(ChatFormatting.RED), true
@@ -93,6 +97,12 @@ public final class CheatNetwork {
             player.containerMenu.broadcastChanges();
          }
       }
+   }
+
+   private static void protectedMessage(ServerPlayer player) {
+      player.displayClientMessage(
+         Component.translatableWithFallback("tei.cheat.protected", "This item is protected and stays where it is").withStyle(ChatFormatting.RED), true
+      );
    }
 
    private static void give(ServerPlayer player, ItemStack stack) {

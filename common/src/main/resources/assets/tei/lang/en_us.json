@@ -2617,6 +2617,7 @@
     "tei.cheat.turned_off": "Cheat mode off",
     "tei.cheat.denied":  "You are not allowed to cheat items on this server",
     "tei.cheat.too_fast":  "Too many items at once: wait a second",
+    "tei.cheat.protected":  "This item is protected and stays where it is",
     "tei.config.ui.item_list_sort_descending": "Reverse Item List Order",
     "tei.config.tooltip.ui.item_list_sort_descending": "Show the item list in reverse order (Z to A, last mod first, ...).",
     "tei.pack.category_order": "Category Order",

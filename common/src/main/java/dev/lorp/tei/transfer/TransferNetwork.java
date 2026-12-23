@@ -50,6 +50,10 @@ public final class TransferNetwork {
    }
 
    private static boolean canTake(Player player, Slot s) {
+      if (dev.lorp.tei.api.TeiProtectedItems.isProtected(player, s.getItem())) {
+         return false;
+      }
+
       return isPlayerSlot(s) ? s.mayPickup(player) : !(s instanceof ResultSlot) && s.allowModification(player);
    }
 

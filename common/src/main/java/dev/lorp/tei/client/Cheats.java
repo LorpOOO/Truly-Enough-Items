@@ -59,7 +59,10 @@ public final class Cheats {
          return false;
       } else {
          ItemStack is = stack.copyWithCount(amount);
-         if (mode == 1 && player.isCreative() && mc.screen instanceof CreativeModeInventoryScreen cs) {
+         if (mode == 1 && carriedIsProtected(mc)) {
+            protectedMessage(player);
+            return true;
+         } else if (mode == 1 && player.isCreative() && mc.screen instanceof CreativeModeInventoryScreen cs) {
             ((ItemPickerMenu)cs.getMenu()).setCarried(is);
             return true;
          } else if (hasServer()) {
@@ -188,6 +191,20 @@ public final class Cheats {
       return any;
    }
 
+   private static boolean carriedIsProtected(Minecraft mc) {
+      return mc.player != null
+         && mc.player.containerMenu != null
+         && dev.lorp.tei.api.TeiProtectedItems.isProtected(mc.player, mc.player.containerMenu.getCarried());
+   }
+
+   private static void protectedMessage(net.minecraft.world.entity.player.Player player) {
+      player.displayClientMessage(
+         net.minecraft.network.chat.Component.translatableWithFallback("tei.cheat.protected", "This item is protected and stays where it is")
+            .withStyle(net.minecraft.ChatFormatting.RED),
+         true
+      );
+   }
+
    public static boolean deleteCursor(Screen screen) {
       if (screen instanceof AbstractContainerScreen<?> acs) {
          ItemStack carried = acs.getMenu().getCarried();
@@ -195,7 +212,11 @@ public final class Cheats {
             return false;
          } else {
             Minecraft mc = Minecraft.getInstance();
-            if (screen instanceof CreativeModeInventoryScreen && mc.player != null && mc.player.isCreative()) {
+            if (mc.player != null && dev.lorp.tei.api.TeiProtectedItems.isProtected(mc.player, carried)) {
+               // Consume the click so nothing else acts on it, but keep the protected stack.
+               protectedMessage(mc.player);
+               return true;
+            } else if (screen instanceof CreativeModeInventoryScreen && mc.player != null && mc.player.isCreative()) {
                acs.getMenu().setCarried(ItemStack.EMPTY);
                return true;
             } else if (hasServer()) {

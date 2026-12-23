@@ -87,7 +87,7 @@ public final class SlotFill {
       Player player = Minecraft.getInstance().player;
 
       for (Slot s : sources) {
-         if (s != null && s.hasItem() && (player == null || s.mayPickup(player))) {
+         if (s != null && s.hasItem() && (player == null || s.mayPickup(player) && !dev.lorp.tei.api.TeiProtectedItems.isProtected(player, s.getItem()))) {
             out.add(s.getItem());
          }
       }
@@ -208,6 +208,7 @@ public final class SlotFill {
       List<SlotFill.Discovered> discovered = new ArrayList<>();
       Map<Item, Integer> weightDivider = new HashMap<>();
       boolean any = false;
+      Player self = Minecraft.getInstance().player;
 
       for (int i = 0; i < ingredients.size(); i++) {
          List<ItemStack> ingredient = ingredients.get(i);
@@ -222,7 +223,9 @@ public final class SlotFill {
                for (Slot s : sources) {
                   if (s != null) {
                      ItemStack ss = s.getItem();
-                     if (matches(ss, alt)) {
+                     // Never plan with a stack another mod protects: the server refuses that exact stack and the fill
+                     // would stop there, even when an unprotected copy is in the inventory.
+                     if (matches(ss, alt) && (self == null || !dev.lorp.tei.api.TeiProtectedItems.isProtected(self, ss))) {
                         for (SlotFill.Discovered di : d) {
                            if (ItemStack.isSameItemSameComponents(ss, di.stack)) {
                               di.amount = di.amount + ss.getCount();
@@ -502,7 +505,11 @@ public final class SlotFill {
             for (int j = 0; j < sources.size() && needed > 0; j++) {
                Slot input = sources.get(j);
                int c = counts[j];
-               if (input != null && c > 0 && !crafting.contains(input) && ItemStack.isSameItemSameComponents(input.getItem(), stack)) {
+               if (input != null
+                  && c > 0
+                  && !crafting.contains(input)
+                  && ItemStack.isSameItemSameComponents(input.getItem(), stack)
+                  && !dev.lorp.tei.api.TeiProtectedItems.isProtected(player, input.getItem())) {
                   if (c <= needed) {
                      clicks += 2;
                      if (!dry) {

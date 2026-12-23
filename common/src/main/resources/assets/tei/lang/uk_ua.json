@@ -1888,6 +1888,7 @@
     "tei.cheat.turned_off": "Режим чітів вимкнено",
     "tei.cheat.denied":  "Вам не дозволено створювати предмети чітами на цьому сервері",
     "tei.cheat.too_fast":  "Забагато предметів одразу: зачекайте секунду",
+    "tei.cheat.protected":  "Цей предмет захищено, він лишається на місці",
     "tei.config.ui.item_list_sort_descending": "Зворотний порядок списку",
     "tei.config.tooltip.ui.item_list_sort_descending": "Показувати список предметів у зворотному порядку (від Я до А, останній мод першим, ...).",
     "tei.pack.category_order": "Порядок категорій",
