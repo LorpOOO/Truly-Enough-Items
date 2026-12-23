@@ -718,6 +718,16 @@ public final class ItemListOverlay {
                   int sx = (w - 160) / 2;
                   int sy = at.top() ? 3 : h - 21;
                   int sw = 160;
+                  if (!at.left() && !at.right() && this.centeredSearchBlocked(excl, base, sx, sy, sw, w, h)) {
+                     // The screen's window (or an area a mod keeps free) reaches the centered bar's place, as in tall
+                     // terminals and chests: put the bar under the item list on its side for this screen only.
+                     if (this.searchSide == TeiConfig.SidebarSide.LEFT) {
+                        at = at.top() ? TeiConfig.SearchBarPosition.TOP_LEFT : TeiConfig.SearchBarPosition.BOTTOM_LEFT;
+                     } else if (this.searchSide == TeiConfig.SidebarSide.RIGHT) {
+                        at = at.top() ? TeiConfig.SearchBarPosition.TOP_RIGHT : TeiConfig.SearchBarPosition.BOTTOM_RIGHT;
+                     }
+                  }
+
                   if (at.left() || at.right()) {
                      ItemListOverlay.Space side = (at.left() ? this.leftPanel : this.rightPanel).space;
                      if (side != null && side.pageSize > 0 && side.tw >= 4) {
@@ -747,6 +757,35 @@ public final class ItemListOverlay {
             }
          }
       }
+   }
+
+   /** True when the centered search bar at (sx, sy) would cover the screen's window or an area a mod keeps free. */
+   private boolean centeredSearchBlocked(List<ExclusionAreas.Rect> excl, ExclusionAreas.Rect base, int sx, int sy, int sw, int w, int h) {
+      ExclusionAreas.Rect bar = new ExclusionAreas.Rect(sx, sy, sw, 18);
+      if (overlaps(bar, base)) {
+         return true;
+      }
+
+      ExclusionAreas.Rect own = this.search.isVisible()
+         ? new ExclusionAreas.Rect(this.search.getX() - 1, this.search.getY() - 1, this.search.getWidth() + 2, this.search.getHeight() + 2)
+         : null;
+
+      for (ExclusionAreas.Rect r : excl) {
+         // Skip the bar's own place and TEI's bottom-left button strip: both are TEI's, not the screen's. Skip areas as
+         // wide as the screen too: a page's edge bar (e.g. Inventory_LD's dark top and bottom bars), not a window, and
+         // the bar has always sat on those.
+         boolean strip = r.x() == 0 && r.y() == h - 22 && r.h() == 22;
+         boolean edgeBar = r.x() <= 0 && r.right() >= w;
+         if (!r.equals(own) && !strip && !edgeBar && overlaps(bar, r)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static boolean overlaps(ExclusionAreas.Rect a, ExclusionAreas.Rect b) {
+      return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
    }
 
    private static int padding(TeiConfig.SidebarTheme theme) {
@@ -2987,18 +3026,26 @@ public final class ItemListOverlay {
                      }
 
                      int page = Math.floorMod(p.currentPage(), pages);
-                     boolean favHeader = p.type() == TeiConfig.SidebarType.FAVORITES && main.tw > 4;
-                     Component text = TeiDraw.pageText(page + 1, pages, (main.tw - (favHeader ? 4 : 3)) * 18);
+                     // The label goes between the last header icon and the right arrow: left arrow (0), cycle (18),
+                     // and on favorites unpin-all (36) and the new-folder button (54), each 18 wide.
+                     boolean fav = p.type() == TeiConfig.SidebarType.FAVORITES;
+                     int freeLeft = fav && main.tw > 4 ? 72 : (fav && main.tw > 3 ? 54 : (main.tw > 2 ? 36 : 18));
+                     int freeRight = main.tw * 18 - 18;
+                     int free = Math.max(0, freeRight - freeLeft);
+                     Component text = TeiDraw.pageText(page + 1, pages, free);
                      Component status = p.type() == TeiConfig.SidebarType.INDEX ? this.indexStatus() : null;
-                     if (status != null && font.width(status) <= (main.tw - 3) * 18) {
+                     if (status != null && font.width(status) <= free) {
                         text = status;
                      }
 
-                     int cx = main.tx + main.tw * 18 / 2;
-                     int maxLeft = (main.tw - 2) * 18 / 2 - (favHeader ? 36 : 18);
                      int half = font.width(text) / 2;
-                     if (half > maxLeft) {
-                        cx += half - maxLeft;
+                     int cx = main.tx + main.tw * 18 / 2;
+                     if (cx - half < main.tx + freeLeft) {
+                        cx = main.tx + freeLeft + half;
+                     }
+
+                     if (cx + half > main.tx + freeRight) {
+                        cx = main.tx + freeRight - half;
                      }
 
                      TeiDraw.centered(g, font, text, cx, main.ty - 15, -1);
