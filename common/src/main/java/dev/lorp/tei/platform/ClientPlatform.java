@@ -29,6 +29,15 @@ public interface ClientPlatform {
 
    BakedModel standaloneModel(ResourceLocation var1);
 
+   void tesselateBlock(
+      net.minecraft.world.level.block.state.BlockState state,
+      net.minecraft.core.BlockPos pos,
+      net.minecraft.world.level.BlockAndTintGetter level,
+      com.mojang.blaze3d.vertex.PoseStack pose,
+      java.util.function.Function<net.minecraft.client.renderer.RenderType, com.mojang.blaze3d.vertex.VertexConsumer> buffers,
+      net.minecraft.util.RandomSource random
+   );
+
    void updateCreativeSearch(
       net.minecraft.client.multiplayer.SessionSearchTrees trees,
       net.minecraft.core.RegistryAccess access,

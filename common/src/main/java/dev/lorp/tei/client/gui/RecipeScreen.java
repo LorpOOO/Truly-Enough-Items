@@ -20,6 +20,7 @@ import dev.lorp.tei.core.IndexManager;
 import dev.lorp.tei.core.RecipeIndex;
 import dev.lorp.tei.fluid.TeiFluidStack;
 import dev.lorp.tei.platform.ClientServices;
+import dev.lorp.tei.plugin.vanilla.BiomeTagDisplay;
 import dev.lorp.tei.plugin.vanilla.VanillaPlugin;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -389,6 +390,33 @@ public final class RecipeScreen extends Screen {
       }
    }
 
+   public static boolean openBiome(ResourceLocation biome) {
+      return openBiomeTags(d -> d.biomes().contains(biome));
+   }
+
+   public static boolean openBiomes(List<ResourceLocation> biomes) {
+      if (biomes.isEmpty()) {
+         return false;
+      }
+
+      Set<ResourceLocation> wanted = Set.copyOf(biomes);
+      return openBiomeTags(d -> d.biomes().size() == wanted.size() && wanted.containsAll(d.biomes()))
+         || show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, List.of(BiomeTagDisplay.untagged(biomes)))), null);
+   }
+
+   private static boolean openBiomeTags(Predicate<BiomeTagDisplay> wanted) {
+      RecipeIndex index = IndexManager.get();
+      List<TeiDisplay> pages = new ArrayList<>();
+
+      for (TeiDisplay d : index.inCategory(VanillaPlugin.TAGS)) {
+         if (d instanceof BiomeTagDisplay b && wanted.test(b)) {
+            pages.add(d);
+         }
+      }
+
+      return !pages.isEmpty() && show(groupRaw(pages, index), null);
+   }
+
    public static boolean openAll(TeiCategory focus) {
       RecipeIndex index = IndexManager.get();
       if (!show(group(index.visibleDisplays(), index), null)) {
@@ -523,12 +551,14 @@ public final class RecipeScreen extends Screen {
          Minecraft mc = Minecraft.getInstance();
          RecipeScreen rs;
          if (mc.screen instanceof RecipeScreen cur) {
-            cur.history.push(new RecipeScreen.Snapshot(cur.groups, cur.tab, cur.page));
+            cur.history.push(cur.snapshot());
             trimHistory(cur.history);
             cur.forwardHistory.clear();
             cur.groups = groups;
+            cur.tabPage = 0;
             cur.tab = 0;
             cur.page = 0;
+            cur.currentPage = List.of();
             cur.rebuild();
             rs = cur;
          } else {
@@ -556,6 +586,7 @@ public final class RecipeScreen extends Screen {
    protected void init() {
       this.closePageInput(false);
       this.pinned = null;
+      TeiDisplay top = this.currentPage.isEmpty() ? null : this.currentPage.getFirst().d;
       this.minimumWidth = Math.max(TeiConfig.MINIMUM_RECIPE_SCREEN_WIDTH.get(), 56);
       this.backgroundWidth = this.minimumWidth;
       this.backgroundHeight = Math.min(TeiConfig.MAXIMUM_RECIPE_SCREEN_HEIGHT.get(), this.height - 52 - TeiConfig.VERTICAL_MARGIN.get());
@@ -583,6 +614,16 @@ public final class RecipeScreen extends Screen {
 
       for (RecipeScreen.Tab t : this.tabs) {
          t.bake(this.backgroundHeight, maxContentWidth);
+      }
+
+      if (top != null && this.tab < this.tabs.size()) {
+         List<List<RecipeScreen.Laid>> pages = this.tabs.get(this.tab).pages;
+         for (int i = 0; i < pages.size(); i++) {
+            if (pages.get(i).stream().anyMatch(l -> l.d == top)) {
+               this.page = i;
+               break;
+            }
+         }
       }
 
       this.setPage(this.tabPage, this.tab, this.page);
@@ -1550,6 +1591,15 @@ public final class RecipeScreen extends Screen {
                }
             }
 
+            for (RecipeScreen.Laid l : this.currentPage) {
+               double rx = l.lx(mx) - (double)l.dx();
+               double ry = l.ly(my) - (double)l.dy();
+               if (in(l.lx(mx), l.ly(my), l.x, l.y, l.w, l.h) && l.d.takesMouse(rx, ry) && l.d.mouseClicked(rx, ry, button)) {
+                  this.dragTarget = l;
+                  return true;
+               }
+            }
+
             if (this.bindInteraction(bind -> bind.matchesMouse(button))) {
                return true;
             } else {
@@ -1855,21 +1905,27 @@ public final class RecipeScreen extends Screen {
          this.onClose();
       } else {
          RecipeScreen.Snapshot s = this.history.pop();
-         this.forwardHistory.push(new RecipeScreen.Snapshot(this.groups, this.tab, this.page));
+         this.forwardHistory.push(this.snapshot());
          this.restore(s);
       }
    }
 
    public void forward() {
       if (!this.forwardHistory.isEmpty()) {
-         this.history.push(new RecipeScreen.Snapshot(this.groups, this.tab, this.page));
+         this.history.push(this.snapshot());
          trimHistory(this.history);
          this.restore(this.forwardHistory.pop());
       }
    }
 
+   private RecipeScreen.Snapshot snapshot() {
+      return new RecipeScreen.Snapshot(this.groups, this.tabPage, this.tab, this.page);
+   }
+
    private void restore(RecipeScreen.Snapshot s) {
       this.groups = s.groups();
+      this.tabPage = s.tabPage();
+      this.currentPage = List.of();
       this.tab = s.tab();
       this.page = s.page();
       this.rebuild();
@@ -2156,7 +2212,7 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   private static record Snapshot(List<RecipeScreen.Group> groups, int tab, int page) {
+   private static record Snapshot(List<RecipeScreen.Group> groups, int tabPage, int tab, int page) {
    }
 
    private static final int COLUMN_GAP = 8;

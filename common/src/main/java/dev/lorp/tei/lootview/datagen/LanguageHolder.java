@@ -27,13 +27,10 @@ public class LanguageHolder {
       TRANSLATION_MAP.put("emi.category.tei.fishing_loot", "Fishing Loot");
       TRANSLATION_MAP.put("emi.category.tei.archaeology_loot", "Archaeology Loot");
       TRANSLATION_MAP.put("emi.category.tei.hero_loot", "Hero of the Village Loot");
-      TRANSLATION_MAP.put("emi.category.tei.gameplay_loot", "Gameplay Loot");
       TRANSLATION_MAP.put("emi.category.tei.trade_loot", "Trading Loot");
-      TRANSLATION_MAP.put("emi.category.tei.cat_morning_gift", "Cat Morning Gift");
+      TRANSLATION_MAP.put("emi.category.tei.animal_gifts", "Animal Gifts");
       TRANSLATION_MAP.put("emi.category.tei.piglin_bartering", "Piglin Bartering");
-      TRANSLATION_MAP.put("emi.category.tei.sniffer_digging", "Sniffer Digging");
       TRANSLATION_MAP.put("emi.category.tei.trial_chambers", "Trial Chambers");
-      TRANSLATION_MAP.put("emi.category.tei.panda_sneeze", "Panda Sneeze");
       TRANSLATION_MAP.put("emi.category.tei.shearing", "Shearing");
       TRANSLATION_MAP.put("tei.lootview.util.advanced_loot_info.delimiter.functions", "----- Modifiers -----");
       TRANSLATION_MAP.put("tei.lootview.util.advanced_loot_info.delimiter.conditions", "----- Predicates -----");

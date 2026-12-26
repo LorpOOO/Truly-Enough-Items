@@ -19,7 +19,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Unmodifiable;
 
 public class LootViewConfig {
-   public static final int CURRENT_VERSION = 3;
+   public static final int CURRENT_VERSION = 5;
    public static final Codec<LootViewConfig> CODEC = RecordCodecBuilder.create(
       instance -> instance.group(
                Codec.INT.optionalFieldOf("configVersion", 0).forGetter(c -> c.configVersion),
@@ -44,6 +44,13 @@ public class LootViewConfig {
                return config;
             })
    );
+   private static final List<String> OLD_CHEST_PATTERNS = List.of("^.*:chests/[a-z_]*$", "^.*:chests/village/[a-z_]*$");
+   private static final String CHEST_PATTERN = "^.*:chests/(?!trial_chambers/).*$";
+   private static final int WITHOUT_LEFTOVERS = 4;
+   private static final ResourceLocation ANIMAL_GIFTS = Utils.modLoc("animal_gifts");
+   private static final List<ResourceLocation> ANIMAL_TABS = List.of(
+      Utils.modLoc("cat_morning_gift"), Utils.modLoc("panda_sneeze"), Utils.modLoc("sniffer_digging")
+   );
    public int configVersion = 0;
    public List<BlockLootCategory> blockCategories;
    public List<EntityLootCategory> entityCategories;
@@ -67,7 +74,7 @@ public class LootViewConfig {
                Items.CHEST,
                false,
                of(),
-               List.of(Pattern.compile("^.*:chests/[a-z_]*$"), Pattern.compile("^.*:chests/village/[a-z_]*$"))
+               List.of(Pattern.compile(CHEST_PATTERN))
             )
          );
       this.gameplayCategories
@@ -108,11 +115,15 @@ public class LootViewConfig {
       this.gameplayCategories
          .add(
             new GameplayLootCategory(
-               Utils.modLoc("cat_morning_gift"),
-               Items.PHANTOM_MEMBRANE,
+               ANIMAL_GIFTS,
+               Items.PANDA_SPAWN_EGG,
                false,
-               of(Items.CAT_SPAWN_EGG),
-               List.of(Pattern.compile("^.*:gameplay/cat_morning_gift.*$"))
+               of(Items.CAT_SPAWN_EGG, Items.PANDA_SPAWN_EGG, Items.SNIFFER_SPAWN_EGG),
+               List.of(
+                  Pattern.compile("^.*:gameplay/cat_morning_gift.*$"),
+                  Pattern.compile("^.*:gameplay/panda_sneeze.*$"),
+                  Pattern.compile("^.*:gameplay/sniffer_digging.*$")
+               )
             )
          );
       this.gameplayCategories
@@ -128,35 +139,57 @@ public class LootViewConfig {
       this.gameplayCategories
          .add(
             new GameplayLootCategory(
-               Utils.modLoc("sniffer_digging"),
-               Items.SNIFFER_EGG,
-               false,
-               of(Items.SNIFFER_SPAWN_EGG),
-               List.of(Pattern.compile("^.*:gameplay/sniffer_digging.*$"))
-            )
-         );
-      this.gameplayCategories
-         .add(
-            new GameplayLootCategory(
-               Utils.modLoc("panda_sneeze"),
-               Items.BAMBOO,
-               false,
-               of(Items.PANDA_SPAWN_EGG),
-               Collections.singletonList(Pattern.compile("^.*:gameplay/panda_sneeze.*$"))
-            )
-         );
-      this.gameplayCategories
-         .add(
-            new GameplayLootCategory(
                Utils.modLoc("shearing"), Items.SHEARS, false, of(Items.SHEARS), Collections.singletonList(Pattern.compile("^.*:shearing/.*$"))
             )
          );
-      this.gameplayCategories
-         .add(new GameplayLootCategory(Utils.modLoc("gameplay_loot"), Items.COMPASS, false, of(), Collections.singletonList(Pattern.compile(".*"))));
       this.tradeCategories = new ArrayList<>();
       this.tradeCategories
          .add(new TradeLootCategory(Utils.modLoc("trade_loot"), Items.EMERALD_BLOCK, false, of(), Collections.singletonList(Pattern.compile(".*"))));
       this.disabledEntities = new ArrayList<>();
+   }
+
+   void migrate() {
+      if (this.configVersion < WITHOUT_LEFTOVERS) {
+         this.dropLeftoversTab();
+      }
+
+      this.mergeAnimalTabs();
+      this.configVersion = CURRENT_VERSION;
+   }
+
+   private void mergeAnimalTabs() {
+      List<GameplayLootCategory> kept = new ArrayList<>();
+      List<GameplayLootCategory> animals = new ArrayList<>();
+      int at = -1;
+      for (GameplayLootCategory c : this.gameplayCategories) {
+         if (c.isHidden() || !ANIMAL_TABS.contains(c.getKey())) {
+            kept.add(c);
+         } else {
+            at = at < 0 ? kept.size() : at;
+            animals.add(c);
+         }
+      }
+
+      if (!animals.isEmpty()) {
+         animals.sort(java.util.Comparator.comparingInt(c -> ANIMAL_TABS.indexOf(c.getKey())));
+         List<Ingredient> catalysts = animals.stream().flatMap(c -> c.getCatalysts().stream()).toList();
+         List<Pattern> patterns = animals.stream().flatMap(c -> c.patterns().stream()).map(Pattern::compile).toList();
+         kept.add(at, new GameplayLootCategory(ANIMAL_GIFTS, Items.PANDA_SPAWN_EGG, false, catalysts, patterns));
+         this.gameplayCategories = kept;
+      }
+   }
+
+   private void dropLeftoversTab() {
+      List<GameplayLootCategory> kept = new ArrayList<>();
+      for (GameplayLootCategory c : this.gameplayCategories) {
+         if (c.getKey().equals(Utils.modLoc("chest_loot")) && c.patterns().equals(OLD_CHEST_PATTERNS)) {
+            kept.add(new GameplayLootCategory(c.getKey(), c.getIcon(), c.isHidden(), c.getCatalysts(), List.of(Pattern.compile(CHEST_PATTERN))));
+         } else if (c.isHidden() || !c.getKey().equals(Utils.modLoc("gameplay_loot")) || !c.patterns().equals(List.of(".*"))) {
+            kept.add(c);
+         }
+      }
+
+      this.gameplayCategories = kept;
    }
 
    @NotNull

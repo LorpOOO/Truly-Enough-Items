@@ -34,6 +34,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "BooleanMethodIsAlwaysInverted", "ConstantValue", "MathClampMigration", "NonAtomicOperationOnVolatileField"
+})
 public final class TeiMenus {
    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}\"]+)}");
    private static volatile Map<ResourceLocation, TeiMenus.Menu> menus = Map.of();
@@ -71,9 +74,15 @@ public final class TeiMenus {
    public static void receive(List<String> files) {
       Map<ResourceLocation, JsonObject> merged = new LinkedHashMap<>();
       List<JsonObject> adds = new ArrayList<>();
+      Map<ResourceLocation, String> multiblocks = new LinkedHashMap<>();
       for (String json : files) {
          try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+            if (GsonHelper.getAsString(o, "_kind", "").equals(dev.lorp.tei.menu.MenuNetwork.MULTIBLOCK)) {
+               multiblocks.put(ResourceLocation.parse(GsonHelper.getAsString(o, "_id")), json);
+               continue;
+            }
+
             ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(o, "category"));
             if (GsonHelper.getAsBoolean(o, "add", false)) {
                adds.add(o);
@@ -119,12 +128,14 @@ public final class TeiMenus {
       }
 
       menus = Map.copyOf(out);
+      dev.lorp.tei.plugin.multiblock.MultiblockData.receive(multiblocks);
       version++;
       TrulyEnoughItems.LOGGER.info("[TEI] Received {} recipe menu(s)", out.size());
       onReload.run();
    }
 
    public static void clear() {
+      dev.lorp.tei.plugin.multiblock.MultiblockData.receive(Map.of());
       if (!menus.isEmpty()) {
          menus = Map.of();
          version++;
@@ -302,7 +313,7 @@ public final class TeiMenus {
          Fluid f = fluid(s.substring(6));
          if (f != null) {
             ItemStack st = FluidIngredients.stack(f);
-            if (st != null && !st.isEmpty()) {
+            if (!st.isEmpty()) {
                out.add(st);
             }
          }
@@ -516,7 +527,7 @@ public final class TeiMenus {
          }
 
          List<JsonObject> decos = new ArrayList<>(layers(r, "decorations"));
-         decos.add(0, deco);
+         decos.addFirst(deco);
          Map<String, String> vals = new LinkedHashMap<>();
          if (r.has("values")) {
             for (Map.Entry<String, JsonElement> v : r.getAsJsonObject("values").entrySet()) {
@@ -554,7 +565,6 @@ public final class TeiMenus {
          cid,
          GsonHelper.getAsBoolean(o, "replace", false),
          List.copyOf(areas),
-         GsonHelper.getAsString(o, "_kind", "other"),
          title,
          icon,
          o.has("width") ? GsonHelper.getAsInt(o, "width") : null,
@@ -578,13 +588,15 @@ public final class TeiMenus {
          pages(cid, o),
          o.has("last") ? GsonHelper.getAsBoolean(o, "last") : null,
          GsonHelper.getAsBoolean(o, "alternative_inputs", false),
-         GsonHelper.getAsBoolean(o, "input_count_is_output", false)
+         GsonHelper.getAsBoolean(o, "input_count_is_output", false),
+         tools(o)
       );
       menu.iconSprite = sprite;
+      menu.panelColor = color(o, "panel_color", 0);
       return menu;
    }
 
-   public static record IconSprite(ResourceLocation texture, int u, int v, int width, int height, float scale, int textureWidth, int textureHeight) {
+   public record IconSprite(ResourceLocation texture, int u, int v, int width, int height, float scale, int textureWidth, int textureHeight) {
       static TeiMenus.IconSprite parse(JsonObject o) {
          return new TeiMenus.IconSprite(
             ResourceLocation.parse(GsonHelper.getAsString(o, "texture")),
@@ -607,12 +619,22 @@ public final class TeiMenus {
       }
    }
 
+   private static Map<Integer, Integer> tools(JsonObject o) {
+      Map<Integer, Integer> out = new LinkedHashMap<>();
+      for (JsonElement e : GsonHelper.getAsJsonArray(o, "tools", new JsonArray())) {
+         JsonObject t = e.getAsJsonObject();
+         out.put(GsonHelper.getAsInt(t, "input"), Math.max(0, GsonHelper.getAsInt(t, "wear", 1)));
+      }
+
+      return Map.copyOf(out);
+   }
+
    private static List<TeiMenus.Menu> pages(ResourceLocation cid, JsonObject o) {
       List<TeiMenus.Menu> out = new ArrayList<>();
       for (JsonElement e : GsonHelper.getAsJsonArray(o, "pages", new JsonArray())) {
          JsonObject p = e.getAsJsonObject().deepCopy();
          p.addProperty("category", cid.toString());
-         for (String inherit : new String[]{"recipe_tree", "alternative_inputs", "input_count_is_output", "width", "height", "slots", "background", "decorations", "overlay", "tooltips"}) {
+         for (String inherit : new String[]{"recipe_tree", "alternative_inputs", "input_count_is_output", "tools", "width", "height", "slots", "background", "decorations", "overlay", "tooltips"}) {
             if (!p.has(inherit) && o.has(inherit)) {
                p.add(inherit, o.get(inherit));
             }
@@ -644,7 +666,7 @@ public final class TeiMenus {
       }
 
       if (o.has("text")) {
-         out.add(0, text(o.get("text"), values));
+         out.addFirst(text(o.get("text"), values));
       }
 
       return out;
@@ -1024,7 +1046,6 @@ public final class TeiMenus {
       final ResourceLocation id;
       private final boolean replace;
       private final List<TeiMenus.ClickArea> clickAreas;
-      private final String kind;
       @Nullable
       private final Component title;
       @Nullable
@@ -1064,14 +1085,15 @@ public final class TeiMenus {
       private final Boolean last;
       private final boolean alternativeInputs;
       private final boolean inputCountIsOutput;
+      private final Map<Integer, Integer> tools;
       @Nullable
       TeiMenus.IconSprite iconSprite;
+      private int panelColor;
 
       Menu(
          ResourceLocation id,
          boolean replace,
          List<TeiMenus.ClickArea> clickAreas,
-         String kind,
          @Nullable Component title,
          @Nullable ItemStack icon,
          @Nullable Integer width,
@@ -1095,8 +1117,10 @@ public final class TeiMenus {
          List<TeiMenus.Menu> pages,
          @Nullable Boolean last,
          boolean alternativeInputs,
-         boolean inputCountIsOutput
+         boolean inputCountIsOutput,
+         Map<Integer, Integer> tools
       ) {
+         this.tools = tools;
          this.last = last;
          this.alternativeInputs = alternativeInputs;
          this.inputCountIsOutput = inputCountIsOutput;
@@ -1107,7 +1131,6 @@ public final class TeiMenus {
          this.id = id;
          this.replace = replace;
          this.clickAreas = clickAreas;
-         this.kind = kind;
          this.title = title;
          this.icon = icon;
          this.width = width;
@@ -1142,10 +1165,6 @@ public final class TeiMenus {
 
       public List<TeiMenus.ClickArea> clickAreas() {
          return this.clickAreas;
-      }
-
-      public String kind() {
-         return this.kind;
       }
 
       @Nullable
@@ -1263,6 +1282,14 @@ public final class TeiMenus {
          return this.alternativeInputs;
       }
 
+      public int panelColor() {
+         return this.panelColor;
+      }
+
+      public Map<Integer, Integer> tools() {
+         return this.tools;
+      }
+
       public boolean inputCountIsOutput() {
          return this.inputCountIsOutput;
       }
@@ -1272,7 +1299,7 @@ public final class TeiMenus {
       }
    }
 
-   public static record Recipe(
+   public record Recipe(
       ResourceLocation id,
       List<JsonElement> contents,
       Map<String, String> values,
@@ -1286,10 +1313,7 @@ public final class TeiMenus {
    ) {
    }
 
-   public static record Tooltip(int x, int y, int w, int h, List<Component> lines, @Nullable List<Component> shiftLines) {
-      public Tooltip(int x, int y, int w, int h, List<Component> lines) {
-         this(x, y, w, h, lines, null);
-      }
+   public record Tooltip(int x, int y, int w, int h, List<Component> lines, @Nullable List<Component> shiftLines) {
 
       public List<Component> shown() {
          return this.shiftLines != null && net.minecraft.client.gui.screens.Screen.hasShiftDown() ? this.shiftLines : this.lines;
@@ -1297,7 +1321,7 @@ public final class TeiMenus {
 
    }
 
-   public static record ClickArea(String screen, int x, int y, int w, int h) {
+   public record ClickArea(String screen, int x, int y, int w, int h) {
    }
 
    public static final class SlotDef {

@@ -28,6 +28,9 @@ import dev.lorp.tei.core.TreeKey;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "DataFlowIssue", "NullableProblems"
+})
 public final class RecipeTreeScreen extends Screen {
    private static final Component TOTAL_COST = Component.translatable("tei.tree.total_cost");
    private static final Component LEFTOVERS = Component.translatable("tei.tree.leftovers");
@@ -35,12 +38,6 @@ public final class RecipeTreeScreen extends Screen {
    private static final Component AUTO_EDITED = Component.translatable("tei.tree.auto_edited");
    private static final Component WELCOME = Component.translatable("tei.tree.welcome");
    private static final Component NO_TREE = Component.translatable("tei.tree.no_tree");
-   private static final int NODE_HORIZONTAL_SPACING = 8;
-   private static final int NODE_VERTICAL_SPACING = 20;
-   private static final int COST_HORIZONTAL_SPACING = 8;
-   private static final int MAX_DEPTH = 16;
-   private static final int MAX_NODES = 1500;
-   private static final int AUTO_W = 90;
    @Nullable
    private static TeiDisplay goal;
    private static ItemStack goalStack = ItemStack.EMPTY;
@@ -77,7 +74,8 @@ public final class RecipeTreeScreen extends Screen {
    private List<RecipeTreeScreen.Node> nodes = List.of();
    private final List<RecipeTreeScreen.CostEntry> costs = new ArrayList<>();
    private boolean hasLeftovers;
-   private final Set<Object> kept = new HashSet<>();
+   private Map<Object, Double> kept = Map.of();
+   private Map<Object, dev.lorp.tei.core.Reuse> wearing = Map.of();
    private int nodeHeight;
    private int bx;
    private int by;
@@ -310,7 +308,7 @@ public final class RecipeTreeScreen extends Screen {
             }
          }
 
-         if (keepRes.size() > 0) {
+         if (!keepRes.isEmpty()) {
             keep.add("resolutions", keepRes);
          }
 
@@ -577,7 +575,6 @@ public final class RecipeTreeScreen extends Screen {
    private void rebuildTree() {
       this.root = null;
       if (goal != null && !goalStack.isEmpty()) {
-         RecipeTree tree = IndexManager.get().tree();
          RecipeTree.Plan rootPlan = RecipeTree.planOf(TreeKey.of(goalStack), goal);
          if (rootPlan == null) {
             this.nodes = List.of();
@@ -654,8 +651,8 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private void relayout() {
-      int mx = this.treeX((double)this.lastMouseX);
-      int my = this.treeY((double)this.lastMouseY);
+      int mx = this.treeX(this.lastMouseX);
+      int my = this.treeY(this.lastMouseY);
       boolean levels = this.overLevels(mx, my);
       boolean auto = this.overAuto(mx, my);
       boolean amount = this.overBatches(mx, my);
@@ -664,12 +661,16 @@ public final class RecipeTreeScreen extends Screen {
       if (this.root != null && (levels || auto || amount)) {
          int left = levels ? this.lx : auto ? this.ax : this.bx;
          int width = levels ? this.lw : auto ? this.aw : this.bw;
-         this.offX += (double)(mx - left - Mth.clamp(from, 1, width - 2));
+         this.offX += (mx - left - Mth.clamp(from, 1, width - 2));
       }
    }
 
    private void layoutTree() {
       if (this.root != null) {
+         RecipeTree.Ledger ledger = this.ledgerOf(this.root.plan.outputCount() * batches);
+         this.kept = ledger.kept;
+         this.wearing = ledger.wearing;
+         markRepeats(this.root, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
          RecipeTreeScreen.Volume v = this.addNodes(this.root, this.root.plan.outputCount() * batches, 1.0, 0);
          int center = (v.maxRight() + v.minLeft()) / 2;
 
@@ -686,20 +687,17 @@ public final class RecipeTreeScreen extends Screen {
          this.ax = head.x - head.width / 2 - 6 - this.aw;
          this.by = head.y - 10;
          this.nodeHeight = this.height(this.root);
-         this.fullHeight = fullHeight(this.root);
+         this.fullHeight = Math.max(this.nodeHeight, fullHeight(this.root, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())));
          this.lw = this.font.width(this.levelsText()) + 10;
          this.lx = this.ax - 6 - this.lw;
          this.costs.clear();
          this.progress.clear();
          RecipeTree.Plan rootPlan = this.root.plan;
-         RecipeTree.Ledger ledger = this.ledgerOf(rootPlan.outputCount() * batches);
          RecipeTree.Cost cost = ledger.cost();
-         this.kept.clear();
-         this.kept.addAll(ledger.kept);
          int cy = this.nodeHeight * 20 * 2;
          Map<Object, Double> remaining = null;
          if (craftingMode) {
-            RecipeTree.Ledger progress = new RecipeTree.Ledger(inventory(), true);
+            RecipeTree.Ledger progress = new RecipeTree.Ledger(inventory(), true).damaged(inventoryDamage());
             progress.need(this.root, rootPlan.outputCount() * batches, 1.0);
             remaining = progress.raw;
             fillProgress(this.root, progress.stats, this.progress);
@@ -744,11 +742,24 @@ public final class RecipeTreeScreen extends Screen {
       return Component.literal((this.nodeHeight - 1) + "/" + (this.fullHeight - 1));
    }
 
-   private static int fullHeight(RecipeTreeScreen.MNode n) {
+   private static void markRepeats(RecipeTreeScreen.MNode n, Set<Object> seen) {
+      if (n.open()) {
+         for (RecipeTreeScreen.MNode c : n.children) {
+            c.repeat = c.part.kept() && !seen.add(c.item);
+            if (!c.repeat) {
+               markRepeats(c, seen);
+            }
+         }
+      }
+   }
+
+   private static int fullHeight(RecipeTreeScreen.MNode n, Set<Object> seen) {
       int i = 0;
       if (n.plan != null) {
          for (RecipeTreeScreen.MNode c : n.children) {
-            i = Math.max(i, fullHeight(c));
+            if (!c.part.kept() || seen.add(c.item)) {
+               i = Math.max(i, fullHeight(c, seen));
+            }
          }
       }
 
@@ -796,7 +807,9 @@ public final class RecipeTreeScreen extends Screen {
    private static void collectFolded(RecipeTreeScreen.MNode n, List<RecipeTreeScreen.MNode> out) {
       if (n.expanded()) {
          for (RecipeTreeScreen.MNode c : n.children) {
-            collectFolded(c, out);
+            if (!c.repeat) {
+               collectFolded(c, out);
+            }
          }
       } else if (n.plan != null && !n.children.isEmpty() && n.depth + 1 < levelCap && FOLDED.contains(n.path)) {
          out.add(n);
@@ -820,7 +833,7 @@ public final class RecipeTreeScreen extends Screen {
    private void pickTag(List<Object> alts, Object current, int steps) {
       Object shown = TAG_PICKS.getOrDefault(alts, current);
       int at = alts.indexOf(shown);
-      Object next = alts.get(Math.floorMod((at < 0 ? 0 : at) + steps, alts.size()));
+      Object next = alts.get(Math.floorMod(Math.max(0, at) + steps, alts.size()));
       this.pickTarget = alts;
       if (next == shown) {
          return;
@@ -879,7 +892,7 @@ public final class RecipeTreeScreen extends Screen {
          int i = 1;
 
          for (RecipeTreeScreen.MNode c : n.children) {
-            i = Math.max(i, this.height(c));
+            i = Math.max(i, c.repeat ? 0 : this.height(c));
          }
 
          return i + 1;
@@ -894,8 +907,12 @@ public final class RecipeTreeScreen extends Screen {
          double down = factor / (double)n.plan.outputChance();
 
          for (RecipeTreeScreen.MNode c : n.children) {
+            if (c.repeat) {
+               continue;
+            }
+
             RecipeTreeScreen.Volume v = c.part.kept()
-               ? this.addNodes(c, c.part.count(), 1.0, depth + 1)
+               ? this.addNodes(c, Math.max(1L, RecipeTree.ceil(this.kept.getOrDefault(c.item, (double)c.part.count()))), 1.0, depth + 1)
                : this.addNodes(c, runs * c.part.count(), down * c.part.chance(), depth + 1);
             if (left == null) {
                left = v;
@@ -939,10 +956,10 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    public void render(GuiGraphics g, int mouseX, int mouseY, float pt) {
-      dev.lorp.tei.client.SmoothTextures.draw(() -> this.renderContents(g, mouseX, mouseY, pt));
+      dev.lorp.tei.client.SmoothTextures.draw(() -> this.renderContents(g, mouseX, mouseY));
    }
 
-   private void renderContents(GuiGraphics g, int mouseX, int mouseY, float pt) {
+   private void renderContents(GuiGraphics g, int mouseX, int mouseY) {
       if (this.pendingRebuild) {
          this.pendingRebuild = false;
          this.rebuildTree();
@@ -963,10 +980,10 @@ public final class RecipeTreeScreen extends Screen {
       contentW = Math.max(contentW, Math.max(Math.abs(this.lx), Math.abs(this.bx + this.bw)));
       int contentH = this.nodeHeight * 20 + 80;
       int xBound = sw / 2 + contentW;
-      this.offX = Mth.clamp(this.offX, (double)(-xBound), (double)xBound);
+      this.offX = Mth.clamp(this.offX, (-xBound), xBound);
       this.offY = Mth.clamp(this.offY, -((double)contentH + (double)sh / 2.0 - 20.0), -((double)sh / -2.0 + 20.0));
-      int mx = this.treeX((double)mouseX);
-      int my = this.treeY((double)mouseY);
+      int mx = this.treeX(mouseX);
+      int my = this.treeY(mouseY);
       int vl = (int)((double)(-sw) / 2.0 - this.offX) - 60;
       int vr = (int)((double)sw / 2.0 - this.offX) + 60;
       int vt = (int)((double)(-sh) / 2.0 - this.offY) - 40;
@@ -1096,7 +1113,7 @@ public final class RecipeTreeScreen extends Screen {
             }
          } else if (hover.node != null && hover.node.plan != null) {
             shown = hover.node.plan.display();
-            lines.add(Component.translatable("tei.tree.via", new Object[]{shown.category().title()}).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tei.tree.via", shown.category().title()).withStyle(ChatFormatting.GRAY));
          }
 
          if (hover.node != null && hover.node.part != null && hover.node.part.alts().size() > 1) {
@@ -1161,7 +1178,7 @@ public final class RecipeTreeScreen extends Screen {
          g.renderComponentTooltip(
             this.font,
             List.of(
-               Component.translatable("tei.tree.batch", new Object[]{batches}), Component.translatable("tei.tree.batch_hint").withStyle(ChatFormatting.GRAY)
+               Component.translatable("tei.tree.batch", batches), Component.translatable("tei.tree.batch_hint").withStyle(ChatFormatting.GRAY)
             ),
             mouseX,
             mouseY
@@ -1418,7 +1435,7 @@ public final class RecipeTreeScreen extends Screen {
             w += 2;
          }
 
-         if (w > bestWeight || w == bestWeight && best != null && d.category().order() < best.category().order()) {
+         if (w > bestWeight || w == bestWeight && d.category().order() < best.category().order()) {
             best = d;
             bestWeight = w;
          }
@@ -1479,7 +1496,22 @@ public final class RecipeTreeScreen extends Screen {
       return inv;
    }
 
-   public static record Step(ItemStack stack, @Nullable TeiDisplay display, long remaining, long total, long batches) {
+   public static Map<Object, List<Integer>> inventoryDamage() {
+      Map<Object, List<Integer>> out = new HashMap<>();
+      net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+      if (player != null) {
+         for (ItemStack s : player.getInventory().items) {
+            if (s.isDamaged()) {
+               out.computeIfAbsent(s.getItem(), k -> new ArrayList<>()).add(s.getDamageValue());
+            }
+         }
+      }
+
+      out.values().forEach(l -> l.sort(java.util.Comparator.reverseOrder()));
+      return out;
+   }
+
+   public record Step(ItemStack stack, @Nullable TeiDisplay display, long remaining, long total, long batches) {
    }
 
    public static List<Step> remainingSteps(Map<Object, Long> inventory) {
@@ -1491,7 +1523,7 @@ public final class RecipeTreeScreen extends Screen {
       long goalAmount = root.plan.outputCount() * batches;
       RecipeTree.Ledger all = new RecipeTree.Ledger(null, true);
       all.need(root, goalAmount, 1.0);
-      RecipeTree.Ledger left = new RecipeTree.Ledger(inventory, true);
+      RecipeTree.Ledger left = new RecipeTree.Ledger(inventory, true).damaged(inventoryDamage());
       left.need(root, goalAmount, 1.0);
       Map<TeiDisplay, double[]> perRecipe = new LinkedHashMap<>();
       Map<TeiDisplay, Object> outputs = new HashMap<>();
@@ -1568,8 +1600,11 @@ public final class RecipeTreeScreen extends Screen {
       }
 
       Object item = n != null ? n.item : TreeKey.of(hover.stack);
-      if (n != null && n.part != null && n.part.kept() || n == null && item != null && this.kept.contains(item)) {
-         lines.add(Component.translatable("tei.tree.kept").withStyle(ChatFormatting.GRAY));
+      if (n != null && n.part != null && n.part.kept() || n == null && item != null && this.kept.containsKey(item)) {
+         dev.lorp.tei.core.Reuse reuse = this.wearing.get(item);
+         lines.add(
+            (reuse != null ? Component.translatable("tei.tree.wears", reuse.uses(0)) : Component.translatable("tei.tree.kept")).withStyle(ChatFormatting.GRAY)
+         );
       }
 
       if (n != null && n.part != null && n.part.chance() < 1.0F) {
@@ -1584,7 +1619,6 @@ public final class RecipeTreeScreen extends Screen {
    }
 
    private long idealBatch() {
-      RecipeTree tree = IndexManager.get().tree();
       long best = 1L;
       double bestLeft = Double.MAX_VALUE;
 
@@ -1650,7 +1684,7 @@ public final class RecipeTreeScreen extends Screen {
          } else if (this.root != null && this.overAuto(mx, my)) {
             return true;
          } else if (this.root != null && this.overBatches(mx, my)) {
-            long adj = (long)amount;
+            long adj = amount;
             if (hasShiftDown()) {
                adj *= 16L;
             } else if (hasControlDown()) {
@@ -1687,7 +1721,7 @@ public final class RecipeTreeScreen extends Screen {
 
    public boolean keyPressed(int key, int scan, int mods) {
       if (key != 256 && !TeiKeys.matches(TeiKeys.BACK, key, scan) && !this.minecraft.options.keyInventory.matches(key, scan)) {
-         RecipeTreeScreen.Hover h = this.hoverAt((double)this.lastMouseX, (double)this.lastMouseY);
+         RecipeTreeScreen.Hover h = this.hoverAt(this.lastMouseX, this.lastMouseY);
          if (h != null && !h.stack.isEmpty()) {
             if (TeiKeys.matches(TeiKeys.SHOW_RECIPES, key, scan)) {
                RecipeScreen.open(h.stack, false);
@@ -1758,7 +1792,7 @@ public final class RecipeTreeScreen extends Screen {
       return false;
    }
 
-   private static record CostEntry(ItemStack stack, String text, int x, int y, int color) {
+   private record CostEntry(ItemStack stack, String text, int x, int y, int color) {
    }
 
    enum ProgressState {
@@ -1767,7 +1801,7 @@ public final class RecipeTreeScreen extends Screen {
       COMPLETED
    }
 
-   private static record Hover(ItemStack stack, @Nullable RecipeTreeScreen.MNode node, boolean category) {
+   private record Hover(ItemStack stack, @Nullable RecipeTreeScreen.MNode node, boolean category) {
    }
 
    private static final class MNode implements RecipeTree.TreeNode {
@@ -1806,7 +1840,13 @@ public final class RecipeTreeScreen extends Screen {
          return this.children;
       }
 
+      boolean repeat;
+
       boolean expanded() {
+         return this.open() && this.children.stream().anyMatch(c -> !c.repeat);
+      }
+
+      boolean open() {
          return this.plan != null
             && !this.children.isEmpty()
             && this.depth + 1 < RecipeTreeScreen.levelCap
@@ -1814,20 +1854,18 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   private final class Node {
+   private static final class Node {
       @Nullable
       RecipeTreeScreen.Node parent;
       final RecipeTreeScreen.MNode node;
       int width;
       int x;
       int y;
-      int midOffset;
-      final double amount;
+      final int midOffset;
       final String amountText;
 
       Node(RecipeTreeScreen.MNode node, double amount, int x, int y) {
          this.node = node;
-         this.amount = amount;
          this.x = x;
          this.y = y;
          this.amountText = RecipeTree.amountText(node.item, amount);
@@ -1838,12 +1876,12 @@ public final class RecipeTreeScreen extends Screen {
       }
    }
 
-   private final class Volume {
+   private static final class Volume {
       final List<int[]> widths = new ArrayList<>();
       final List<RecipeTreeScreen.Node> nodes = new ArrayList<>();
 
       Volume(RecipeTreeScreen.MNode n, double amount, int y) {
-         RecipeTreeScreen.Node head = RecipeTreeScreen.this.new Node(n, amount, 0, y);
+         RecipeTreeScreen.Node head = new RecipeTreeScreen.Node(n, amount, 0, y);
          int l = head.width / 2;
          this.widths.add(new int[]{-l, head.width - l});
          this.nodes.add(head);
@@ -1851,7 +1889,7 @@ public final class RecipeTreeScreen extends Screen {
 
       void addHead(RecipeTreeScreen.MNode n, double amount, int y) {
          int hx = (this.widths.getFirst()[0] + this.widths.getFirst()[1]) / 2;
-         RecipeTreeScreen.Node head = RecipeTreeScreen.this.new Node(n, amount, hx, y);
+         RecipeTreeScreen.Node head = new RecipeTreeScreen.Node(n, amount, hx, y);
 
          for (RecipeTreeScreen.Node o : this.nodes) {
             if (o.parent == null) {

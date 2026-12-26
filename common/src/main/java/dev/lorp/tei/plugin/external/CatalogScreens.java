@@ -23,6 +23,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "ConstantValue", "IfStatementWithIdenticalBranches", "NonExtendableApiUsage", "NullableProblems",
+   "OptionalAssignedToNull", "OptionalUsedAsFieldOrParameterType", "removal", "SimplifyOptionalCallChains",
+   "unchecked"
+})
 public final class CatalogScreens {
    static final IClickableIngredientFactory FACTORY = new IClickableIngredientFactory() {
       @Override
@@ -36,7 +41,7 @@ public final class CatalogScreens {
       }
 
       private <T> IClickableIngredientFactory.IBuilder<T> builder(final ITypedIngredient<T> typed) {
-         return new IClickableIngredientFactory.IBuilder<T>() {
+         return new IClickableIngredientFactory.IBuilder<>() {
             @Override
             public Optional<IClickableIngredient<T>> buildWithArea(int x, int y, int width, int height) {
                return this.buildWithArea(new Rect2i(x, y, width, height));
@@ -70,7 +75,7 @@ public final class CatalogScreens {
                      }
                   }
                }
-            } catch (Throwable var16) {
+            } catch (Throwable ignored) {
             }
          }
       }
@@ -89,9 +94,10 @@ public final class CatalogScreens {
 
          for (IGuiClickableArea a : areasAt(acs, mx, my)) {
             try {
-               a.onClick(focus, rt.getRecipesGui());
-               return true;
-            } catch (Throwable var11) {
+               if (!CatalogRuntime.opensNothing(() -> a.onClick(focus, rt.getRecipesGui()))) {
+                  return true;
+               }
+            } catch (Throwable ignored) {
             }
          }
 
@@ -114,7 +120,7 @@ public final class CatalogScreens {
 
                   return lines;
                }
-            } catch (Throwable var9) {
+            } catch (Throwable ignored) {
             }
          }
 
@@ -125,7 +131,7 @@ public final class CatalogScreens {
    }
 
    static <T> IClickableIngredient<T> clickable(final ITypedIngredient<T> typed, final Rect2i area) {
-      return new IClickableIngredient<T>() {
+      return new IClickableIngredient<>() {
          @Override
          public ITypedIngredient<T> getTypedIngredient() {
             return typed;
@@ -153,7 +159,7 @@ public final class CatalogScreens {
                      if (s != null) {
                         return s;
                      }
-                  } catch (Throwable var10) {
+                  } catch (Throwable ignored) {
                   }
                }
             }
@@ -165,7 +171,7 @@ public final class CatalogScreens {
                if (s != null) {
                   return s;
                }
-            } catch (Throwable var9) {
+            } catch (Throwable ignored) {
             }
          }
 
@@ -176,14 +182,14 @@ public final class CatalogScreens {
    @Nullable
    private static ItemStack stackOf(@Nullable Optional<? extends IClickableIngredient<?>> found) {
       if (found != null && !found.isEmpty()) {
-         IClickableIngredient<?> c = (IClickableIngredient<?>)found.get();
+         IClickableIngredient<?> c = found.get();
          Object type = null;
          Object value = null;
          ITypedIngredient<?> typed = null;
 
          try {
             typed = c.getTypedIngredient();
-         } catch (Throwable var8) {
+         } catch (Throwable ignored) {
          }
 
          if (typed != null) {
@@ -193,7 +199,7 @@ public final class CatalogScreens {
             try {
                value = c.getIngredient();
                type = c.getIngredientType();
-            } catch (Throwable var7) {
+            } catch (Throwable ignored) {
             }
 
             if (value instanceof ITypedIngredient<?> t) {
@@ -208,7 +214,7 @@ public final class CatalogScreens {
             return s.isEmpty() ? null : s.copyWithCount(1);
          } else {
             TeiFluidStack var6 = CatalogFluids.asFluid(value);
-            if (var6 instanceof TeiFluidStack) {
+            if (var6 != null) {
                return var6.isEmpty() ? null : FluidIngredients.stack(var6.getFluid());
             } else {
                return type == null ? null : CatalogPlugin.carrierOf(type, value);

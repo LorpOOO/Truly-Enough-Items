@@ -539,7 +539,9 @@ final class WidgetDisplay implements TeiDisplay {
 
             boolean large = b.width() == 26 && b.height() == 26;
             boolean plain = onlyItems && !sw.tei$isCustom() && (large || b.width() == 18 && b.height() == 18) && isPlainSlotClass(sw.getClass());
-            TeiSlot index = new TeiSlot(b.x(), b.y(), items, role, large, 0, note, false);
+            TeiSlot index = items.isEmpty() && note == null && role != TeiSlot.Role.CATALYST
+               ? TeiSlot.empty(b.x(), b.y(), role, large, false)
+               : new TeiSlot(b.x(), b.y(), items, role, large, 0, note, false);
             this.all.add(index);
             if (plain) {
                this.visible.add(index);

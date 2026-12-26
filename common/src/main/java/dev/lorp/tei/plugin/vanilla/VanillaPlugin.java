@@ -206,6 +206,13 @@ public final class VanillaPlugin implements ITeiPlugin {
          }
       }
 
+      try {
+         access.registry(net.minecraft.core.registries.Registries.BIOME)
+            .ifPresent(biomes -> dev.lorp.tei.client.Biomes.tags(biomes).forEach(t -> out.add(BiomeTagDisplay.of(t))));
+      } catch (Throwable t) {
+         TrulyEnoughItems.LOGGER.warn("[TEI] Could not list biome tags: {}", t.toString());
+      }
+
       r.addDisplays(out);
    }
 
@@ -441,14 +448,14 @@ public final class VanillaPlugin implements ITeiPlugin {
       int top = 21 + lines.size() * 10 + 2;
       int y = top;
       List<Object[]> labels = new ArrayList<>();
-      if (!supported.isEmpty()) {
-         labels.add(new Object[]{"tei.enchant.applies_to", top});
-         y = grid(b, supported, top + 10, Component.translatable("tei.enchant.applies_to"));
-      }
-
       if (!incompatible.isEmpty()) {
          labels.add(new Object[]{"tei.enchant.incompatible", y});
          y = grid(b, incompatible, y + 10, Component.translatable("tei.enchant.incompatible"));
+      }
+
+      if (!supported.isEmpty()) {
+         labels.add(new Object[]{"tei.enchant.applies_to", y});
+         y = grid(b, supported, y + 10, Component.translatable("tei.enchant.applies_to"));
       }
 
       int content = y - top;

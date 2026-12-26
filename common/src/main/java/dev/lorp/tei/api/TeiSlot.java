@@ -23,12 +23,25 @@ public record TeiSlot(int x, int y, List<ItemStack> stacks, TeiSlot.Role role, b
       this.drawBack = drawBack;
    }
 
+   private static final int MOST_EMPTY = 4096;
+   private static final java.util.Map<TeiSlot, TeiSlot> EMPTY = new java.util.concurrent.ConcurrentHashMap<>();
+
+   public static TeiSlot empty(int x, int y, TeiSlot.Role role, boolean large, boolean drawBack) {
+      TeiSlot made = new TeiSlot(x, y, List.of(), role, large, 0, null, drawBack);
+      TeiSlot known = EMPTY.get(made);
+      if (known == null && EMPTY.size() < MOST_EMPTY) {
+         known = EMPTY.putIfAbsent(made, made);
+      }
+
+      return known != null ? known : made;
+   }
+
    public static TeiSlot input(int x, int y, List<ItemStack> stacks) {
-      return new TeiSlot(x, y, stacks, TeiSlot.Role.INPUT, false, 0, null, true);
+      return stacks.isEmpty() ? empty(x, y, TeiSlot.Role.INPUT, false, true) : new TeiSlot(x, y, stacks, TeiSlot.Role.INPUT, false, 0, null, true);
    }
 
    public static TeiSlot output(int x, int y, List<ItemStack> stacks) {
-      return new TeiSlot(x, y, stacks, TeiSlot.Role.OUTPUT, false, 0, null, true);
+      return stacks.isEmpty() ? empty(x, y, TeiSlot.Role.OUTPUT, false, true) : new TeiSlot(x, y, stacks, TeiSlot.Role.OUTPUT, false, 0, null, true);
    }
 
    public static TeiSlot largeOutput(int x, int y, List<ItemStack> stacks) {

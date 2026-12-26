@@ -14,7 +14,8 @@
     "KeyMappingMixin",
     "RecipeBookComponentMixin",
     "compat.JadeRecipeViewerMixin",
-    "compat.JadeModNameMixin"
+    "compat.JadeModNameMixin",
+    "compat.PatchouliTooltipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

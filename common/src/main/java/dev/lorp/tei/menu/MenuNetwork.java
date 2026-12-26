@@ -34,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 
 public final class MenuNetwork {
    public static final String FOLDER = "menu";
+   public static final String MULTIBLOCK = "multiblock";
    private static final Gson GSON = new GsonBuilder().create();
    private static volatile Map<ResourceLocation, JsonObject> files = Map.of();
    private static MenuNetwork.MenusPayload cached;
@@ -89,6 +90,13 @@ public final class MenuNetwork {
             String kind = slash > 0 ? path.substring(0, slash) : "other";
             String name = slash > 0 ? path.substring(slash + 1) : path;
             o.addProperty("_kind", kind);
+            if (kind.equals(MULTIBLOCK)) {
+               o.addProperty("_id", e.getKey().getNamespace() + ":" + name);
+               StructurePattern.resolve(server, o);
+               out.add(GSON.toJson(o));
+               continue;
+            }
+
             if (!o.has("category")) {
                o.addProperty("category", e.getKey().getNamespace() + ":" + name);
             }

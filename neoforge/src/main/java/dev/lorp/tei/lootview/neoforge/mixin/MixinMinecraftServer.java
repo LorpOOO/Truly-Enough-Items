@@ -22,6 +22,7 @@ public class MixinMinecraftServer {
             MinecraftServer server = (MinecraftServer)(Object)this;
             if (server != null) {
                try {
+                  TeiLootMod.SERVER.finishReading();
                   PluginManager.getInstance().reloadServer();
                } catch (Throwable var4) {
                   org.slf4j.LoggerFactory.getLogger("tei-loot").error("Loot plugin reload failed", var4);

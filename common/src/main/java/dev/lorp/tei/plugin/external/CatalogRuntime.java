@@ -48,6 +48,7 @@ import mezz.jei.api.runtime.IBookmarkOverlay;
 import mezz.jei.api.runtime.IIngredientFilter;
 import mezz.jei.api.runtime.IIngredientListOverlay;
 import mezz.jei.api.runtime.IIngredientManager;
+import mezz.jei.api.runtime.IJeiGuiRuntime;
 import mezz.jei.api.runtime.IJeiRuntime;
 import mezz.jei.api.runtime.IRecipesGui;
 import net.minecraft.client.Minecraft;
@@ -60,12 +61,18 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "BooleanMethodIsAlwaysInverted", "ConstantValue", "DataFlowIssue", "IfStatementWithIdenticalBranches",
+   "MathClampMigration", "NullableProblems", "rawtypes", "removal",
+   "unchecked"
+})
 public final class CatalogRuntime {
    @Nullable
    private static IJeiRuntime runtime;
    @Nullable
    private static CatalogPlugin.Snapshot snap;
    private static RecipeIndex index = RecipeIndex.EMPTY;
+   private static boolean showMissed;
    private static final Set<Object> hiddenRecipes = Collections.newSetFromMap(new IdentityHashMap<>());
    private static final Map<ResourceLocation, List<Object>> addedRecipes = new LinkedHashMap<>();
    private static final Map<Object, CatalogPlugin.CatalogDisplay> addedDisplays = new IdentityHashMap<>();
@@ -79,6 +86,16 @@ public final class CatalogRuntime {
    @Nullable
    public static IJeiRuntime get() {
       return runtime;
+   }
+
+   @Nullable
+   private static CatalogPlugin.Snapshot emptied(@Nullable CatalogPlugin.Snapshot old) {
+      return old == null
+         ? null
+         : new CatalogPlugin.Snapshot(
+            Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(),
+            old.helpers()
+         );
    }
 
    public static void onIndexSwap() {
@@ -101,7 +118,7 @@ public final class CatalogRuntime {
          addedCount = 0;
          index = now;
          if (now == RecipeIndex.EMPTY) {
-            snap = null;
+            snap = emptied(snap);
             registrationRemoved.clear();
             RecipeVisibility.clearSession();
             HiddenStacks.clearRuntime();
@@ -132,7 +149,7 @@ public final class CatalogRuntime {
          addedDisplays.clear();
          addedCount = 0;
          index = IndexManager.get();
-         snap = null;
+         snap = emptied(snap);
       }
    }
 
@@ -168,7 +185,7 @@ public final class CatalogRuntime {
             uid = p.getClass().getName();
          }
 
-         TrulyEnoughItems.LOGGER.warn("[TEI] JEI plugin {} failed in {}: {}", new Object[]{uid, stage, var7.toString()});
+         TrulyEnoughItems.LOGGER.warn("[TEI] JEI plugin {} failed in {}: {}", uid, stage, var7.toString());
       }
    }
 
@@ -190,7 +207,7 @@ public final class CatalogRuntime {
             }
 
             Throwable c = var10000;
-            TrulyEnoughItems.LOGGER.warn("[TEI] {}.{} failed: {}", new Object[]{owner, method, c.toString()});
+            TrulyEnoughItems.LOGGER.warn("[TEI] {}.{} failed: {}", owner, method, c.toString());
          }
       }
    }
@@ -202,12 +219,15 @@ public final class CatalogRuntime {
       IIngredientListOverlay overlay = listOverlay();
       IBookmarkOverlay bookmarks = bookmarkOverlay();
       IRecipesGui gui = recipesGui();
+      Map<String, CatalogProxy.Handler> g = CatalogProxy.handlers();
+      g.put("getRecipesGui", (p, a) -> gui);
+      g.put("getIngredientFilter", (p, a) -> filter);
+      g.put("getIngredientListOverlay", (p, a) -> overlay);
+      g.put("getBookmarkOverlay", (p, a) -> bookmarks);
+      IJeiGuiRuntime guiRuntime = CatalogProxy.of(IJeiGuiRuntime.class, g);
       Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
       h.put("getRecipeManager", (p, a) -> recipes);
-      h.put("getRecipesGui", (p, a) -> gui);
-      h.put("getIngredientFilter", (p, a) -> filter);
-      h.put("getIngredientListOverlay", (p, a) -> overlay);
-      h.put("getBookmarkOverlay", (p, a) -> bookmarks);
+      h.put("getGuiRuntime", (p, a) -> guiRuntime);
       h.put("getJeiHelpers", (p, a) -> snap.helpers());
       h.put("getIngredientManager", (p, a) -> ingredients);
       return CatalogProxy.of(IJeiRuntime.class, h);
@@ -249,9 +269,7 @@ public final class CatalogRuntime {
                if (d != null && d.hasIngredient(v, f.getRole())) {
                   return true;
                }
-            } else if (v instanceof ItemStack) {
-               ItemStack st = (ItemStack)v;
-
+            } else if (v instanceof ItemStack st) {
                for (ItemStack c : snap.catalysts().getOrDefault(uid, List.of())) {
                   if (ItemStack.isSameItem(c, st)) {
                      return true;
@@ -296,11 +314,11 @@ public final class CatalogRuntime {
          return Optional.ofNullable(t);
       });
       h.put("hideRecipes", (p, a) -> {
-         setHidden(uid(a[0]), (Collection<?>)a[1], true);
+         setHidden((Collection<?>)a[1], true);
          return null;
       });
       h.put("unhideRecipes", (p, a) -> {
-         setHidden(uid(a[0]), (Collection<?>)a[1], false);
+         setHidden((Collection<?>)a[1], false);
          return null;
       });
       h.put("addRecipes", (p, a) -> {
@@ -318,7 +336,7 @@ public final class CatalogRuntime {
       return CatalogProxy.of(IRecipeManager.class, h);
    }
 
-   private static void setHidden(ResourceLocation uid, Collection<?> recipes, boolean hide) {
+   private static void setHidden(Collection<?> recipes, boolean hide) {
       List<TeiDisplay> displays = new ArrayList<>();
 
       for (Object r : recipes) {
@@ -562,7 +580,7 @@ public final class CatalogRuntime {
       }
    }
 
-   static final IIngredientHelper<ItemStack> ITEM_HELPER = new IIngredientHelper<ItemStack>() {
+   static final IIngredientHelper<ItemStack> ITEM_HELPER = new IIngredientHelper<>() {
       @Override
       public IIngredientType<ItemStack> getIngredientType() {
          return VanillaTypes.ITEM_STACK;
@@ -623,7 +641,7 @@ public final class CatalogRuntime {
          return stack == null ? "null" : BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount();
       }
    };
-   static final IIngredientRenderer<ItemStack> ITEM_RENDERER = new IIngredientRenderer<ItemStack>() {
+   static final IIngredientRenderer<ItemStack> ITEM_RENDERER = new IIngredientRenderer<>() {
       @Override
       public void render(net.minecraft.client.gui.GuiGraphics g, ItemStack stack) {
          if (stack != null && !stack.isEmpty()) {
@@ -846,7 +864,7 @@ public final class CatalogRuntime {
                out.add(s);
             } else {
                TeiFluidStack c = CatalogFluids.asFluid(v);
-               if (c instanceof TeiFluidStack) {
+               if (c != null) {
                   if (!c.isEmpty()) {
                      out.add(FluidIngredients.stack(c.getFluid()));
                   }
@@ -868,7 +886,7 @@ public final class CatalogRuntime {
       h.put("getIngredientUnderMouse", (p, a) -> underMouse(false, a));
       h.put("isListDisplayed", (p, a) -> {
          Minecraft mc = Minecraft.getInstance();
-         return mc.screen != null && ItemListOverlay.supports(mc.screen);
+         return ItemListOverlay.supports(mc.screen);
       });
       h.put("hasKeyboardFocus", (p, a) -> ItemListOverlay.INSTANCE.searchFocused());
       h.put("getVisibleIngredients", (p, a) -> a[0] == VanillaTypes.ITEM_STACK ? filteredItems() : List.of());
@@ -881,7 +899,7 @@ public final class CatalogRuntime {
       return CatalogProxy.of(IBookmarkOverlay.class, h);
    }
 
-   private static void show(List<IFocus<?>> focuses) {
+   private static boolean show(List<IFocus<?>> focuses) {
       for (IFocus<?> f : focuses) {
          Object v = f.getTypedValue().getIngredient();
          ItemStack carrier = CatalogPlugin.carrierOf(f.getTypedValue().getType(), v);
@@ -892,26 +910,36 @@ public final class CatalogRuntime {
             var10000 = s;
          } else {
             TeiFluidStack var8 = CatalogFluids.asFluid(v);
-            var10000 = var8 instanceof TeiFluidStack && !var8.isEmpty() ? FluidIngredients.stack(var8.getFluid()) : ItemStack.EMPTY;
+            var10000 = var8 != null && !var8.isEmpty() ? FluidIngredients.stack(var8.getFluid()) : ItemStack.EMPTY;
          }
 
          ItemStack stack = var10000;
          if (!stack.isEmpty() && RecipeScreen.open(stack, f.getRole() != RecipeIngredientRole.OUTPUT)) {
-            return;
+            return true;
          }
       }
+
+      return false;
+   }
+
+   static boolean opensNothing(Runnable click) {
+      showMissed = false;
+      click.run();
+      return showMissed;
    }
 
    private static IRecipesGui recipesGui() {
       Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
       h.put("show", (p, a) -> {
-         show(focusList(a[0]));
+         showMissed = !show(focusList(a[0]));
          return null;
       });
       h.put("showTypes", (p, a) -> {
+         showMissed = true;
          for (Object t : (List)a[0]) {
             TeiCategory c = index.category(uid(t));
             if (c != null && RecipeScreen.openCategory(c)) {
+               showMissed = false;
                break;
             }
          }
@@ -931,12 +959,10 @@ public final class CatalogRuntime {
          }
 
          if (!list.isEmpty()) {
-            RecipeScreen.openDisplays(list);
+            showMissed = !RecipeScreen.openDisplays(list);
          } else {
             TeiCategory c = index.category(uid);
-            if (c != null) {
-               RecipeScreen.openCategory(c);
-            }
+            showMissed = c == null || !RecipeScreen.openCategory(c);
          }
 
          return null;

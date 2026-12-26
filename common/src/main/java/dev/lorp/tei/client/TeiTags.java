@@ -342,6 +342,10 @@ public final class TeiTags {
       });
    }
 
+   public static boolean excluded(TagKey<?> tag) {
+      return exclusions.contains(tag.registry().location(), tag.location());
+   }
+
    public static boolean isItem(TagKey<?> tag) {
       return tag.registry().equals(Registries.ITEM);
    }

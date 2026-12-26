@@ -1,5 +1,6 @@
 package dev.lorp.tei.client.transfer;
 
+import dev.lorp.tei.core.Reuse;
 import dev.lorp.tei.platform.Net;
 import dev.lorp.tei.transfer.TransferNetwork;
 import java.util.ArrayList;
@@ -24,6 +25,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "MathClampMigration", "rawtypes"
+})
 public final class SlotFill {
    private SlotFill() {
    }
@@ -82,7 +86,7 @@ public final class SlotFill {
       }
    }
 
-   public static List<ItemStack> contents(List<Slot> sources, @Nullable AbstractContainerMenu menu) {
+   public static List<ItemStack> contents(List<Slot> sources) {
       List<ItemStack> out = new ArrayList<>();
       Player player = Minecraft.getInstance().player;
 
@@ -119,13 +123,19 @@ public final class SlotFill {
    }
 
    public static boolean canCraft(List<List<ItemStack>> ingredients, List<ItemStack> inventory, long amount) {
+      return canCraft(ingredients, null, inventory, amount);
+   }
+
+   private static boolean canCraft(List<List<ItemStack>> ingredients, @Nullable Reuse[] reuse, List<ItemStack> inventory, long amount) {
       int[] left = counts(inventory);
       boolean any = false;
 
-      for (List<ItemStack> ing : ingredients) {
+      for (int i = 0; i < ingredients.size(); i++) {
+         List<ItemStack> ing = ingredients.get(i);
          if (!ing.isEmpty()) {
             any = true;
-            if (!take(ing, inventory, left, amount)) {
+            Reuse r = reuse == null ? null : reuse[i];
+            if (!take(ing, inventory, left, r != null ? 1L : amount) || r != null && r.wears() && usesLeft(ing, r, inventory) < amount) {
                return false;
             }
          }
@@ -134,14 +144,55 @@ public final class SlotFill {
       return any;
    }
 
+   private static long usesLeft(List<ItemStack> alternatives, Reuse reuse, List<ItemStack> inventory) {
+      long uses = 0L;
+      for (ItemStack have : inventory) {
+         if (alternatives.stream().anyMatch(alt -> matches(have, alt))) {
+            uses += have.getCount() * reuse.uses(have.getDamageValue());
+         }
+      }
+
+      return uses;
+   }
+
+   public static ItemStack pick(List<ItemStack> alternatives, List<ItemStack> inventory) {
+      for (ItemStack alt : alternatives) {
+         for (ItemStack have : inventory) {
+            if (matches(have, alt)) {
+               return have;
+            }
+         }
+      }
+
+      return alternatives.isEmpty() ? ItemStack.EMPTY : alternatives.getFirst();
+   }
+
+   public static long maxBatches(dev.lorp.tei.api.TeiDisplay d, List<ItemStack> inventory) {
+      List<List<ItemStack>> ingredients = new ArrayList<>();
+      List<Reuse> reuse = new ArrayList<>();
+
+      for (dev.lorp.tei.api.TeiSlot s : d.slots()) {
+         if (s.role() == dev.lorp.tei.api.TeiSlot.Role.INPUT && !s.stacks().isEmpty()) {
+            ingredients.add(s.stacks());
+            reuse.add(Reuse.of(d, s, pick(s.stacks(), inventory)));
+         }
+      }
+
+      return maxBatches(ingredients, reuse.toArray(new Reuse[0]), inventory);
+   }
+
    public static long maxBatches(List<List<ItemStack>> ingredients, List<ItemStack> inventory) {
-      if (!canCraft(ingredients, inventory, 1L)) {
+      return maxBatches(ingredients, null, inventory);
+   }
+
+   public static long maxBatches(List<List<ItemStack>> ingredients, @Nullable Reuse[] reuse, List<ItemStack> inventory) {
+      if (!canCraft(ingredients, reuse, inventory, 1L)) {
          return 0L;
       } else {
-         long lo = 1L;
+         long lo;
          long hi = 1L;
 
-         while (hi < 1048576L && canCraft(ingredients, inventory, hi * 2L)) {
+         while (hi < 1048576L && canCraft(ingredients, reuse, inventory, hi * 2L)) {
             hi *= 2L;
          }
 
@@ -150,7 +201,7 @@ public final class SlotFill {
 
          while (hi - lo > 1L) {
             long mid = (lo + hi) / 2L;
-            if (canCraft(ingredients, inventory, mid)) {
+            if (canCraft(ingredients, reuse, inventory, mid)) {
                lo = mid;
             } else {
                hi = mid;
@@ -178,7 +229,7 @@ public final class SlotFill {
 
          for (int i = 0; i < inventory.size(); i++) {
             if (matches(inventory.get(i), alt)) {
-               have += (long)left[i];
+               have += left[i];
             }
          }
 
@@ -187,9 +238,9 @@ public final class SlotFill {
                for (int ix = 0; ix < inventory.size() && desired > 0L; ix++) {
                   ItemStack inv = inventory.get(ix);
                   if (matches(inv, alt) && isDirty(inv, alt) == (pass == 1)) {
-                     int t = (int)Math.min((long)left[ix], desired);
+                     int t = (int)Math.min(left[ix], desired);
                      left[ix] -= t;
-                     desired -= (long)t;
+                     desired -= t;
                   }
                }
             }
@@ -201,9 +252,73 @@ public final class SlotFill {
       return false;
    }
 
+   private static boolean everything;
+
+   public static boolean everything() {
+      return everything;
+   }
+
+   public static boolean withEverything(java.util.function.BooleanSupplier fill) {
+      everything = true;
+      try {
+         return fill.getAsBoolean();
+      } finally {
+         everything = false;
+      }
+   }
+
+   public static List<ItemStack> spread(List<ItemStack> planned, java.util.function.IntPredicate kept, List<Slot> sources, List<Slot> crafting) {
+      List<ItemStack> have = contents(sources);
+      List<ItemStack> out = new ArrayList<>();
+      planned.forEach(st -> out.add(st.copy()));
+      boolean[] done = new boolean[out.size()];
+
+      for (int i = 0; i < done.length; i++) {
+         ItemStack kind = out.get(i);
+         if (done[i] || kind.isEmpty()) {
+            continue;
+         }
+
+         List<Integer> slots = new ArrayList<>();
+         long left = 0L;
+         for (ItemStack st : have) {
+            if (ItemStack.isSameItemSameComponents(st, kind)) {
+               left += st.getCount();
+            }
+         }
+
+         for (int j = i; j < done.length; j++) {
+            if (ItemStack.isSameItemSameComponents(out.get(j), kind)) {
+               done[j] = true;
+               left -= out.get(j).getCount();
+               if (!kept.test(j) && j < crafting.size() && crafting.get(j) != null) {
+                  slots.add(j);
+               }
+            }
+         }
+
+         for (int k = 0; k < slots.size() && left > 0L; k++) {
+            int j = slots.get(k);
+            ItemStack st = out.get(j);
+            int room = Math.min(st.getMaxStackSize(), crafting.get(j).getMaxStackSize(st)) - st.getCount();
+            int share = (int)Math.min(Math.max(0, room), (left + slots.size() - k - 1L) / (slots.size() - k));
+            st.grow(share);
+            left -= share;
+         }
+      }
+
+      return out;
+   }
+
    @Nullable
    public static List<ItemStack> plan(
-      List<List<ItemStack>> ingredients, List<Slot> sources, List<Slot> crafting, @Nullable Slot output, ItemStack expectedOutput, int amount
+      List<List<ItemStack>> ingredients,
+      List<Slot> sources,
+      List<Slot> crafting,
+      @Nullable Slot output,
+      ItemStack expectedOutput,
+      int amount,
+      java.util.function.Function<List<ItemStack>, Reuse[]> reuseOf
    ) {
       List<SlotFill.Discovered> discovered = new ArrayList<>();
       Map<Item, Integer> weightDivider = new HashMap<>();
@@ -225,7 +340,7 @@ public final class SlotFill {
                      ItemStack ss = s.getItem();
                      // Never plan with a stack another mod protects: the server refuses that exact stack and the fill
                      // would stop there, even when an unprotected copy is in the inventory.
-                     if (matches(ss, alt) && (self == null || !dev.lorp.tei.api.TeiProtectedItems.isProtected(self, ss))) {
+                     if (matches(ss, alt) && !dev.lorp.tei.api.TeiProtectedItems.isProtected(self, ss)) {
                         for (SlotFill.Discovered di : d) {
                            if (ItemStack.isSameItemSameComponents(ss, di.stack)) {
                               di.amount = di.amount + ss.getCount();
@@ -270,6 +385,13 @@ public final class SlotFill {
       if (!any) {
          return null;
       } else {
+         Reuse[] reuse = reuseOf.apply(discovered.stream().map(x -> x == null ? ItemStack.EMPTY : x.stack.copyWithCount(1)).toList());
+         for (int i = 0; reuse != null && i < discovered.size(); i++) {
+            if (discovered.get(i) != null) {
+               discovered.get(i).reuse = reuse[i];
+            }
+         }
+
          List<SlotFill.Discovered> unique = new ArrayList<>();
 
          label91:
@@ -277,29 +399,34 @@ public final class SlotFill {
             if (dixx != null) {
                for (SlotFill.Discovered ui : unique) {
                   if (ItemStack.isSameItemSameComponents(dixx.stack, ui.stack)) {
-                     ui.consumed = ui.consumed + dixx.consumed;
+                     ui.add(dixx);
                      continue label91;
                   }
                }
 
-               unique.add(new SlotFill.Discovered(dixx.ingredient, dixx.stack, dixx.amount, dixx.consumed, dixx.max));
+               SlotFill.Discovered u = new SlotFill.Discovered(dixx.ingredient, dixx.stack, dixx.amount, 0, dixx.max);
+               u.add(dixx);
+               unique.add(u);
             }
          }
 
          int maxAmount = Integer.MAX_VALUE;
 
          for (SlotFill.Discovered uix : unique) {
-            maxAmount = Math.min(maxAmount, uix.amount / uix.consumed);
+            int free = uix.amount - uix.held;
+            maxAmount = Math.min(maxAmount, uix.consumed > 0 ? free / uix.consumed : (free >= 0 ? Integer.MAX_VALUE : 0));
          }
 
          for (SlotFill.Discovered dx : discovered) {
             if (dx != null) {
-               maxAmount = Math.min(maxAmount, Math.max(1, dx.max / Math.max(1, dx.consumed)));
+               maxAmount = (int)Math.min(
+                  maxAmount, dx.reuse != null ? dx.reuse.uses(dx.stack.getDamageValue()) : (long)Math.max(1, dx.max / Math.max(1, dx.consumed))
+               );
             }
          }
 
-         long wanted = (long)amount + (long)batchesPresent(ingredients, crafting, output, expectedOutput);
-         maxAmount = (int)Math.min((long)maxAmount, wanted);
+         long wanted = (long)amount + (long)batchesPresent(ingredients, reuse, crafting, output, expectedOutput);
+         maxAmount = (int)Math.min(maxAmount, wanted);
          if (maxAmount <= 0) {
             return null;
          } else {
@@ -309,16 +436,18 @@ public final class SlotFill {
                if (dixxx == null) {
                   desired.add(ItemStack.EMPTY);
                } else {
-                  desired.add(dixxx.stack.copyWithCount(dixxx.consumed * maxAmount));
+                  desired.add(dixxx.stack.copyWithCount(dixxx.reuse != null ? dixxx.consumed : dixxx.consumed * maxAmount));
                }
             }
 
-            return desired;
+            return everything ? spread(desired, i -> reuse != null && reuse[i] != null, sources, crafting) : desired;
          }
       }
    }
 
-   private static int batchesPresent(List<List<ItemStack>> ingredients, List<Slot> crafting, @Nullable Slot output, ItemStack expectedOutput) {
+   private static int batchesPresent(
+      List<List<ItemStack>> ingredients, @Nullable Reuse[] reuse, List<Slot> crafting, @Nullable Slot output, ItemStack expectedOutput
+   ) {
       if (output != null && output.hasItem() && !expectedOutput.isEmpty() && !ItemStack.isSameItemSameComponents(output.getItem(), expectedOutput)) {
          return 0;
       } else {
@@ -345,7 +474,9 @@ public final class SlotFill {
                   per = Math.max(1, alt.getCount());
                } while (!matches(have, alt) || have.getCount() < per);
 
-               amount = Math.min(amount, (long)(have.getCount() / per));
+               if (reuse == null || reuse[i] == null) {
+                  amount = Math.min(amount, (have.getCount() / per));
+               }
             }
          }
 
@@ -407,7 +538,7 @@ public final class SlotFill {
 
          Net.sendToServer(
             new TransferNetwork.FillPayload(
-               menu.containerId, action, ids, craft, output == null ? -1 : output.index, stacks.stream().<ItemStack>map(ItemStack::copy).toList()
+               menu.containerId, action, ids, craft, output == null ? -1 : output.index, stacks.stream().map(ItemStack::copy).toList()
             )
          );
          return true;
@@ -623,7 +754,18 @@ public final class SlotFill {
       final ItemStack stack;
       int amount;
       int consumed;
+      int held;
       int max;
+      @Nullable
+      Reuse reuse;
+
+      void add(SlotFill.Discovered o) {
+         if (o.reuse != null) {
+            this.held = this.held + o.consumed;
+         } else {
+            this.consumed = this.consumed + o.consumed;
+         }
+      }
 
       Discovered(ItemStack ingredient, ItemStack stack, int amount, int consumed, int max) {
          this.ingredient = ingredient;

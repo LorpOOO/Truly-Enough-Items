@@ -144,9 +144,7 @@ public final class RecipeIndex {
 
    private static String categoryMod(TeiCategory c) {
       String ns = c.id().getNamespace();
-      if (ns.equals("tei") && c.id().getPath().equals("multiblocks")) {
-         return "modern_industrialization";
-      } else if (ns.equals("tei") && c.id().getPath().startsWith("ftb_")) {
+      if (ns.equals("tei") && c.id().getPath().startsWith("ftb_")) {
          return "ftbquests";
       } else {
          return ns;

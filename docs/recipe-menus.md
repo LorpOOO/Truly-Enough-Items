@@ -10,6 +10,7 @@ text, items and tooltips.
 data/<namespace>/menu/recipe/<name>.json       recipe windows
 data/<namespace>/menu/loot_table/<name>.json   loot windows
 data/<namespace>/menu/other/<name>.json        every other window (trades, structures, ores, quests...)
+data/<namespace>/menu/multiblock/<name>.json   one multiblock for the Multiblock Structures tab
 ```
 
 The server reads the files on start and on `/reload`, then sends them to every player who has TEI. The
@@ -27,6 +28,7 @@ code, and `replace` lets a datapack take any of them over.
   brewing, anvil, grindstone, world interaction, oxidizing, beacon, enchantments, tags and information.
 - `loot_table/`: every loot window (block, plant, entity, chest, fishing, archaeology, hero of the
   village, shearing and so on).
+- `multiblock/`: single multiblocks. TEI ships none. See [Multiblocks](#multiblocks).
 - `other/`: villager trades, effects, multiblocks, ore and geode generation, structures and FTB Quests.
 
 To change one, put a file with the same path in your datapack. A datapack higher in the list replaces
@@ -64,6 +66,8 @@ category with that id exists yet and the file brings its own recipes, it creates
 | `recipe_tree` | `false` keeps the window's pages out of the recipe tree (for information pages such as fuels). Default `true`. |
 | `alternative_inputs` | `true` means the recipe needs only **one** of its input slots, not all of them (for example "this aspect comes from any of these items"). The recipe tree uses one input, lets you cycle it, and clicking an input while picking a recipe for the tree selects that item. Works on any window, including ones from other mods. Default `false`. |
 | `input_count_is_output` | With `alternative_inputs`, the count shown on each input is how much output one of that item gives (one input in, that many outputs). Default `false`. |
+| `tools` | Inputs that are tools: used by the recipe but not used up. A list of `{ "input": 0, "wear": 1 }`, where `input` is the position among the recipe's inputs (starting at 0) and `wear` is the durability lost per craft (default 1, `0` for none). The recipe tree then counts how many tools the whole job needs. Works on any window, including ones from other mods. Crafting recipes that give the tool back need no entry. |
+| `panel_color` | Color of the box around each recipe, for example `"#94B49B"`. Use it when a mod's own background isn't gray, so the box matches it. TEI sets it for Extended Crafting's Ender and Flux Crafting. Works on any window, including ones from other mods. |
 | `click_areas` | Areas on a block's GUI that open this window when clicked. See [Opening from a GUI](#opening-from-a-gui). |
 | `recipe_type` | New window: fill it from every recipe of this type. |
 | `recipes` | New window: hand-written recipes. |
@@ -455,6 +459,73 @@ An entry written as `/regex/` adds every loot table whose id matches. Without `s
 `columns` wide and the window sizes itself. With `slots`, drop N goes into slot N. Every element type
 works here too.
 
+## Multiblocks
+
+The Multiblock Structures tab collects structures from three places:
+
+- multiblock files in datapacks, described here;
+- the `multiblock` pages of Patchouli books, plus every multiblock a mod registers with Patchouli.
+  Books are read even when Patchouli is not installed, but multiblocks registered in code need it.
+  Structures that are really one placed block are left out;
+- Modern Industrialization machines.
+
+One file is one multiblock. Its id is `<namespace>:<file name>`, so
+`data/mypack/menu/multiblock/coke_oven.json` is `mypack:coke_oven`. The window itself (title, icon,
+size, order) is changed in `data/tei/menu/other/multiblocks.json`.
+
+```json
+{
+  "title": "Coke Oven",
+  "text": ["Turns coal into coke.", "Hollow in the middle."],
+  "pattern": [
+    ["BBB", "BBB", "BBB"],
+    ["BBB", "B 0", "BBB"],
+    ["BBB", "BBB", "BBB"]
+  ],
+  "mapping": {
+    "B": "minecraft:bricks",
+    "0": { "block": "minecraft:blast_furnace[facing=south]", "controller": true }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `pattern` | Layers from top to bottom. A layer is a list of rows and a row is a string, one character per block. The same format as Patchouli. A single layer can be written without the outer list. |
+| `sparse_pattern` | Instead of `pattern`: `{ "B": [[0, 0, 0], [1, 0, 0]] }`, the `[x, y, z]` positions of each character. |
+| `structure` | Instead of a pattern: the id of a structure file saved with a structure block, for example `"mypack:coke_oven"` for `data/mypack/structure/coke_oven.nbt`. |
+| `replace` | With `structure`: `{ "minecraft:bricks": <mapping entry> }` swaps a block of the file for a mapping entry, to give it alternatives, notes or a colour. The key is a block id or a full state such as `minecraft:furnace[facing=south,lit=false]`. |
+| `mapping` | What each character is. A space, `_` and an unmapped `0` are empty. |
+| `title` | Name (see [Text](#text)). Default: the controller's name. |
+| `text` | Description, shown by the `i` button. A string or a list. |
+| `controller` | [Stack](#stacks) the multiblock is found under. Default: the mapping entry marked `controller`, or TEI's best guess. |
+| `view` | Starting camera: `{ "yaw": 135, "pitch": 30, "zoom": 1 }`. |
+| `variants` | Several versions on one page, switched with arrows. Each entry can change any field above and add a `label`. Its `mapping` is added to the shared one. |
+| `hide` | `true` removes the multiblock with this id. |
+
+A mapping entry is a block (`"minecraft:bricks"`), a block state (`"minecraft:furnace[facing=south]"`),
+a block tag (`"#minecraft:planks"`, cycles through its blocks), or an object:
+
+| Field | Meaning |
+|---|---|
+| `block` | A block, state or tag, or a list of them to cycle through. |
+| `item` | [Stack](#stacks) shown in the parts list. Default: the block's own item. |
+| `controller` | `true` marks the main block. |
+| `text` | Extra tooltip lines. |
+| `accepts` | Lines listed under "Also accepts:", for example hatches. The position gets an outline. |
+| `color` | Outline colour, for example `"#FF8040"`. |
+
+A file without `pattern`, `sparse_pattern`, `structure` or `variants` changes a multiblock that comes
+from somewhere else: its `title`, `text`, `controller` and `view`. Use the id it already has:
+
+- Patchouli page: `<book namespace>:<entry path>`, for example `ad_astra:the_first_launch/your_first_rocket`.
+  More multiblocks with other titles in the same entry get `/2`, `/3` and so on;
+- registered with Patchouli: the id the mod gave it, for example `railcraft:coke_oven`;
+- Modern Industrialization: the machine id.
+
+A file with a mistake is skipped, and the log says what is wrong. One multiblock can have up to 32768
+blocks.
+
 ## Elements
 
 `background`, `decorations` and `overlay` are lists of elements. Every element has a `type`, and `x`
@@ -484,9 +555,11 @@ Colors are hex: `"#RRGGBB"` or `"#AARRGGBB"`. The default text color is `#404040
 "Show recipes".
 
 ```json
-"click_areas": [
-  { "screen": "minecraft:furnace", "x": 78, "y": 32, "width": 28, "height": 23 }
-]
+{
+  "click_areas": [
+    { "screen": "minecraft:furnace", "x": 78, "y": 32, "width": 28, "height": 23 }
+  ]
+}
 ```
 
 | Field | Meaning |
@@ -500,9 +573,11 @@ other window.
 ## Tooltips
 
 ```json
-"tooltips": [
-  { "x": 30, "y": 7, "width": 24, "height": 17, "lines": ["Takes {field:cookingTime:seconds}", "Gives {field:experience} XP"] }
-]
+{
+  "tooltips": [
+    { "x": 30, "y": 7, "width": 24, "height": 17, "lines": ["Takes {field:cookingTime:seconds}", "Gives {field:experience} XP"] }
+  ]
+}
 ```
 
 `lines` is a list of [text](#text). A single line can be written as `"text"` instead.

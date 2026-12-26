@@ -4,8 +4,10 @@ import com.google.common.collect.MapMaker;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.core.Reuse;
 import dev.lorp.tei.client.DefaultRecipes;
 import dev.lorp.tei.client.ModIngredientStacks;
+import dev.lorp.tei.client.LeftoverTooltip;
 import dev.lorp.tei.client.TagTooltip;
 import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.client.TeiTags;
@@ -29,6 +31,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "DataFlowIssue", "IfStatementWithIdenticalBranches", "UnusedReturnValue"
+})
 public final class DisplayRenderer {
    static boolean offscreen;
    public static int poseScissor;
@@ -42,7 +47,7 @@ public final class DisplayRenderer {
 
    private static String compactAmount(int amount) {
       String[] suffix = new String[]{"K", "M", "G"};
-      double v = (double)amount;
+      double v = amount;
       int i = -1;
 
       while (v >= 1000.0 && i < suffix.length - 1) {
@@ -66,8 +71,6 @@ public final class DisplayRenderer {
    private static String amountText(int amount) {
       if (amount >= 1000) {
          return compactAmount(amount);
-      } else if (amount >= AMOUNT_TEXT.length) {
-         return String.valueOf(amount);
       } else {
          String t = AMOUNT_TEXT[amount];
          if (t == null) {
@@ -119,7 +122,7 @@ public final class DisplayRenderer {
          if (b != null && b.length >= 4) {
             return b;
          }
-      } catch (Throwable var4) {
+      } catch (Throwable ignored) {
       }
 
       int w = 16;
@@ -128,7 +131,7 @@ public final class DisplayRenderer {
       try {
          w = d.width();
          h = d.height();
-      } catch (Throwable var3) {
+      } catch (Throwable ignored) {
       }
 
       return new int[]{0, 0, w, h};
@@ -147,8 +150,8 @@ public final class DisplayRenderer {
       g.pose().pushPose();
       g.pose().translate((float)x, (float)y, 0.0F);
       g.pose().scale(scale, scale, 1.0F);
-      int lmx = (int)Math.floor((double)((float)(mx - x) / scale));
-      int lmy = (int)Math.floor((double)((float)(my - y) / scale));
+      int lmx = (int)Math.floor(((float)(mx - x) / scale));
+      int lmy = (int)Math.floor(((float)(my - y) / scale));
 
       DisplayRenderer.Hover var13;
       try {
@@ -170,7 +173,8 @@ public final class DisplayRenderer {
       int[] b = bounds(d);
       RenderSystem.enableDepthTest();
       if (panel) {
-         TeiDraw.ninePatch(g, TeiDraw.BACKGROUND, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, 27, 0, 4, 1);
+         dev.lorp.tei.api.TeiMenus.Menu look = dev.lorp.tei.api.TeiMenus.get(d.category().id());
+         TeiDraw.panel(g, x + b[0] - 4, y + b[1] - 4, b[2] + 8, b[3] + 8, look == null ? 0 : look.panelColor());
       }
       DisplayRenderer.Fail known = FAILS.isEmpty() ? null : FAILS.get(d);
       if (known != null && known.count >= 5) {
@@ -303,7 +307,7 @@ public final class DisplayRenderer {
                top.pose().set(savedPose);
                top.normal().set(savedNormal);
             }
-         } catch (Throwable var30) {
+         } catch (Throwable ignored) {
          }
 
          DisplayRenderer.Fail f = FAILS.computeIfAbsent(d, k -> new DisplayRenderer.Fail());
@@ -353,7 +357,7 @@ public final class DisplayRenderer {
          if (TeiConfig.DEV_MODE.get()) {
             lines.add(Component.literal(String.valueOf(t)).withStyle(ChatFormatting.GRAY));
             if (d.id() != null) {
-               lines.add(Component.translatable("tei.recipes.id", new Object[]{d.id().toString()}).withStyle(ChatFormatting.DARK_GRAY));
+               lines.add(Component.translatable("tei.recipes.id", d.id().toString()).withStyle(ChatFormatting.DARK_GRAY));
             }
          }
 
@@ -392,7 +396,13 @@ public final class DisplayRenderer {
       g.pose().popPose();
    }
 
+   private static final DisplayRenderer.SlotInfo NO_INFO = new DisplayRenderer.SlotInfo(List.of(), 0, null, null, -1, false, false, false);
+
    private static DisplayRenderer.SlotInfo info(TeiDisplay d, TeiSlot s) {
+      if (s.stacks().isEmpty() && s.role() != TeiSlot.Role.CATALYST) {
+         return NO_INFO;
+      }
+
       int gen = TagTooltip.generation();
       DisplayRenderer.SlotInfo info = SLOT_INFO.get(s);
       if (info != null && info.stacks() == s.stacks() && info.generation() == gen) {
@@ -411,6 +421,17 @@ public final class DisplayRenderer {
             }
          }
 
+         if (rem == -1 && s.role() == TeiSlot.Role.INPUT && !stacks.isEmpty()) {
+            ItemStack r = Reuse.remainder(d, s, stacks.getFirst());
+            if (!r.isEmpty()) {
+               rem = ItemStack.isSameItem(r, stacks.getFirst()) ? 12 : 4;
+            }
+         }
+
+         if (s.role() == TeiSlot.Role.INPUT && !stacks.isEmpty() && Reuse.tool(d, s, stacks.getFirst()) != null) {
+            rem = 12;
+         }
+
          boolean chance;
          try {
             float c = d.chance(s);
@@ -419,7 +440,7 @@ public final class DisplayRenderer {
             chance = false;
          }
 
-         boolean mark = s.role() == TeiSlot.Role.CATALYST ? catalystMark(d, s) : s.role() == TeiSlot.Role.INPUT && notConsumed(d, s);
+         boolean mark = s.role() == TeiSlot.Role.CATALYST ? catalystMark(d, s) && couldBeConsumed(d, s) : s.role() == TeiSlot.Role.INPUT && notConsumed(d, s);
          info = new DisplayRenderer.SlotInfo(stacks, gen, tag, list, rem, chance, mark, s.role() != TeiSlot.Role.OUTPUT && dev.lorp.tei.client.SlotVariety.several(stacks));
          SLOT_INFO.put(s, info);
          return info;
@@ -432,6 +453,20 @@ public final class DisplayRenderer {
       } catch (Throwable e) {
          return true;
       }
+   }
+
+   private static boolean couldBeConsumed(TeiDisplay d, TeiSlot s) {
+      boolean makes = false;
+      for (TeiSlot o : d.slots()) {
+         makes |= o.role() == TeiSlot.Role.OUTPUT && !o.stacks().isEmpty();
+      }
+
+      if (!makes) {
+         return false;
+      }
+
+      List<ItemStack> stations = d.category().workstations();
+      return s.stacks().isEmpty() || !s.stacks().stream().allMatch(st -> stations.stream().anyMatch(w -> w.is(st.getItem())));
    }
 
    private static boolean showsRemainders(TeiDisplay d) {
@@ -452,7 +487,7 @@ public final class DisplayRenderer {
                }
             }
          }
-      } catch (Throwable var6) {
+      } catch (Throwable ignored) {
       }
 
       return false;
@@ -473,7 +508,24 @@ public final class DisplayRenderer {
          Component head = s.role() == TeiSlot.Role.OUTPUT ? Component.translatable("tei.tooltip.one_of") : TagTooltip.accepts();
          return new DisplayRenderer.Hover(st, s, List.of(head), Optional.of(new WidgetTooltipImage(parts)));
       } else {
-         return new DisplayRenderer.Hover(st, s, slotTooltip(mc, d, s, st));
+         List<Component> lines = slotTooltip(mc, d, s, st);
+         LeftoverTooltip leftovers = leftovers(d, s, List.of(st));
+         boolean group = dev.lorp.tei.client.SlotVariety.several(s.stacks());
+         if (leftovers == null && !group) {
+            return new DisplayRenderer.Hover(st, s, lines);
+         }
+
+         List<ClientTooltipComponent> parts = new ArrayList<>();
+         lines.subList(1, lines.size()).forEach(l -> parts.add(TagTooltip.text(l)));
+         if (group) {
+            parts.add(new TagTooltip.Client(new TagTooltip(s.stacks())));
+         }
+
+         if (leftovers != null) {
+            parts.add(leftovers);
+         }
+
+         return new DisplayRenderer.Hover(st, s, List.of(lines.getFirst()), Optional.of(new WidgetTooltipImage(parts)));
       }
    }
 
@@ -482,12 +534,31 @@ public final class DisplayRenderer {
          parts.add(TagTooltip.text(c));
       }
 
-      for (Component c : chanceAndRemainder(d, s, null)) {
+      for (Component c : chanceLines(d, s)) {
          parts.add(TagTooltip.text(c));
       }
 
       if (s.note() != null) {
          parts.add(TagTooltip.text(s.note().copy().withStyle(ChatFormatting.DARK_GREEN)));
+      }
+
+      LeftoverTooltip leftovers = leftovers(d, s, s.stacks());
+      if (leftovers != null) {
+         parts.add(leftovers);
+      }
+   }
+
+   @Nullable
+   private static LeftoverTooltip leftovers(TeiDisplay d, TeiSlot s, List<ItemStack> stacks) {
+      if (s.role() != TeiSlot.Role.INPUT) {
+         return null;
+      }
+
+      try {
+         DisplayRenderer.SlotInfo info = info(d, s);
+         return info.remainderU() >= 0 && !info.notConsumed() ? LeftoverTooltip.of(d, s, stacks) : null;
+      } catch (Throwable ignored) {
+         return null;
       }
    }
 
@@ -498,23 +569,23 @@ public final class DisplayRenderer {
             : Screen.getTooltipFromItem(mc, st)
       );
       lines.addAll(d.slotTooltip(s));
-      lines.addAll(chanceAndRemainder(d, s, st));
+      lines.addAll(chanceLines(d, s));
       if (s.note() != null) {
          lines.add(s.note().copy().withStyle(ChatFormatting.DARK_GREEN));
       }
 
       if (s.stacks().size() > 1) {
-         lines.add(Component.translatable("tei.recipes.alternatives", new Object[]{s.stacks().size()}).withStyle(ChatFormatting.DARK_GRAY));
+         lines.add(Component.translatable("tei.recipes.alternatives", s.stacks().size()).withStyle(ChatFormatting.DARK_GRAY));
       }
 
       if (s.role() == TeiSlot.Role.OUTPUT && d.id() != null && (TeiConfig.SHOW_RECIPE_IDS.get() || TeiConfig.DEV_MODE.get() || mc.options.advancedItemTooltips)) {
-         lines.add(Component.translatable("tei.recipes.id", new Object[]{d.id().toString()}).withStyle(ChatFormatting.DARK_GRAY));
+         lines.add(Component.translatable("tei.recipes.id", d.id().toString()).withStyle(ChatFormatting.DARK_GRAY));
       }
 
       return lines;
    }
 
-   private static List<Component> chanceAndRemainder(TeiDisplay d, TeiSlot s, @Nullable ItemStack shown) {
+   private static List<Component> chanceLines(TeiDisplay d, TeiSlot s) {
       List<Component> out = new ArrayList<>(1);
       try {
          DisplayRenderer.SlotInfo info = info(d, s);
@@ -527,17 +598,6 @@ public final class DisplayRenderer {
 
             String key = s.role() == TeiSlot.Role.OUTPUT ? "tei.tooltip.chance.produce" : "tei.tooltip.chance.consume";
             out.add(Component.translatable(key, pct + "%").withStyle(ChatFormatting.GOLD));
-         }
-
-         if (s.role() == TeiSlot.Role.INPUT && info.remainderU() >= 0 && !info.notConsumed()) {
-            ItemStack rem = shown == null ? ItemStack.EMPTY : Services.PLATFORM.craftingRemainder(shown);
-            for (int i = 0; rem.isEmpty() && i < s.stacks().size(); i++) {
-               rem = Services.PLATFORM.craftingRemainder(s.stacks().get(i));
-            }
-
-            if (!rem.isEmpty()) {
-               out.add(Component.translatable("tei.tooltip.leaves", rem.getHoverName()).withStyle(ChatFormatting.GRAY));
-            }
          }
       } catch (Throwable ignored) {
       }
@@ -555,13 +615,13 @@ public final class DisplayRenderer {
       return false;
    }
 
-   public static record Hover(@Nullable ItemStack stack, @Nullable TeiSlot slot, List<Component> tooltip, Optional<TooltipComponent> extraImage) {
+   public record Hover(@Nullable ItemStack stack, @Nullable TeiSlot slot, List<Component> tooltip, Optional<TooltipComponent> extraImage) {
       Hover(@Nullable ItemStack stack, @Nullable TeiSlot slot, List<Component> tooltip) {
          this(stack, slot, tooltip, Optional.empty());
       }
    }
 
-   private static record SlotInfo(
+   private record SlotInfo(
       List<ItemStack> stacks, int generation, @Nullable TagKey<Item> tag, @Nullable List<TagTooltip.Entry> list, int remainderU, boolean chance, boolean notConsumed,
       boolean several
    ) {

@@ -60,6 +60,28 @@ public final class NeoForgeClientPlatform implements ClientPlatform {
    }
 
    @Override
+   public void tesselateBlock(
+      net.minecraft.world.level.block.state.BlockState state,
+      net.minecraft.core.BlockPos pos,
+      net.minecraft.world.level.BlockAndTintGetter level,
+      com.mojang.blaze3d.vertex.PoseStack pose,
+      java.util.function.Function<net.minecraft.client.renderer.RenderType, com.mojang.blaze3d.vertex.VertexConsumer> buffers,
+      net.minecraft.util.RandomSource random
+   ) {
+      var blocks = Minecraft.getInstance().getBlockRenderer();
+      BakedModel model = blocks.getBlockModel(state);
+      var entity = level.getBlockEntity(pos);
+      var data = entity == null ? net.neoforged.neoforge.client.model.data.ModelData.EMPTY : entity.getModelData();
+      data = model.getModelData(level, pos, state, data);
+      random.setSeed(state.getSeed(pos));
+      for (var type : model.getRenderTypes(state, random, data)) {
+         pose.pushPose();
+         blocks.renderBatched(state, pos, level, pose, buffers.apply(type), true, random, data, type);
+         pose.popPose();
+      }
+   }
+
+   @Override
    public BakedModel standaloneModel(ResourceLocation id) {
       return Minecraft.getInstance().getModelManager().getModel(STANDALONE.computeIfAbsent(id, k -> new ModelResourceLocation(k, "standalone")));
    }

@@ -41,6 +41,8 @@ public final class TeiDraw {
       g.blit(t, x, y, (float)u, (float)v, 12, 12, texW, texH);
    }
 
+   private static final float PANEL_GRAY = 198.0F;
+
    public static void ninePatch(GuiGraphics g, ResourceLocation t, int x, int y, int w, int h, int u, int v, int cor, int cen) {
       int corcen = cor + cen;
       int iw = w - cor * 2;
@@ -56,6 +58,17 @@ public final class TeiDraw {
       tex(g, t, x, y + corih, cor, cor, u, v + corcen, cor, cor);
       tex(g, t, x + cor, y + corih, iw, cor, u + cor, v + corcen, cen, cor);
       tex(g, t, x + coriw, y + corih, cor, cor, u + corcen, v + corcen, cor, cor);
+   }
+
+   public static void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
+      if (color != 0) {
+         g.setColor((color >> 16 & 0xFF) / PANEL_GRAY, (color >> 8 & 0xFF) / PANEL_GRAY, (color & 0xFF) / PANEL_GRAY, 1.0F);
+      }
+
+      ninePatch(g, BACKGROUND, x, y, w, h, 27, 0, 4, 1);
+      if (color != 0) {
+         g.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+      }
    }
 
    public static void slot(GuiGraphics g, int x, int y, int size) {

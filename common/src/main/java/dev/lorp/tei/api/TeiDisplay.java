@@ -39,6 +39,10 @@ public interface TeiDisplay {
       return false;
    }
 
+   default boolean takesMouse(double relX, double relY) {
+      return false;
+   }
+
    default boolean mouseClicked(double relX, double relY, int button) {
       return false;
    }

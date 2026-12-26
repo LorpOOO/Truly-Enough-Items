@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
@@ -71,6 +73,7 @@ public abstract class AbstractServer {
 
    public void clearChunks() {
       this.lastSync.clear();
+      this.waitingForLoot.clear();
       this.deferredSync.clear();
       this.chunks = List.of();
    }
@@ -79,39 +82,123 @@ public abstract class AbstractServer {
       return this.fakeLootDataManager;
    }
 
+   private record Source(
+      LootServerRegistry registry,
+      Map<ResourceLocation, LootTable> lootTables,
+      Map<ResourceLocation, LootTable> fakeLootTables,
+      Map<EntityType<?>, List<Entity>> entities,
+      IDataNode wanderingTrader,
+      Pair<List<Item>, List<Item>> wanderingTraderItems,
+      Map<ResourceLocation, IDataNode> trades,
+      Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems
+   ) {
+   }
+
+   private static final Executor READER = task -> {
+      Thread thread = new Thread(task, "TEI-Loot");
+      thread.setDaemon(true);
+      thread.start();
+   };
+   private volatile CompletableFuture<Void> reading = CompletableFuture.completedFuture(null);
+   private final Set<java.util.UUID> waitingForLoot = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
    public final void readLootTables(Holder manager) {
+      this.finishReading();
+      LOGGER.info("Started reading loot info");
+      long startTime = System.currentTimeMillis();
+      LootServerRegistry serverRegistry = PluginManager.getInstance().serverRegistry;
+
       try {
-         this.doReadLootTables(manager);
-      } catch (Throwable var6) {
-         LOGGER.error("Reading loot info failed; clients keep the previous loot data", var6);
-      } finally {
-         try {
-            this.fakeLootDataManager.clearLootTables();
-            PluginManager.getInstance().serverRegistry.clearLootTables();
-            PluginManager.getInstance().serverRegistry.getTooltipCache().clear();
-         } catch (Throwable var5) {
-            LOGGER.warn("Could not clean up after reading loot info", var5);
-         }
+         AbstractServer.Source source = this.collectSource(manager, serverRegistry);
+         LOGGER.info("Collecting loot info on the server thread took {}ms", System.currentTimeMillis() - startTime);
+         this.reading = CompletableFuture.runAsync(() -> this.process(source), READER);
+      } catch (Throwable t) {
+         LOGGER.error("Reading loot info failed; clients keep the previous loot data", t);
+         cleanUp(serverRegistry);
       }
    }
 
-   private void doReadLootTables(Holder manager) {
-      LOGGER.info("Started reading loot info");
+   public final void finishReading() {
+      this.reading.join();
+   }
+
+   private void process(AbstractServer.Source source) {
+      try {
+         this.doReadLootTables(source);
+      } catch (Throwable t) {
+         LOGGER.error("Reading loot info failed; clients keep the previous loot data", t);
+      } finally {
+         cleanUp(source.registry());
+      }
+   }
+
+   private static void cleanUp(LootServerRegistry serverRegistry) {
+      try {
+         serverRegistry.clearLootTables();
+         serverRegistry.getTooltipCache().clear();
+      } catch (Throwable t) {
+         LOGGER.warn("Could not clean up after reading loot info", t);
+      }
+   }
+
+   private AbstractServer.Source collectSource(Holder manager, LootServerRegistry serverRegistry) {
+      LootViewConfig config = PluginManager.getInstance().commonRegistry.getConfiguration();
+      PluginManager.getInstance().commonRegistry.getDictionary();
+      Map<ResourceLocation, LootTable> fakeLootTables = new HashMap<>(this.fakeLootDataManager.getLootTables());
+      this.fakeLootDataManager.clearLootTables();
+      Map<ResourceLocation, LootTable> lootTables = collectLootTables(manager);
+      ServerLevel level = serverRegistry.getServerLevel();
+      Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems = new HashMap<>();
+      return new AbstractServer.Source(
+         serverRegistry,
+         lootTables,
+         fakeLootTables,
+         createEntities(serverRegistry, config, level, lootTables, fakeLootTables),
+         processWanderingTrader(level, serverRegistry),
+         ItemCollectorUtils.collectTradeItems(serverRegistry, VillagerTrades.WANDERING_TRADER_TRADES),
+         processTrades(level, serverRegistry, config, tradeItems),
+         tradeItems
+      );
+   }
+
+   private static Map<EntityType<?>, List<Entity>> createEntities(
+      LootServerRegistry serverRegistry,
+      LootViewConfig config,
+      ServerLevel level,
+      Map<ResourceLocation, LootTable> lootTables,
+      Map<ResourceLocation, LootTable> fakeLootTables
+   ) {
+      Map<EntityType<?>, List<Entity>> entities = new java.util.IdentityHashMap<>();
+      Set<ResourceLocation> knownTables = new HashSet<>(lootTables.keySet());
+      knownTables.addAll(fakeLootTables.keySet());
+      boolean entityModifiers = serverRegistry.getLootModifiers().stream().anyMatch(m -> m.getType() == ILootModifier.IType.ENTITY);
+
+      for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+         if (type != EntityType.PLAYER && !isDisabled(config, type) && mayHaveLoot(serverRegistry, type, knownTables, entityModifiers)) {
+            entities.put(type, serverRegistry.createEntities(type, level));
+         }
+      }
+
+      return entities;
+   }
+
+   private static boolean isDisabled(LootViewConfig config, EntityType<?> type) {
+      return config.disabledEntities.stream().anyMatch(f -> f.equals(BuiltInRegistries.ENTITY_TYPE.getKey(type)));
+   }
+
+   private void doReadLootTables(AbstractServer.Source source) {
       long startTime = System.currentTimeMillis();
       LootViewConfig config = PluginManager.getInstance().commonRegistry.getConfiguration();
-      LootServerRegistry serverRegistry = PluginManager.getInstance().serverRegistry;
-      Map<ResourceLocation, LootTable> lootTables = collectLootTables(manager);
+      LootServerRegistry serverRegistry = source.registry();
+      Map<ResourceLocation, LootTable> lootTables = source.lootTables();
       Map<ResourceLocation, IDataNode> lootNodes = new HashMap<>();
       Map<ResourceLocation, LootTable> unprocessedLootTables = new HashMap<>(lootTables);
-      Map<ResourceLocation, LootTable> fakeLootTables = new HashMap<>(this.fakeLootDataManager.getLootTables());
+      Map<ResourceLocation, LootTable> fakeLootTables = source.fakeLootTables();
       List<ILootModifier<?>> lootModifiers = serverRegistry.getLootModifiers();
       Map<ILootModifier.IType<?>, List<ILootModifier<?>>> groupedTypes = lootModifiers.stream().collect(Collectors.groupingBy(ILootModifier::getType));
       List<ILootModifier<?>> blockLootModifiers = groupedTypes.getOrDefault(ILootModifier.IType.BLOCK, Collections.emptyList());
       List<ILootModifier<?>> entityLootModifiers = groupedTypes.getOrDefault(ILootModifier.IType.ENTITY, Collections.emptyList());
       List<ILootModifier<?>> lootTableLootModifiers = groupedTypes.getOrDefault(ILootModifier.IType.LOOT_TABLE, Collections.emptyList());
-      Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems = new HashMap<>();
-      Pair<List<Item>, List<Item>> wanderingTraderItems = ItemCollectorUtils.collectTradeItems(serverRegistry, VillagerTrades.WANDERING_TRADER_TRADES);
-      IDataNode wanderingTraderNode = processWanderingTrader(serverRegistry.getServerLevel(), serverRegistry);
       lootTables.forEach(serverRegistry::addLootTable);
       Map<ResourceLocation, List<Item>> lootTableItems = collectLootTableItems(lootTables, fakeLootTables);
       lootNodes.putAll(processBlocks(serverRegistry, config, unprocessedLootTables, fakeLootTables, blockLootModifiers, lootTableLootModifiers, lootTableItems));
@@ -119,7 +206,7 @@ public abstract class AbstractServer {
          processEntities(
             serverRegistry,
             config,
-            serverRegistry.getServerLevel(),
+            source.entities(),
             unprocessedLootTables,
             fakeLootTables,
             entityLootModifiers,
@@ -127,12 +214,18 @@ public abstract class AbstractServer {
             lootTableItems
          )
       );
-      lootNodes.putAll(processLootTables(serverRegistry, config, unprocessedLootTables, fakeLootTables, lootTableLootModifiers, lootTableItems));
+      Map<ResourceLocation, IDataNode> otherNodes = processLootTables(
+         serverRegistry, config, unprocessedLootTables, fakeLootTables, lootTableLootModifiers, lootTableItems
+      );
+      otherNodes.keySet().removeIf(id -> serverRegistry.isHelperTable(id, config.gameplayCategories.stream().anyMatch(c -> c.validate(id))));
+      Map<ResourceLocation, String> lootTypes = new HashMap<>();
+      otherNodes.keySet().forEach(id -> lootTypes.put(id, LootType.of(lootTables.get(id))));
+      lootNodes.putAll(otherNodes);
       Map<ResourceLocation, List<ItemStack>> lootTableItemStacks = lootNodes.entrySet()
          .stream()
          .collect(Collectors.toMap(Entry::getKey, e -> collectItems(e.getValue())));
       lootNodes = removeEmptyLootTable(serverRegistry, lootNodes, lootTableItemStacks);
-      Map<ResourceLocation, IDataNode> tradeNodes = new HashMap<>(processTrades(serverRegistry.getServerLevel(), serverRegistry, config, tradeItems));
+      Map<ResourceLocation, IDataNode> tradeNodes = source.trades();
       LOGGER.info(
          "Processing {} loot tables, {} fake loot tables and {} trades took {}ms",
          new Object[]{lootNodes.size(), fakeLootTables.size(), tradeNodes.size() + 1, System.currentTimeMillis() - startTime}
@@ -141,12 +234,10 @@ public abstract class AbstractServer {
       RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(rawBuf, serverRegistry.getServerLevel().registryAccess());
       serverRegistry.getTooltipCache().encode(serverRegistry, buf);
       this.writeLootData(buf, lootTableItemStacks, lootNodes);
-      this.writeTradeData(buf, tradeNodes, tradeItems, wanderingTraderNode, wanderingTraderItems);
+      this.writeTradeData(buf, tradeNodes, source.tradeItems(), source.wanderingTrader(), source.wanderingTraderItems());
+      LootType.CODEC.encode(buf, lootTypes);
       this.chunks = List.copyOf(compressData(rawBuf));
       serverRegistry.printRuntimeInfo();
-      this.fakeLootDataManager.clearLootTables();
-      serverRegistry.clearLootTables();
-      serverRegistry.getTooltipCache().clear();
    }
 
    private final java.util.Map<java.util.UUID, Long> lastSync = new java.util.concurrent.ConcurrentHashMap<>();
@@ -157,6 +248,21 @@ public abstract class AbstractServer {
       if (player instanceof ServerPlayer serverPlayer) {
          long now = System.currentTimeMillis();
          java.util.UUID uuid = serverPlayer.getUUID();
+         CompletableFuture<Void> pending = this.reading;
+         if (!pending.isDone()) {
+            if (this.waitingForLoot.add(uuid)) {
+               net.minecraft.server.MinecraftServer server = serverPlayer.server;
+               pending.whenComplete((done, failed) -> server.execute(() -> {
+                  ServerPlayer current = this.waitingForLoot.remove(uuid) ? server.getPlayerList().getPlayer(uuid) : null;
+                  if (current != null) {
+                     this.syncLootTables(current);
+                  }
+               }));
+            }
+
+            return;
+         }
+
          this.lastSync.values().removeIf(t -> now - t >= SYNC_COOLDOWN_MS);
          Long last = this.lastSync.get(uuid);
          if (last != null) {
@@ -331,7 +437,7 @@ public abstract class AbstractServer {
    private static Map<ResourceLocation, IDataNode> processEntities(
       LootServerRegistry serverRegistry,
       LootViewConfig config,
-      ServerLevel level,
+      Map<EntityType<?>, List<Entity>> entities,
       Map<ResourceLocation, LootTable> lootTables,
       Map<ResourceLocation, LootTable> fakeLootTables,
       List<ILootModifier<?>> entityLootModifiers,
@@ -343,10 +449,10 @@ public abstract class AbstractServer {
       knownTables.addAll(fakeLootTables.keySet());
 
       for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
-         if (config.disabledEntities.stream().anyMatch(f -> f.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entityType)))) {
+         if (isDisabled(config, entityType)) {
             lootTables.remove(entityType.getDefaultLootTable().location());
          } else if (entityType != EntityType.PLAYER && mayHaveLoot(serverRegistry, entityType, knownTables, !entityLootModifiers.isEmpty())) {
-            for (Entity entity : serverRegistry.createEntities(entityType, level)) {
+            for (Entity entity : entities.getOrDefault(entityType, List.of())) {
                if (entity instanceof Mob) {
                   Mob mob = (Mob)entity;
                   ResourceKey<LootTable> resourceKey = mob.getLootTable();
@@ -416,7 +522,7 @@ public abstract class AbstractServer {
       for (Entry<ResourceLocation, LootTable> entry : lootTables.entrySet()) {
          ResourceLocation location = entry.getKey();
          TooltipContext.set(location);
-         if (config.gameplayCategories.stream().filter(f -> f.validate(location)).findFirst().map(f -> !f.isHidden()).orElse(false)) {
+         if (config.gameplayCategories.stream().filter(f -> f.validate(location)).findFirst().map(f -> !f.isHidden()).orElse(true)) {
             LootTable lootTable = entry.getValue();
             List<Item> items = lootTableItems.get(location);
             List<ILootModifier<?>> lootModifiers = lootTableLootModifiers.stream()

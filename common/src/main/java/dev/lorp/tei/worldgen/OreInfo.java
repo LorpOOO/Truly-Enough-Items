@@ -23,8 +23,19 @@ public record OreInfo(
    int dimTopY,
    List<OreInfo.Layer> layers
 ) {
+   public static final List<OreInfo.Layer> SCATTERED = List.of(new OreInfo.Layer(List.of(), 1, 1.0F));
    public static final int NO_DIM = Integer.MIN_VALUE;
+
+   public OreInfo {
+      biomes = dev.lorp.tei.core.IdLists.share(biomes);
+      dimensions = dev.lorp.tei.core.IdLists.share(dimensions);
+   }
+
    public static final StreamCodec<FriendlyByteBuf, OreInfo> STREAM_CODEC = StreamCodec.of(OreInfo::write, OreInfo::read);
+
+   public boolean scattered() {
+      return !this.geode && !this.layers.isEmpty();
+   }
 
    private static void write(FriendlyByteBuf buf, OreInfo o) {
       buf.writeResourceLocation(o.feature);

@@ -7,6 +7,7 @@ import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiPlugin;
 import dev.lorp.tei.api.TeiRegistry;
 import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.client.gui.RecipeScreen;
 import dev.lorp.tei.client.gui.TeiDraw;
 import dev.lorp.tei.loot.LootData;
 import dev.lorp.tei.loot.LootInfo;
@@ -40,6 +41,9 @@ public final class StructurePlugin implements ITeiPlugin {
    private static final int MOB_ROWS = 2;
    private static final int HEADER = 34;
    private static final int MAX_BIOME_LINES = 30;
+   private static final int BIOMES_Y = 21;
+   private static final int BIOMES_W = 79;
+   private static final int BIOMES_H = 10;
    public static final TeiCategory STRUCTURES = new TeiCategory(
       TrulyEnoughItems.id("structures"), Component.translatable("tei.category.tei.structures"), new ItemStack(Items.FILLED_MAP), 162, 60, List.of(), 110
    );
@@ -164,7 +168,7 @@ public final class StructurePlugin implements ITeiPlugin {
          }
 
          b.tooltip(0, 0, 162, 20, titleTip);
-         b.tooltip(0, 21, 79, 10, biomeTip, biomeTipAll);
+         b.tooltip(0, BIOMES_Y, BIOMES_W, BIOMES_H, biomeTip, biomeTipAll);
          b.tooltip(81, 21, 81, 10, placeTip);
          b.decorate((g, font, x, y, mx, my, tick) -> {
             g.renderItem(icon, x, y + 1);
@@ -193,7 +197,7 @@ public final class StructurePlugin implements ITeiPlugin {
                }
             }
          });
-         out.add(new StructurePlugin.StructureDisplay(b));
+         out.add(new StructurePlugin.StructureDisplay(b, s.biomes()));
       }
    }
 
@@ -264,6 +268,7 @@ public final class StructurePlugin implements ITeiPlugin {
          }
 
          dev.lorp.tei.client.LongList.append(lines, names, 30, ChatFormatting.GRAY, expanded);
+         lines.add(Component.translatable("tei.biome.click_all").withStyle(ChatFormatting.DARK_GRAY));
 
          return lines;
       }
@@ -417,8 +422,17 @@ public final class StructurePlugin implements ITeiPlugin {
    }
 
    private static final class StructureDisplay extends SimpleDisplay {
-      StructureDisplay(SimpleDisplay.Builder b) {
+      private final List<ResourceLocation> biomes;
+
+      StructureDisplay(SimpleDisplay.Builder b, List<ResourceLocation> biomes) {
          super(b);
+         this.biomes = biomes;
+      }
+
+      @Override
+      public boolean mouseClicked(double relX, double relY, int button) {
+         boolean onBiomes = relX >= 0.0 && relX < BIOMES_W && relY >= BIOMES_Y && relY < BIOMES_Y + BIOMES_H;
+         return onBiomes && (button == 0 || button == 1) && RecipeScreen.openBiomes(this.biomes);
       }
 
       @Override

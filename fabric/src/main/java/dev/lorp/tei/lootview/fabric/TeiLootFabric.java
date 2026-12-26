@@ -68,6 +68,7 @@ public final class TeiLootFabric {
          SERVER.readLootTables(server.reloadableRegistries());
       });
       ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+         SERVER.finishReading();
          PluginManager.getInstance().deregisterServerEvent();
          SERVER.clearChunks();
          FabricLootPlatformHelper.PROVIDER = null;

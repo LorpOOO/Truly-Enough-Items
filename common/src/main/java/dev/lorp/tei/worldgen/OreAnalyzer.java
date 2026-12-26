@@ -92,8 +92,9 @@ public final class OreAnalyzer {
       for (ServerLevel level : server.getAllLevels()) {
          try {
             ChunkGenerator gen = level.getChunkSource().getGenerator();
-            int minY = Math.max(level.getMinBuildHeight(), gen.getMinY());
-            int height = Math.min(level.getHeight(), gen.getGenDepth());
+            boolean flat = gen instanceof net.minecraft.world.level.levelgen.FlatLevelSource;
+            int minY = flat ? level.getMinBuildHeight() : Math.max(level.getMinBuildHeight(), gen.getMinY());
+            int height = flat ? level.getHeight() : Math.min(level.getHeight(), gen.getGenDepth());
             Set<ResourceKey<Biome>> set = new HashSet<>();
 
             for (Holder<Biome> b : gen.getBiomeSource().possibleBiomes()) {
@@ -235,7 +236,9 @@ public final class OreAnalyzer {
 
          return targets.isEmpty()
             ? null
-            : new OreInfo(id, false, targets, ore.size, ore.discardChanceOnAirExposure, height, countMin, countMax, rarity, biomes, dims, dMin, dTop, List.of());
+            : new OreInfo(id, false, targets, ore.size, ore.discardChanceOnAirExposure, height, countMin, countMax, rarity, biomes, dims, dMin, dTop,
+               cf.feature() instanceof ScatteredOreFeature ? OreInfo.SCATTERED : List.of()
+            );
       }
    }
 

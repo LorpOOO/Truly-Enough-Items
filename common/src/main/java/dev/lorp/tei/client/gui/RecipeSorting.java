@@ -124,7 +124,7 @@ final class RecipeSorting {
                }
             }
 
-            out.addAll(SlotFill.contents(slots, acs.getMenu()));
+            out.addAll(SlotFill.contents(slots));
          } else {
             for (ItemStack st : mc.player.getInventory().items) {
                if (!st.isEmpty()) {

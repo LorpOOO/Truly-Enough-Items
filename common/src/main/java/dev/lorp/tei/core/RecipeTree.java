@@ -17,7 +17,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import dev.lorp.tei.platform.Services;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -25,8 +24,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "NonAtomicOperationOnVolatileField", "rawtypes", "unchecked"
+})
 public final class RecipeTree {
-   private static final int MAX_DEPTH = 24;
    public static volatile Function<Object, ResourceLocation> defaultRecipe = item -> null;
    private final RecipeIndex index;
    private static final double EPS = 1.0E-6;
@@ -243,7 +244,7 @@ public final class RecipeTree {
 
       float[] f = facts(d, repSlot);
       List<Object> shownAlts = alts.size() > 1 ? alts : List.of();
-      return new RecipeTree.Plan(d, out, inputs, 1.0F, List.of(new RecipeTree.Part(chosen, c, f[0], false, null, 0L, shownAlts)));
+      return new RecipeTree.Plan(d, out, inputs, 1.0F, List.of(new RecipeTree.Part(chosen, c, f[0], false, null, 0L, shownAlts, null)));
    }
 
    @Nullable
@@ -337,11 +338,14 @@ public final class RecipeTree {
          boolean kept = catalyst || f[1] != 0.0F;
          Object rem = null;
          long remCount = 0L;
+         Reuse reuse = catalyst ? null : Reuse.tool(d, s, rep);
+         kept |= reuse != null;
          if (!kept && remainders && !TreeKey.isFluid(key) && !TreeKey.isMod(key)) {
-            ItemStack r = remainderOf(rep);
+            ItemStack r = Reuse.remainder(d, s, rep);
             if (!r.isEmpty()) {
                if (r.getItem() == rep.getItem()) {
                   kept = true;
+                  reuse = Reuse.between(Reuse.fresh(rep), r);
                } else {
                   rem = TreeKey.of(r);
                   remCount = rem != null ? c * r.getCount() : 0L;
@@ -349,7 +353,7 @@ public final class RecipeTree {
             }
          }
 
-         addPart(parts, new RecipeTree.Part(key, c, kept ? 1.0F : f[0], kept, rem, remCount, alts));
+         addPart(parts, new RecipeTree.Part(key, c, kept ? 1.0F : f[0], kept, rem, remCount, alts, reuse));
          if (!kept) {
             inputs.addTo(key, c);
          }
@@ -371,8 +375,8 @@ public final class RecipeTree {
    private static void addPart(List<RecipeTree.Part> parts, RecipeTree.Part p) {
       for (int i = 0; i < parts.size(); i++) {
          RecipeTree.Part o = parts.get(i);
-         if (o.item() == p.item() && o.kept() == p.kept() && o.chance() == p.chance() && o.remainder() == p.remainder()) {
-            parts.set(i, new RecipeTree.Part(o.item(), o.count() + p.count(), o.chance(), o.kept(), o.remainder(), o.remainderCount() + p.remainderCount(), o.alts()));
+         if (o.item() == p.item() && o.kept() == p.kept() && o.chance() == p.chance() && o.remainder() == p.remainder() && java.util.Objects.equals(o.reuse(), p.reuse())) {
+            parts.set(i, new RecipeTree.Part(o.item(), o.count() + p.count(), o.chance(), o.kept(), o.remainder(), o.remainderCount() + p.remainderCount(), o.alts(), o.reuse()));
             return;
          }
       }
@@ -441,14 +445,6 @@ public final class RecipeTree {
       return false;
    }
 
-   private static ItemStack remainderOf(ItemStack st) {
-      try {
-         return Services.PLATFORM.craftingRemainder(st.copyWithCount(1));
-      } catch (Throwable e) {
-         return ItemStack.EMPTY;
-      }
-   }
-
    @Nullable
    public RecipeTree.Plan plan(Object item) {
       ResourceLocation chosen = defaultRecipe.apply(item);
@@ -489,40 +485,6 @@ public final class RecipeTree {
       return this.invalidations;
    }
 
-   public RecipeTree.Cost cost(Object item, long amount, @Nullable RecipeTree.Plan rootPlan) {
-      boolean[] truncated = new boolean[1];
-      RecipeTree.TreeNode root = this.resolve(item, rootPlan, 0, new ReferenceOpenHashSet<>(), new int[]{1500}, truncated);
-      if (root.plan() == null) {
-         return RecipeTree.Cost.NONE;
-      }
-
-      RecipeTree.Ledger l = new RecipeTree.Ledger(null, false);
-      l.need(root, amount, 1.0);
-      RecipeTree.Cost c = l.cost();
-      return new RecipeTree.Cost(c.materials(), c.leftovers(), truncated[0]);
-   }
-
-   private RecipeTree.TreeNode resolve(Object item, @Nullable RecipeTree.Plan forced, int depth, Set<Object> path, int[] budget, boolean[] truncated) {
-      budget[0]--;
-      RecipeTree.Plan p = forced != null ? forced : this.plan(item);
-      if (p == null) {
-         return new RecipeTree.Resolved(item, null, List.of());
-      } else if (path.contains(item) || depth >= MAX_DEPTH || budget[0] <= 0) {
-         truncated[0] = true;
-         return new RecipeTree.Resolved(item, null, List.of());
-      }
-
-      path.add(item);
-      List<RecipeTree.TreeNode> children = new ArrayList<>(p.parts().size());
-
-      for (RecipeTree.Part part : p.parts()) {
-         children.add(this.resolve(part.item(), null, depth + 1, path, budget, truncated));
-      }
-
-      path.remove(item);
-      return new RecipeTree.Resolved(item, p, children);
-   }
-
    public static String amountText(Object key, double amount) {
       if (isWhole(amount)) {
          return TreeKey.amountText(key, Math.round(amount));
@@ -551,20 +513,21 @@ public final class RecipeTree {
       return (long)Math.ceil(v - EPS);
    }
 
-   public static record Cost(List<RecipeTree.Amount> materials, List<RecipeTree.Amount> leftovers, boolean truncated) {
-      public static final RecipeTree.Cost NONE = new RecipeTree.Cost(List.of(), List.of(), false);
+   public record Cost(List<RecipeTree.Amount> materials, List<RecipeTree.Amount> leftovers, boolean truncated) {
    }
 
-   public static record Input(Object item, long count) {
+   public record Input(Object item, long count) {
    }
 
-   public static record Amount(Object item, double count) {
+   public record Amount(Object item, double count) {
    }
 
-   public static record Part(Object item, long count, float chance, boolean kept, @Nullable Object remainder, long remainderCount, List<Object> alts) {
+   public record Part(
+      Object item, long count, float chance, boolean kept, @Nullable Object remainder, long remainderCount, List<Object> alts, @Nullable Reuse reuse
+   ) {
    }
 
-   public static record Plan(TeiDisplay display, long outputCount, List<RecipeTree.Input> inputs, float outputChance, List<RecipeTree.Part> parts) {
+   public record Plan(TeiDisplay display, long outputCount, List<RecipeTree.Input> inputs, float outputChance, List<RecipeTree.Part> parts) {
    }
 
    public interface TreeNode {
@@ -576,13 +539,14 @@ public final class RecipeTree {
       List<? extends RecipeTree.TreeNode> children();
    }
 
-   private static record Resolved(Object item, @Nullable RecipeTree.Plan plan, List<RecipeTree.TreeNode> children) implements RecipeTree.TreeNode {
-   }
-
    public static final class Ledger {
       public final Map<Object, Double> raw = new LinkedHashMap<>();
       public final Map<Object, Double> surplus = new LinkedHashMap<>();
-      public final Set<Object> kept = new ReferenceOpenHashSet<>();
+      public final Map<Object, Double> kept = new java.util.IdentityHashMap<>();
+      public final Map<Object, Reuse> wearing = new java.util.IdentityHashMap<>();
+      private final Map<Object, Double> usesLeft = new java.util.IdentityHashMap<>();
+      private final Map<Object, java.util.ArrayDeque<Integer>> damaged = new java.util.IdentityHashMap<>();
+      private final Map<Object, double[]> keptStats = new java.util.IdentityHashMap<>();
       @Nullable
       public final Map<RecipeTree.TreeNode, double[]> stats;
 
@@ -592,6 +556,11 @@ public final class RecipeTree {
          }
 
          this.stats = track ? new java.util.IdentityHashMap<>() : null;
+      }
+
+      public Ledger damaged(Map<Object, List<Integer>> stock) {
+         stock.forEach((k, v) -> this.damaged.put(k, new java.util.ArrayDeque<>(v)));
+         return this;
       }
 
       public void need(RecipeTree.TreeNode n, long amount, double factor) {
@@ -650,7 +619,7 @@ public final class RecipeTree {
          for (int i = 0; i < count; i++) {
             RecipeTree.Part part = parts.get(i);
             if (part.kept()) {
-               this.keep(children.get(i), part.count());
+               this.keep(children.get(i), part, runs * down);
             } else {
                this.need(children.get(i), runs * part.count(), down * part.chance());
             }
@@ -664,10 +633,52 @@ public final class RecipeTree {
          }
       }
 
-      private void keep(RecipeTree.TreeNode n, long count) {
-         this.kept.add(n.item());
-         this.need(n, count, 1.0);
-         this.surplus.merge(n.item(), (double)count, Double::sum);
+      private void keep(RecipeTree.TreeNode n, RecipeTree.Part part, double crafts) {
+         Object item = n.item();
+         double total = this.kept.getOrDefault(item, 0.0);
+         double worn = 0.0;
+         long more;
+         if (part.reuse() == null || !part.reuse().wears()) {
+            more = ceil(part.count() - total);
+         } else {
+            this.wearing.put(item, part.reuse());
+            double uses = ceil(crafts) * (double)part.count();
+            double left = this.usesLeft.getOrDefault(item, 0.0);
+            java.util.ArrayDeque<Integer> old = this.damaged.get(item);
+
+            while (left < uses - EPS && old != null && !old.isEmpty() && this.surplus.getOrDefault(item, 0.0) >= 1.0 - EPS) {
+               left += part.reuse().uses(old.poll());
+               this.take(item, 1.0);
+               worn++;
+            }
+
+            long full = part.reuse().uses(0);
+            more = Math.max(ceil((uses - left) / (double)full), ceil(part.count() - total - worn));
+            left += Math.max(0L, more) * (double)full;
+            this.usesLeft.put(item, left - uses);
+         }
+
+         double[] st = new double[]{worn, worn, 0.0};
+         if (more > 0L) {
+            this.need(n, more, 1.0);
+            if (this.stats != null) {
+               double[] got = this.stats.get(n);
+               st = new double[]{got[0] + worn, got[1] + worn, got[2]};
+            }
+         }
+
+         this.kept.put(item, total + worn + Math.max(0L, more));
+         if (this.stats != null) {
+            double[] first = this.keptStats.get(item);
+            if (first == null) {
+               this.keptStats.put(item, st);
+               this.stats.put(n, st);
+            } else {
+               first[0] += st[0];
+               first[1] += st[1];
+               this.stats.put(n, new double[]{first[0], first[1], st[2]});
+            }
+         }
       }
 
       private void take(Object item, double amount) {

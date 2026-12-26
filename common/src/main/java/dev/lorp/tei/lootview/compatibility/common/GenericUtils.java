@@ -178,6 +178,11 @@ public class GenericUtils {
             utils.getTooltipCache().decode(utils, buf);
             readLootData(utils, buf, lootData);
             readTradeData(utils, buf, tradeData);
+            if (buf.isReadable()) {
+               dev.lorp.tei.lootview.network.LootType.CODEC
+                  .decode(buf)
+                  .forEach((id, type) -> lootData.computeIfPresent(id, (k, d) -> new GenericUtils.LootData(d.node(), d.items(), type)));
+            }
          } finally {
             buf.release();
          }
@@ -193,7 +198,7 @@ public class GenericUtils {
       byte[] fullCompressedData,
       QuadConsumer<IDataNode, ResourceLocation, Block, List<ItemStack>> blockConsumer,
       QuadConsumer<IDataNode, ResourceLocation, EntityType<?>, List<ItemStack>> entityConsumer,
-      TriConsumer<IDataNode, ResourceLocation, List<ItemStack>> gameplayConsumer,
+      QuadConsumer<IDataNode, ResourceLocation, String, List<ItemStack>> gameplayConsumer,
       QuintConsumer<IDataNode, ResourceLocation, VillagerProfession, List<ItemStack>, List<ItemStack>> traderConsumer,
       QuadConsumer<IDataNode, ResourceLocation, List<ItemStack>, List<ItemStack>> wanderingTraderConsumer
    ) {
@@ -238,7 +243,7 @@ public class GenericUtils {
       }
 
       for (Entry<ResourceLocation, GenericUtils.LootData> entry : lootData.entrySet()) {
-         gameplayConsumer.accept(entry.getValue().node, entry.getKey(), entry.getValue().items());
+         gameplayConsumer.accept(entry.getValue().node, entry.getKey(), entry.getValue().type(), entry.getValue().items());
       }
 
       lootData.clear();
@@ -402,7 +407,7 @@ public class GenericUtils {
          ResourceLocation location = readerBuf.readResourceLocation();
          IDataNode dataNode = utils.getDataNodeFactory(LootTableNode.ID).apply(utils, readerBuf);
          List<ItemStack> items = (List<ItemStack>)ItemStack.OPTIONAL_LIST_STREAM_CODEC.decode(readerBuf);
-         lootData.put(location, new GenericUtils.LootData(dataNode, items));
+         lootData.put(location, new GenericUtils.LootData(dataNode, items, ""));
       }
    }
 
@@ -445,7 +450,7 @@ public class GenericUtils {
       };
    }
 
-   public static record LootData(IDataNode node, List<ItemStack> items) {
+   public static record LootData(IDataNode node, List<ItemStack> items, String type) {
    }
 
    public static record TradeData(IDataNode node, List<Item> inputs, List<Item> outputs) {

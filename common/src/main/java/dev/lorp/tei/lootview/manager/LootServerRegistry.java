@@ -113,6 +113,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    );
    private final Map<ResourceLocation, LootTable> lootTableMap = new HashMap<>();
    private final Map<ResourceLocation, Integer> hitMap = new HashMap<>();
+   private final java.util.Set<ResourceLocation> addedByModifiers = new java.util.HashSet<>();
    private final List<Function<IServerUtils, List<ILootModifier<?>>>> lootModifierGetters = new LinkedList<>();
    private final List<ILootModifier<?>> lootModifierMap = new LinkedList<>();
    private final LootContext lootContext;
@@ -127,6 +128,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
       super.clearData();
       this.lootTableMap.clear();
       this.hitMap.clear();
+      this.addedByModifiers.clear();
       this.lootModifierGetters.clear();
       this.lootModifierMap.clear();
    }
@@ -138,6 +140,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    public void clearLootTables() {
       this.lootTableMap.clear();
       this.hitMap.clear();
+      this.addedByModifiers.clear();
    }
 
    public List<ILootModifier<?>> getLootModifiers() {
@@ -404,6 +407,16 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
 
    public IDataNode parseTrade(Int2ObjectMap<ItemListing[]> itemListingMap) {
       return new TradeNode(this, itemListingMap);
+   }
+
+   public void addedByModifier(ResourceLocation table) {
+      this.addedByModifiers.add(table);
+   }
+
+   public boolean isHelperTable(ResourceLocation table, boolean hasTab) {
+      return this.isSubTable(table)
+         || !table.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)
+            && (this.addedByModifiers.contains(table) || !hasTab && this.hitMap.containsKey(table));
    }
 
    public boolean isSubTable(ResourceLocation resourceLocation) {

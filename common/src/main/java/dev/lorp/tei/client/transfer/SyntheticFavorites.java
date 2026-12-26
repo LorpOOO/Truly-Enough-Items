@@ -1,7 +1,6 @@
 package dev.lorp.tei.client.transfer;
 
 import dev.lorp.tei.api.TeiDisplay;
-import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.Favorites;
 import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.client.TeiKeys;
@@ -41,14 +40,17 @@ public final class SyntheticFavorites {
                }
 
                if (batches <= 0L) {
-               } else if (t != null && !t.canCraft()) {
+                  return out;
+               }
+
+               if (t != null && !t.canCraft()) {
                   out.add(Component.translatableWithFallback("tooltip.emi.synfav.partially_craftable", "Able to craft §dsome§r batches"));
                } else {
-                  out.add(Component.translatableWithFallback("tooltip.emi.synfav.fully_craftable", "Able to craft §aall %s§r batches", new Object[]{batches}));
+                  out.add(Component.translatableWithFallback("tooltip.emi.synfav.fully_craftable", "Able to craft §aall %s§r batches", batches));
                   if (craftKey != null) {
                      out.add(
                         Component.translatableWithFallback(
-                           "tooltip.emi.synfav.craft_all", "Press %s to craft all §9%s§r batches", new Object[]{craftKey, batches}
+                           "tooltip.emi.synfav.craft_all", "Press %s to craft all §9%s§r batches", craftKey, batches
                         )
                      );
                   }
@@ -67,14 +69,6 @@ public final class SyntheticFavorites {
       if (player == null) {
          return 0L;
       } else {
-         List<List<ItemStack>> ingredients = new ArrayList<>();
-
-         for (TeiSlot s : d.slots()) {
-            if (s.role() == TeiSlot.Role.INPUT && !s.stacks().isEmpty()) {
-               ingredients.add(s.stacks());
-            }
-         }
-
          List<ItemStack> inv = new ArrayList<>();
 
          for (ItemStack sx : player.getInventory().items) {
@@ -83,7 +77,7 @@ public final class SyntheticFavorites {
             }
          }
 
-         return SlotFill.maxBatches(ingredients, inv);
+         return SlotFill.maxBatches(d, inv);
       }
    }
 }

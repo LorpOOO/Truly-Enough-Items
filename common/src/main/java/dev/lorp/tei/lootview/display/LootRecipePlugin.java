@@ -21,6 +21,8 @@ import dev.emi.emi.api.stack.EmiStack;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import dev.lorp.tei.lootview.network.LootType;
+import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,7 +135,18 @@ public class LootRecipePlugin implements EmiPlugin {
             (node, location, entity, outputs) -> addRecipe(
                   registry, entityCategories, entity, category -> new EntityLootRecipe(category, location, entity, node, outputs)
                ),
-            (node, location, outputs) -> addRecipe(registry, gameplayCategories, location, category -> new GameplayLootRecipe(category, location, node, outputs)),
+            (node, location, type, outputs) -> {
+               if (gameplayCategories.keySet().stream().anyMatch(c -> c.validate(location))) {
+                  addRecipe(registry, gameplayCategories, location, category -> new GameplayLootRecipe(category, location, node, outputs));
+                  return;
+               }
+
+               Entry<? extends LootCategory<?>, EmiRecipeCategory> tab = tab(LootType.tab(type, location), blockCategories, entityCategories, gameplayCategories);
+               tab = tab != null ? tab : tab(LootType.CHESTS, gameplayCategories);
+               if (tab != null && !tab.getKey().isHidden()) {
+                  registry.addRecipe(new GameplayLootRecipe(tab.getValue(), location, node, outputs));
+               }
+            },
             (tradeEntry, location, profession, inputs, outputs) -> addRecipe(
                   registry, tradeCategories, location, category -> new TradeLootRecipe(category, location, profession, tradeEntry, inputs, outputs)
                ),
@@ -144,6 +157,22 @@ public class LootRecipePlugin implements EmiPlugin {
       } else {
          LOGGER.warn("EMI integration was not loaded! Level is null!");
       }
+   }
+
+   @Nullable
+   @SafeVarargs
+   private static Entry<? extends LootCategory<?>, EmiRecipeCategory> tab(
+      ResourceLocation key, Map<? extends LootCategory<?>, EmiRecipeCategory>... tabs
+   ) {
+      for (Map<? extends LootCategory<?>, EmiRecipeCategory> map : tabs) {
+         for (Entry<? extends LootCategory<?>, EmiRecipeCategory> e : map.entrySet()) {
+            if (e.getKey().getKey().equals(key)) {
+               return e;
+            }
+         }
+      }
+
+      return null;
    }
 
    private static <T, U extends EmiRecipe> void addRecipe(

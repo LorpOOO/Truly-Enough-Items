@@ -10,6 +10,10 @@ sourceSets.main.resources.srcDir common.file('src/main/resources')
 
 repositories {
     maven { url = 'https://maven.terraformersmc.com/releases/' }
+    maven {
+        url = 'https://maven.neoforged.net/releases'
+        content { includeModule 'net.neoforged', 'mergetool' }
+    }
 }
 
 loom {
@@ -47,6 +51,7 @@ dependencies {
     compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }
     compileOnly("dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}") { transitive = false }
     compileOnly('curse.maven:architectury-api-419699:5786327') { transitive = false }
+    compileOnly('net.neoforged:mergetool:2.0.3:api') { transitive = false }
 }
 
 def modVersion = project.version.toString()

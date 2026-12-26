@@ -31,6 +31,10 @@ public class ScrollingDisplay extends SimpleDisplay {
       return top + Math.max(0, Math.min(content, maxVisible));
    }
 
+   protected final int scroll() {
+      return this.scroll;
+   }
+
    private int maxScroll() {
       int view = this.height() - this.top;
       int max = Math.max(0, this.content - view);

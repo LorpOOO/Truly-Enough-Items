@@ -26,6 +26,9 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "IfStatementWithIdenticalBranches", "rawtypes", "unchecked", "unused"
+})
 public class EmiRecipeFiller {
    public static volatile Map<MenuType<?>, List<EmiRecipeHandler<?>>> handlers = Map.of();
 
@@ -39,7 +42,7 @@ public class EmiRecipeFiller {
             if (list != null) {
                return Lists.newArrayList((Iterable)list);
             }
-         } catch (Throwable var3) {
+         } catch (Throwable ignored) {
          }
 
          return List.of();
@@ -52,7 +55,7 @@ public class EmiRecipeFiller {
             if (handler.supportsRecipe(recipe)) {
                return handler;
             }
-         } catch (Throwable var5) {
+         } catch (Throwable ignored) {
          }
       }
 
@@ -93,11 +96,18 @@ public class EmiRecipeFiller {
    }
 
    @Nullable
+   private static List<ItemStack> spread(List<ItemStack> desired, List<EmiRecipeFiller.DiscoveredItem> discovered, List<Slot> sources, List<Slot> crafting) {
+      return dev.lorp.tei.client.transfer.SlotFill.everything()
+         ? dev.lorp.tei.client.transfer.SlotFill.spread(desired, i -> discovered.get(i) != null && discovered.get(i).catalyst(), sources, crafting)
+         : desired;
+   }
+
+   @Nullable
    public static <T extends AbstractContainerMenu> List<ItemStack> getStacks(
       StandardRecipeHandler<T> handler, EmiRecipe recipe, AbstractContainerScreen<T> screen, int amount
    ) {
       try {
-         T menu = (T)screen.getMenu();
+         T menu = screen.getMenu();
          if (handler != null) {
             List<Slot> slots = handler.getInputSources(menu);
             List<Slot> craftingSlots = handler.getCraftingSlots(recipe, menu);
@@ -112,9 +122,7 @@ public class EmiRecipeFiller {
                if (ingredient.isEmpty()) {
                   discovered.add(null);
                } else {
-                  for (int e = 0; e < emiStacks.size(); e++) {
-                     EmiStack stack = emiStacks.get(e);
-
+                  for (EmiStack stack : emiStacks) {
                      label146:
                      for (Slot s : slots) {
                         ItemStack ss = s.getItem();
@@ -194,15 +202,14 @@ public class EmiRecipeFiller {
                }
             }
 
-            maxAmount = (int)Math.min((long)maxAmount, (long)amount + (long)batchesAlreadyPresent(recipe, handler, screen));
+            maxAmount = (int)Math.min(maxAmount, (long)amount + (long)batchesAlreadyPresent(recipe, handler, screen));
             if (maxAmount == 0) {
                return null;
             }
 
             List<ItemStack> desired = Lists.newArrayList();
 
-            for (int ix = 0; ix < discovered.size(); ix++) {
-               EmiRecipeFiller.DiscoveredItem dixxx = discovered.get(ix);
+            for (EmiRecipeFiller.DiscoveredItem dixxx : discovered) {
                if (dixxx != null) {
                   ItemStack is = dixxx.stack.copy();
                   int a = dixxx.catalyst() ? dixxx.consumed : dixxx.consumed * maxAmount;
@@ -213,7 +220,7 @@ public class EmiRecipeFiller {
                }
             }
 
-            return desired;
+            return spread(desired, discovered, slots, craftingSlots);
          }
       } catch (Exception var21) {
          TrulyEnoughItems.LOGGER.warn("[TEI] Error collecting stacks for EMI recipe fill", var21);
@@ -227,14 +234,14 @@ public class EmiRecipeFiller {
    ) {
       List<EmiIngredient> inputs = recipe.getInputs();
       List<ItemStack> stacks = Lists.newArrayList();
-      Slot output = handler.getOutputSlot((T)screen.getMenu());
+      Slot output = handler.getOutputSlot(screen.getMenu());
       if (output != null
          && !output.getItem().isEmpty()
-         && recipe.getOutputs().size() > 0
-         && !ItemStack.matches(output.getItem(), recipe.getOutputs().get(0).getItemStack())) {
+         && !recipe.getOutputs().isEmpty()
+         && !ItemStack.matches(output.getItem(), recipe.getOutputs().getFirst().getItemStack())) {
          return 0;
       } else {
-         for (Slot slot : handler.getCraftingSlots(recipe, (T)screen.getMenu())) {
+         for (Slot slot : handler.getCraftingSlots(recipe, screen.getMenu())) {
             if (slot != null) {
                stacks.add(slot.getItem());
             } else {
@@ -278,7 +285,7 @@ public class EmiRecipeFiller {
    public static <T extends AbstractContainerMenu> boolean clientFill(
       StandardRecipeHandler<T> handler, EmiRecipe recipe, AbstractContainerScreen<T> screen, List<ItemStack> stacks, EmiCraftContext.Destination destination
    ) {
-      T menu = (T)screen.getMenu();
+      T menu = screen.getMenu();
       return SlotFill.clientFill(
          menu,
          handler.getInputSources(menu),
@@ -291,8 +298,8 @@ public class EmiRecipeFiller {
 
    private static class DiscoveredItem {
       private static final Comparison COMPARISON = Comparison.DEFAULT_COMPARISON;
-      public EmiStack ingredient;
-      public ItemStack stack;
+      public final EmiStack ingredient;
+      public final ItemStack stack;
       public int consumed;
       public int amount;
       public int max;

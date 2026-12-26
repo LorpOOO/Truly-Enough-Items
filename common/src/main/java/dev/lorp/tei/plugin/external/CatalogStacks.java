@@ -15,6 +15,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "NonExtendableApiUsage", "NullableProblems", "removal"
+})
 final class CatalogStacks {
    private static final List<DataComponentType<?>> SUBTYPE_COMPONENTS = List.of(DataComponents.POTION_CONTENTS, DataComponents.STORED_ENCHANTMENTS);
    static final IStackHelper STACK_HELPER = new IStackHelper() {

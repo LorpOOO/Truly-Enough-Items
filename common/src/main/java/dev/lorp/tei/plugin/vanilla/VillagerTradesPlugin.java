@@ -403,7 +403,7 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
       @Override
       public void render(GuiGraphics g, Font font, int x, int y, int mx, int my, long tick) {
          this.scroll = Mth.clamp(this.scroll, 0, this.maxScroll());
-         TeiDraw.fit(g, font, this.prof.name(), x, y + 4, 160);
+         TeiDraw.fit(g, font, this.prof.name(), x, y + 4, this.maxScroll() > 0 ? W - 4 : W);
          VillagerTradesPlugin.Level shown = this.levelAtTop();
          int entityBottom = this.h() - 36;
          AbstractVillager entity = shown.entity();
@@ -428,7 +428,7 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
          g.disableScissor();
          int max = this.maxScroll();
          if (max > 0) {
-            int top = 15;
+            int top = -1;
             int bottom = this.h() + 1;
             int track = bottom - top;
             int thumb = Mth.clamp(track * (this.h() - 15) / (this.contentHeight + 4), 8, track);

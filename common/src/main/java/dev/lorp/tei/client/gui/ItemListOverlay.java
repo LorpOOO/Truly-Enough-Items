@@ -49,7 +49,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Map.Entry;
@@ -80,7 +79,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.inventory.Slot;
@@ -94,15 +92,14 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "BooleanMethodIsAlwaysInverted", "DataFlowIssue", "DuplicateExpressions", "IfStatementWithIdenticalBranches",
+   "MathClampMigration", "rawtypes", "unchecked"
+})
 public final class ItemListOverlay {
    public static final ItemListOverlay INSTANCE = new ItemListOverlay();
-   private static final int ENTRY = 18;
-   private static final int SUBPANEL_SEPARATOR = 3;
    private static final ResourceLocation EFFECT_BG_LARGE = ResourceLocation.withDefaultNamespace("container/inventory/effect_background_large");
    private static final ResourceLocation EFFECT_BG_SMALL = ResourceLocation.withDefaultNamespace("container/inventory/effect_background_small");
-   private static final byte NORMAL = 0;
-   private static final byte HEAD = 1;
-   private static final byte MEMBER = 2;
    private static final ItemListOverlay.Source EMPTY_SOURCE = new ItemListOverlay.Source() {
       @Override
       public int size() {
@@ -138,8 +135,8 @@ public final class ItemListOverlay {
    private String statusKey = "";
    private final List<String> searchHistory = new ArrayList<>();
    private int searchHistoryIndex;
-   private int configX = 2;
-   private int treeX = 24;
+   private final int configX = 2;
+   private final int treeX = 24;
    private int treeY;
    private List<ExclusionAreas.Rect> exclusions = List.of();
    @Nullable
@@ -215,9 +212,12 @@ public final class ItemListOverlay {
    @Nullable
    private ItemListOverlay.Panel favPagesPanel;
    private long favPagesFrame = -1L;
+   private static final long FAVORITE_LAYOUT_MILLIS = 200L;
+   @Nullable
+   private ItemListOverlay.FavoriteLayout favPagesFor;
+   private long favPagesUntil;
    private final Map<TeiDisplay, List<RecipeScreen.ButtonType>> frameButtons = new IdentityHashMap<>();
    private long frameButtonsAt = -1L;
-   private static final int PIN_BUTTONS_W = 15;
    @Nullable
    private DisplayRenderer.Hover openHoverInfo;
    @Nullable
@@ -227,11 +227,6 @@ public final class ItemListOverlay {
    private double openDragX;
    private double openDragY;
    private final ItemBatch batch = new ItemBatch();
-   private static final int OV_INDEX = 1;
-   private static final int OV_EDIT = 2;
-   private static final int OV_HEAD = 4;
-   private static final int OV_RECIPE = 8;
-   private static final int OV_HOVER = 16;
    private ItemStack[] ovStacks = new ItemStack[256];
    private int[] ovPos = new int[512];
    private int[] ovFlags = new int[256];
@@ -321,7 +316,7 @@ public final class ItemListOverlay {
                   if (rul.getRecipeBookComponent().isVisible()) {
                      extra = 177;
                   }
-               } catch (Throwable var7) {
+               } catch (Throwable ignored) {
                }
             }
 
@@ -362,6 +357,8 @@ public final class ItemListOverlay {
       this.showCraftStack = null;
       this.showCraftRecipe = null;
       this.showCraftIndex = null;
+      this.favPages = null;
+      this.favPagesFor = null;
    }
 
    public void reset() {
@@ -370,6 +367,7 @@ public final class ItemListOverlay {
       this.selectPanel = null;
       this.lastTooltip = null;
       this.favPages = null;
+      this.favPagesFor = null;
       this.favPagesPanel = null;
       UNLOCKED.clear();
       lastUnlocked = null;
@@ -472,8 +470,7 @@ public final class ItemListOverlay {
          this.calcResult = Calculator.evaluate(q);
          ItemListOverlay.Panel sp = this.searchPanel();
          if (sp != null) {
-            sp.page = 0;
-            sp.scroll = sp.scrollTarget = 0.0;
+            sp.resetPage();
          }
 
          this.updateSearchSidebar();
@@ -544,7 +541,7 @@ public final class ItemListOverlay {
                         addValid(list, ExclusionAreas.of(rect));
                      }
                   }
-               } catch (Throwable var9) {
+               } catch (Throwable ignored) {
                }
             }
          }
@@ -554,10 +551,10 @@ public final class ItemListOverlay {
                for (Rect2i rx : g.getGuiExtraAreas()) {
                   addValid(list, ExclusionAreas.of(rx));
                }
-            } catch (Throwable var8) {
+            } catch (Throwable ignored) {
             }
          }
-      } catch (Throwable var10) {
+      } catch (Throwable ignored) {
       }
    }
 
@@ -670,7 +667,7 @@ public final class ItemListOverlay {
                this.layoutW = this.screen.width;
                this.layoutH = this.screen.height;
                this.layoutExcl = excl;
-               this.layoutConfig = (Object[])this.layoutConfigScratch.clone();
+               this.layoutConfig = this.layoutConfigScratch.clone();
                this.exclusions = excl;
                int w = this.screen.width;
                int h = this.screen.height;
@@ -834,13 +831,13 @@ public final class ItemListOverlay {
 
       int idealX = switch (cfg.horizontal()) {
          case LEFT -> bounds.x();
-         case CENTER -> bounds.x() + bounds.w() / 2 - idealWidth / 2;
+         case CENTER -> cx - idealWidth / 2;
          case RIGHT -> bounds.right() - idealWidth;
       };
 
       int idealY = switch (cfg.vertical()) {
          case TOP -> bounds.y();
-         case CENTER -> bounds.y() + bounds.h() / 2 - idealHeight / 2;
+         case CENTER -> cy - idealHeight / 2;
          case BOTTOM -> bounds.bottom() - idealHeight;
       };
       ExclusionAreas.Rect ideal = constrain(exclusion, new ExclusionAreas.Rect(idealX, idealY, idealWidth, idealHeight), cfg, headerOffset);
@@ -941,7 +938,7 @@ public final class ItemListOverlay {
          this.baseKey = key;
          List<ItemStack> items = index.itemList();
          List<Integer> order = new ArrayList<>();
-         switch ((TeiConfig.IndexSource)TeiConfig.INDEX_SOURCE.get()) {
+         switch (TeiConfig.INDEX_SOURCE.get()) {
             case CREATIVE:
                Set<ItemListOverlay.StackKey> creative = new HashSet<>();
 
@@ -949,7 +946,7 @@ public final class ItemListOverlay {
                   for (ItemStack s : CreativeModeTabs.searchTab().getDisplayItems()) {
                      creative.add(new ItemListOverlay.StackKey(s));
                   }
-               } catch (Throwable var11) {
+               } catch (Throwable ignored) {
                }
 
                for (int ixx = 0; ixx < items.size(); ixx++) {
@@ -991,7 +988,7 @@ public final class ItemListOverlay {
          }
 
          placeModIngredients(order, items);
-         switch ((TeiConfig.ItemListSort)TeiConfig.ITEM_LIST_SORT.get()) {
+         switch (TeiConfig.ITEM_LIST_SORT.get()) {
             case NAME:
                String[] names = new String[items.size()];
 
@@ -1018,7 +1015,7 @@ public final class ItemListOverlay {
                   }
                }
 
-               order.sort((a, b) -> modKeys[a].compareTo(modKeys[b]));
+               order.sort(java.util.Comparator.comparing(i -> modKeys[i]));
                break;
             case ID:
                String[] idKeys = new String[items.size()];
@@ -1029,7 +1026,7 @@ public final class ItemListOverlay {
                   }
                }
 
-               order.sort((a, b) -> idKeys[a].compareTo(idKeys[b]));
+               order.sort(java.util.Comparator.comparing(i -> idKeys[i]));
          }
 
          if (TeiConfig.ITEM_LIST_SORT_DESCENDING.get()) {
@@ -1055,8 +1052,7 @@ public final class ItemListOverlay {
             others.computeIfAbsent(ModIngredientStacks.namespace(s), k -> new ArrayList<>()).add(i);
          } else {
             Item tail = s.getItem();
-            if (tail instanceof BucketItem) {
-               BucketItem bucket = (BucketItem)tail;
+            if (tail instanceof BucketItem bucket) {
                if (bucket.content != Fluids.EMPTY) {
                   fluids.computeIfAbsent(BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace(), k -> new ArrayList<>()).add(i);
                   continue;
@@ -1214,7 +1210,7 @@ public final class ItemListOverlay {
                            continue;
                         }
                         break;
-                     } catch (Throwable var13) {
+                     } catch (Throwable ignored) {
                      }
                   }
 
@@ -1439,7 +1435,7 @@ public final class ItemListOverlay {
    private ItemListOverlay.Source buildSource(TeiConfig.SidebarType type, boolean searched) {
       String q = searched ? this.effectiveQuery() : "";
 
-      return (ItemListOverlay.Source)(switch (type) {
+      return (switch (type) {
          case INDEX -> this.indexView(q);
          case CRAFTABLES -> this.filtered(type, q, this::wrappedCraftables);
          case FAVORITES -> this.filtered(type, q, ItemListOverlay::favoriteItems);
@@ -1576,7 +1572,7 @@ public final class ItemListOverlay {
       if (p.space != null) {
          double frac = (my - (double)p.space.ty) / (double)Math.max(1, p.space.th * 18);
          p.scrollTarget = p.scroll = Math.max(
-            0.0, Math.min((double)p.maxScroll(), (double)(Math.round(frac * (double)p.rows()) * 18L) - (double)(p.space.th * 18) / 2.0)
+            0.0, Math.min(p.maxScroll(), (double)(Math.round(frac * (double)p.rows()) * 18L) - (double)(p.space.th * 18) / 2.0)
          );
          if (!TeiConfig.SMOOTH_SCROLLING.get()) {
             p.scrollTarget = p.scroll = (double)(Math.round(p.scrollTarget / 18.0) * 18L);
@@ -1864,7 +1860,7 @@ public final class ItemListOverlay {
 
          int s = i;
          int j = i;
-         if (i < n && q.charAt(i) == '-') {
+         if (q.charAt(i) == '-') {
             j = i + 1;
          }
 
@@ -2227,8 +2223,12 @@ public final class ItemListOverlay {
                int cy = s.getY(row);
                if (!overlaps(taken, cx, cy, cx + 18, cy + 18)) {
                   int i = start + cells.size();
-                  cells.add(new int[]{cx, cy});
                   Favorites.Entry e = i < size ? src.get(i) : null;
+                  if (e != null && besideOtherFolder(e, cy, taken, placed)) {
+                     continue;
+                  }
+
+                  cells.add(new int[]{cx, cy});
                   if (e != null && UNLOCKED.contains(e)) {
                      this.placeInFlow(s, e, cx, row, taken, placed);
                   }
@@ -2240,6 +2240,27 @@ public final class ItemListOverlay {
             ? null
             : new ItemListOverlay.Flow(cells.stream().mapToInt(c -> c[0]).toArray(), cells.stream().mapToInt(c -> c[1]).toArray(), placed);
       }
+   }
+
+   private static boolean besideOtherFolder(Favorites.Entry e, int cy, List<int[]> taken, List<ItemListOverlay.OpenRecipe> placed) {
+      for (int k = 0; k < placed.size(); k++) {
+         Favorites.Folder open = childFolder(placed.get(k).entry());
+         if (open != null && cy < taken.get(k)[3] && !insideFolder(e, open)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static boolean insideFolder(Favorites.Entry e, Favorites.Folder folder) {
+      for (Favorites.Folder f = childFolder(e); f != null; f = Favorites.parentOf(f)) {
+         if (f == folder) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    private static boolean overlaps(List<int[]> taken, int x0, int y0, int x1, int y1) {
@@ -2262,8 +2283,8 @@ public final class ItemListOverlay {
          int buttons = count == 0 ? 0 : 15;
          float scale = Math.min(1.0F, (float)(s.tw * 18 - buttons) / (float)(b[2] + 8));
          if (!(scale <= 0.0F)) {
-            int w = (int)Math.ceil((double)((float)(b[2] + 8) * scale)) + buttons;
-            int h = Math.max((int)Math.ceil((double)((float)(b[3] + 8) * scale)), buttonColumnHeight(count));
+            int w = (int)Math.ceil(((float)(b[2] + 8) * scale)) + buttons;
+            int h = Math.max((int)Math.ceil(((float)(b[3] + 8) * scale)), buttonColumnHeight(count));
             int below = s.tx + Math.max(0, Math.min(cx - s.tx, s.tw * 18 - w)) / 18 * 18;
 
             for (int r = row; r < s.th; r++) {
@@ -2308,8 +2329,8 @@ public final class ItemListOverlay {
          int bottom = s.ty + s.th * 18;
          float scale = Math.min(1.0F, (float)(right - left - buttons) / (float)(b[2] + 8));
          if (!(scale <= 0.0F)) {
-            int w = (int)Math.ceil((double)((float)(b[2] + 8) * scale));
-            int h = Math.max((int)Math.ceil((double)((float)(b[3] + 8) * scale)), buttonColumnHeight(count));
+            int w = (int)Math.ceil(((float)(b[2] + 8) * scale));
+            int h = Math.max((int)Math.ceil(((float)(b[3] + 8) * scale)), buttonColumnHeight(count));
             int fx = cx + 18 - w;
             if (fx < left || cx + 18 + buttons > right) {
                fx = Math.max(left, Math.min(cx, right - w - buttons));
@@ -2345,9 +2366,12 @@ public final class ItemListOverlay {
    private void renderUnlockedBackground(GuiGraphics g, ItemListOverlay.Space s) {
       if (s.type() == TeiConfig.SidebarType.FAVORITES && this.openRecipes.stream().anyMatch(ItemListOverlay.OpenRecipe::unlocked)) {
          Set<Long> used = new HashSet<>();
-         this.visitCells(s, s.source().size(), (i, cx, cy) -> {
+         Map<Integer, Favorites.Folder> rowEnds = new HashMap<>();
+         ItemListOverlay.Source src = s.source();
+         this.visitCells(s, src.size(), (i, cx, cy) -> {
             if (!this.underUnlocked(cx, cy)) {
                used.add((long)cx << 32 | cy);
+               rowEnds.put(cy, childFolder(src.get(i)));
             }
          });
 
@@ -2355,13 +2379,24 @@ public final class ItemListOverlay {
             for (int col = 0; col < s.widths[row]; col++) {
                int cx = s.getX(col, row);
                int cy = s.getY(row);
-               Favorites.Folder f = used.contains((long)cx << 32 | cy) ? null : this.unlockedFolderAt(cx, cy);
+               Favorites.Folder f = used.contains((long)cx << 32 | cy) ? null : this.emptyCellFolder(cx, cy, rowEnds);
                if (f != null) {
                   g.fill(cx, cy, cx + 18, cy + 18, 0x40000000 | f.color());
                }
             }
          }
       }
+   }
+
+   @Nullable
+   private Favorites.Folder emptyCellFolder(int cx, int cy, Map<Integer, Favorites.Folder> rowEnds) {
+      Favorites.Folder f = this.unlockedFolderAt(cx, cy);
+      if (f == null) {
+         Favorites.Folder end = rowEnds.get(cy);
+         return end != null && this.unlockedFolderAt(cx, cy + 18) == end ? end : null;
+      }
+
+      return f;
    }
 
    @Nullable
@@ -2492,15 +2527,49 @@ public final class ItemListOverlay {
    private List<ItemListOverlay.FavoritePage> favoritePages(ItemListOverlay.Panel p) {
       if (!this.rendering) {
          return this.buildFavoritePages(p);
-      } else if (this.favPagesFrame == this.frame && this.favPagesPanel == p && this.favPages != null) {
+      } else if (this.favPages != null && this.favPagesPanel == p && (this.favPagesFrame == this.frame || this.favPagesCurrent(p))) {
          return this.favPages;
       } else {
          List<ItemListOverlay.FavoritePage> pages = this.buildFavoritePages(p);
          this.favPages = pages;
          this.favPagesPanel = p;
          this.favPagesFrame = this.frame;
+         this.favPagesFor = this.favoriteLayout(p);
+         this.favPagesUntil = net.minecraft.Util.getMillis() + FAVORITE_LAYOUT_MILLIS;
          return pages;
       }
+   }
+
+   private boolean favPagesCurrent(ItemListOverlay.Panel p) {
+      return this.favPagesFor != null && net.minecraft.Util.getMillis() < this.favPagesUntil && this.favPagesFor.equals(this.favoriteLayout(p));
+   }
+
+   @Nullable
+   private ItemListOverlay.FavoriteLayout favoriteLayout(ItemListOverlay.Panel p) {
+      return p.isSearch() || p.space == null
+         ? null
+         : new ItemListOverlay.FavoriteLayout(
+            p.space,
+            Favorites.version(),
+            dev.lorp.tei.client.TreeProgress.version(),
+            IndexManager.get(),
+            TeiConfig.RECIPE_PAGE_MODE.get(),
+            favRecipeIndex,
+            favoriteItems().size(),
+            List.copyOf(UNLOCKED)
+         );
+   }
+
+   private record FavoriteLayout(
+      ItemListOverlay.Space space,
+      int favorites,
+      int tree,
+      RecipeIndex index,
+      TeiConfig.RecipePageMode mode,
+      int recipe,
+      int items,
+      List<Favorites.Entry> unlocked
+   ) {
    }
 
    private List<RecipeScreen.ButtonType> pinnedButtons(TeiDisplay d) {
@@ -2661,8 +2730,7 @@ public final class ItemListOverlay {
       return pages;
    }
 
-   @Nullable
-   private int[][] singleArrows() {
+   private int @Nullable [][] singleArrows() {
       if (favRecipeCount < 2 || this.openRecipes.stream().filter(o -> !o.unlocked()).count() != 1L || TeiConfig.RECIPE_PAGE_MODE.get() != TeiConfig.RecipePageMode.SINGLE) {
          return null;
       }
@@ -2689,7 +2757,7 @@ public final class ItemListOverlay {
    private static ItemListOverlay.OpenRecipe placed(Favorites.Entry e, TeiDisplay d, int frameX, int frameY, float scale) {
       int[] b = d.bounds();
       return new ItemListOverlay.OpenRecipe(
-         e, d, frameX - (int)Math.floor((double)((float)(b[0] - 4) * scale)), frameY - (int)Math.floor((double)((float)(b[1] - 4) * scale)), scale, false
+         e, d, frameX - (int)Math.floor(((float)(b[0] - 4) * scale)), frameY - (int)Math.floor(((float)(b[1] - 4) * scale)), scale, false
       );
    }
 
@@ -2958,6 +3026,12 @@ public final class ItemListOverlay {
          Minecraft mc = Minecraft.getInstance();
          if (!this.hidden) {
             this.relayout();
+            for (ItemListOverlay.Panel p : this.panels) {
+               if (p.visible()) {
+                  p.keepPage();
+               }
+            }
+
             this.renderSlotHighlight(g);
          }
 
@@ -2999,10 +3073,10 @@ public final class ItemListOverlay {
                      }
 
                      boolean multi = pages > 1;
-                     TeiDraw.button(g, main.tx, main.ty - 18, 16, 16, 224, 0, p.overHeaderLeft((double)mx, (double)my), multi);
-                     TeiDraw.button(g, main.tx + main.tw * 18 - 16, main.ty - 18, 16, 16, 240, 0, p.overHeaderRight((double)mx, (double)my), multi);
+                     TeiDraw.button(g, main.tx, main.ty - 18, 16, 16, 224, 0, p.overHeaderLeft(mx, my), multi);
+                     TeiDraw.button(g, main.tx + main.tw * 18 - 16, main.ty - 18, 16, 16, 240, 0, p.overHeaderRight(mx, my), multi);
                      if (main.tw > 2) {
-                        boolean over = p.overCycle((double)mx, (double)my);
+                        boolean over = p.overCycle(mx, my);
                         TeiDraw.tex(g, TeiDraw.WIDGETS, main.tx + 18, main.ty - 19, typeU(p.type()), 146 + (over ? 16 : 0), 16, 16);
                         if (over) {
                            hoveredCycle = p;
@@ -3010,14 +3084,14 @@ public final class ItemListOverlay {
                      }
 
                      if (p.type() == TeiConfig.SidebarType.FAVORITES && main.tw > 3) {
-                        boolean overClear = p.overUnpinAll((double)mx, (double)my);
+                        boolean overClear = p.overUnpinAll(mx, my);
                         TeiDraw.tex(g, TeiDraw.WIDGETS, main.tx + 36, main.ty - 19, 112, overClear ? 162 : 146, 16, 16);
                         if (overClear) {
                            clearHovered = true;
                         }
                      }
 
-                     if (p.overFolderButton((double)mx, (double)my)) {
+                     if (p.overFolderButton(mx, my)) {
                         folderButtonHovered = true;
                      }
 
@@ -3062,7 +3136,7 @@ public final class ItemListOverlay {
 
                   for (ItemListOverlay.Space s : p.spaces) {
                      this.renderUnlockedBackground(g, s);
-                     ItemListOverlay.Hit h = s.scrolling() ? this.renderScrolling(g, s, mx, my, cheat) : this.renderGrid(g, s, mx, my, cheat);
+                     ItemListOverlay.Hit h = s.scrolling() ? this.renderScrolling(g, s, mx, my) : this.renderGrid(g, s, mx, my);
                      if (h != null) {
                         hovered = h;
                      }
@@ -3113,9 +3187,9 @@ public final class ItemListOverlay {
             }
 
             if (this.isDragging()) {
-               ItemListOverlay.Space fav = this.favoritesSpaceAt((double)mx, (double)my);
+               ItemListOverlay.Space fav = this.favoritesSpaceAt(mx, my);
                if (fav != null) {
-                  int edge = fav.closestEdge((double)mx, (double)my);
+                  int edge = fav.closestEdge(mx, my);
                   if (edge >= 0 && edge <= fav.capacity() && fav.capacity() > 0) {
                      int dx = edge >= fav.capacity() ? fav.rawX(fav.capacity() - 1) + 18 : fav.rawX(edge);
                      int dy = edge >= fav.capacity() ? fav.rawY(fav.capacity() - 1) : fav.rawY(edge);
@@ -3148,7 +3222,7 @@ public final class ItemListOverlay {
             } else {
                ItemStack carried = this.screen instanceof AbstractContainerScreen<?> acs ? acs.getMenu().getCarried() : ItemStack.EMPTY;
                if (!carried.isEmpty()) {
-                  ItemListOverlay.Space over = this.spaceAt((double)mx, (double)my);
+                  ItemListOverlay.Space over = this.spaceAt(mx, my);
                   if (cheat && over != null && over.type() == TeiConfig.SidebarType.INDEX && TeiKeys.DELETE_CURSOR_STACK.isBound()) {
                      g.renderComponentTooltip(
                         font, List.of(Component.translatable("tei.cheat.delete_stack"), TeiKeys.DELETE_CURSOR_STACK.getBindText()), mx, my
@@ -3227,7 +3301,7 @@ public final class ItemListOverlay {
                      if (hovered.kind == 2) {
                         lines.add(Component.translatable("tei.collapse.member").withStyle(ChatFormatting.DARK_GRAY));
                      } else if (hovered.kind == 1) {
-                        lines.add(Component.translatable("tei.collapse.head", new Object[]{hovered.groupSize}).withStyle(ChatFormatting.DARK_GRAY));
+                        lines.add(Component.translatable("tei.collapse.head", hovered.groupSize).withStyle(ChatFormatting.DARK_GRAY));
                         if (hoveredParent != null) {
                            lines.add(Component.translatable("tei.collapse.parent_hint").withStyle(ChatFormatting.DARK_GRAY));
                         }
@@ -3286,7 +3360,7 @@ public final class ItemListOverlay {
                      }
 
                      g.renderComponentTooltip(font, linesx, mx, my);
-                  } else if (this.search != null && this.search.isVisible() && this.search.isMouseOver((double)mx, (double)my) && !this.search.isFocused()) {
+                  } else if (this.search != null && this.search.isVisible() && this.search.isMouseOver(mx, my) && !this.search.isFocused()) {
                      List<Component> help = new ArrayList<>();
 
                      for (String line : Component.translatable("tei.search.help").getString().split("\n")) {
@@ -3427,7 +3501,7 @@ public final class ItemListOverlay {
    }
 
    @Nullable
-   private ItemListOverlay.Hit renderGrid(GuiGraphics g, ItemListOverlay.Space s, int mx, int my, boolean cheat) {
+   private ItemListOverlay.Hit renderGrid(GuiGraphics g, ItemListOverlay.Space s, int mx, int my) {
       ItemListOverlay.Source src = s.source();
       TeiConfig.SidebarType type = s.type();
       ItemListOverlay.Hit[] hit = new ItemListOverlay.Hit[1];
@@ -3442,9 +3516,9 @@ public final class ItemListOverlay {
    }
 
    @Nullable
-   private ItemListOverlay.Hit renderScrolling(GuiGraphics g, ItemListOverlay.Space s, int mx, int my, boolean cheat) {
+   private ItemListOverlay.Hit renderScrolling(GuiGraphics g, ItemListOverlay.Space s, int mx, int my) {
       ItemListOverlay.Panel p = s.panel;
-      p.scrollTarget = Math.max(0.0, Math.min((double)p.maxScroll(), p.scrollTarget));
+      p.scrollTarget = Math.max(0.0, Math.min(p.maxScroll(), p.scrollTarget));
       double diff = p.scrollTarget - p.scroll;
       p.scroll = Math.abs(diff) < 0.5 ? p.scrollTarget : p.scroll + diff * 0.35;
       ItemListOverlay.Source src = s.source();
@@ -3486,7 +3560,7 @@ public final class ItemListOverlay {
          int viewH = s.th * 18;
          int barH = Math.max(6, viewH * viewH / Math.max(1, contentH));
          int barY = top + (int)((double)(viewH - barH) * (p.scroll / (double)Math.max(1, p.maxScroll())));
-         g.fill(bx, barY, bx + 2, barY + barH, !p.overBar((double)mx, (double)my) && !p.draggingBar ? -4144960 : -1);
+         g.fill(bx, barY, bx + 2, barY + barH, !p.overBar(mx, my) && !p.draggingBar ? -4144960 : -1);
       }
 
       return hit;
@@ -3889,7 +3963,7 @@ public final class ItemListOverlay {
    @Nullable
    public ItemListOverlay.EffectPlacement mobEffects(Screen s) {
       if (s instanceof AbstractContainerScreen<?> acs) {
-         return switch ((TeiConfig.EffectLocation)TeiConfig.EFFECT_LOCATION.get()) {
+         return switch (TeiConfig.EFFECT_LOCATION.get()) {
             case LEFT_COMPRESSED -> new ItemListOverlay.EffectPlacement(false, true, acs.leftPos - 2 - 32);
             case LEFT -> new ItemListOverlay.EffectPlacement(false, false, acs.leftPos - 2 - 120);
             case HIDDEN, TOP -> new ItemListOverlay.EffectPlacement(true, null, null);
@@ -3961,7 +4035,7 @@ public final class ItemListOverlay {
    }
 
    private static Component effectName(MobEffectInstance inst) {
-      MutableComponent c = ((MobEffect)inst.getEffect().value()).getDisplayName().copy();
+      MutableComponent c = (inst.getEffect().value()).getDisplayName().copy();
       int amp = inst.getAmplifier();
       if (amp >= 1 && amp <= 9) {
          c.append(CommonComponents.SPACE).append(Component.translatable("enchantment.level." + (amp + 1)));
@@ -4221,7 +4295,7 @@ public final class ItemListOverlay {
                   PinnedRecipes.clear();
                }
 
-               p.page = 0;
+               p.resetPage();
                return true;
             }
 
@@ -4412,12 +4486,13 @@ public final class ItemListOverlay {
                }
 
                if (p.scrolling() && TeiConfig.SMOOTH_SCROLLING.get()) {
-                  p.scrollTarget = Math.max(0.0, Math.min((double)p.maxScroll(), p.scrollTarget - delta * (double)TeiConfig.SMOOTH_SCROLL_RATE.get()));
+                  p.scrollTarget = Math.max(0.0, Math.min(p.maxScroll(), p.scrollTarget - delta * (double)TeiConfig.SMOOTH_SCROLL_RATE.get()));
                   return true;
                }
 
                if (p.scrolling()) {
-                  p.scroll(delta > 0.0 ? -((int)Math.max(1L, Math.round(Math.abs(delta)))) : (int)Math.max(1L, Math.round(Math.abs(delta))));
+                  int steps = (int)Math.max(1L, Math.round(Math.abs(delta)));
+                  p.scroll(delta > 0.0 ? -steps : steps);
                   return true;
                }
 
@@ -4670,17 +4745,13 @@ public final class ItemListOverlay {
       return HiddenStacks.isHidden(stack) || HiddenStacks.isDisabled(stack);
    }
 
-   private static boolean same(Object a, Object b) {
-      return Objects.equals(a, b);
+   public record EffectPlacement(boolean hidden, @Nullable Boolean compact, @Nullable Integer horizontalOffset) {
    }
 
-   public static record EffectPlacement(boolean hidden, @Nullable Boolean compact, @Nullable Integer horizontalOffset) {
+   private record FavoritePage(List<ItemListOverlay.OpenRecipe> recipes, int rowShift, int itemStart, @Nullable ItemListOverlay.Flow flow) {
    }
 
-   private static record FavoritePage(List<ItemListOverlay.OpenRecipe> recipes, int rowShift, int itemStart, @Nullable ItemListOverlay.Flow flow) {
-   }
-
-   private static record Flow(int[] xs, int[] ys, List<ItemListOverlay.OpenRecipe> recipes) {
+   private record Flow(int[] xs, int[] ys, List<ItemListOverlay.OpenRecipe> recipes) {
       int at(double mx, double my) {
          for (int i = 0; i < this.xs.length; i++) {
             if (mx >= (double)this.xs[i] && mx < (double)(this.xs[i] + 18) && my >= (double)this.ys[i] && my < (double)(this.ys[i] + 18)) {
@@ -4709,10 +4780,10 @@ public final class ItemListOverlay {
       void visit(int index, int cx, int cy);
    }
 
-   private static record Hit(ItemListOverlay.Space space, int index, Favorites.Entry entry, byte kind, int groupSize) {
+   private record Hit(ItemListOverlay.Space space, int index, Favorites.Entry entry, byte kind, int groupSize) {
    }
 
-   private final class IndexView implements ItemListOverlay.Source {
+   private static final class IndexView implements ItemListOverlay.Source {
       final int[] items;
       final byte[] kinds;
       final int[] sizes;
@@ -4764,27 +4835,27 @@ public final class ItemListOverlay {
       }
    }
 
-   private static record OpenRecipe(Favorites.Entry entry, TeiDisplay display, int x, int y, float scale, boolean unlocked) {
+   private record OpenRecipe(Favorites.Entry entry, TeiDisplay display, int x, int y, float scale, boolean unlocked) {
       boolean frame(double mx, double my) {
          return mx >= (double)this.left() && mx < (double)this.right() && my >= (double)this.top() && my < (double)this.bottom();
       }
 
       int left() {
-         return this.x + (int)Math.floor((double)((float)(this.display.bounds()[0] - 4) * this.scale));
+         return this.x + (int)Math.floor(((float)(this.display.bounds()[0] - 4) * this.scale));
       }
 
       int top() {
-         return this.y + (int)Math.floor((double)((float)(this.display.bounds()[1] - 4) * this.scale));
+         return this.y + (int)Math.floor(((float)(this.display.bounds()[1] - 4) * this.scale));
       }
 
       int right() {
          int[] b = this.display.bounds();
-         return this.x + (int)Math.ceil((double)((float)(b[0] + b[2] + 4) * this.scale));
+         return this.x + (int)Math.ceil(((float)(b[0] + b[2] + 4) * this.scale));
       }
 
       int bottom() {
          int[] b = this.display.bounds();
-         return this.y + (int)Math.ceil((double)((float)(b[1] + b[3] + 4) * this.scale));
+         return this.y + (int)Math.ceil(((float)(b[1] + b[3] + 4) * this.scale));
       }
    }
 
@@ -4801,6 +4872,10 @@ public final class ItemListOverlay {
       boolean header = true;
       TeiConfig.SidebarTheme theme = TeiConfig.SidebarTheme.TRANSPARENT;
       boolean draggingBar;
+      private final PageAnchor anchor = new PageAnchor();
+      private boolean held;
+      @Nullable
+      private Favorites.Entry heldRecipe;
       private String pagesFor;
       private boolean pagesFavorites;
       private List<TeiConfig.SidebarType> pagesCache = List.of();
@@ -4847,8 +4922,7 @@ public final class ItemListOverlay {
          int i = p.indexOf(t);
          if (i >= 0 && Math.floorMod(this.sidebarPage, p.size()) != i) {
             this.sidebarPage = i;
-            this.page = 0;
-            this.scroll = this.scrollTarget = 0.0;
+            this.resetPage();
          }
       }
 
@@ -4856,8 +4930,7 @@ public final class ItemListOverlay {
          int n = this.pages().size();
          if (n != 0) {
             this.sidebarPage = Math.floorMod(this.sidebarPage + amount, n);
-            this.page = 0;
-            this.scroll = this.scrollTarget = 0.0;
+            this.resetPage();
          }
       }
 
@@ -4889,7 +4962,7 @@ public final class ItemListOverlay {
          if (this.space != null && !this.spaces.isEmpty()) {
             int hp = this.theme == TeiConfig.SidebarTheme.VANILLA ? 9 : 0;
             int headerOffset = this.header ? 18 : 0;
-            ItemListOverlay.Space end = this.spaces.get(this.spaces.size() - 1);
+            ItemListOverlay.Space end = this.spaces.getLast();
             return new ExclusionAreas.Rect(
                this.space.tx - hp, this.space.ty - hp - headerOffset, this.space.tw * 18 + hp * 2, end.ty - this.space.ty + end.th * 18 + hp * 2 + headerOffset
             );
@@ -4930,11 +5003,12 @@ public final class ItemListOverlay {
       void scroll(int delta) {
          if (this.space != null && this.space.pageSize != 0) {
             if (this.scrolling()) {
-               this.scrollTarget = Math.max(0.0, Math.min((double)this.maxScroll(), this.scrollTarget + (double)(delta * 18)));
+               this.scrollTarget = Math.max(0.0, Math.min(this.maxScroll(), this.scrollTarget + (double)(delta * 18)));
             } else {
                int total = this.totalPages();
                if (total > 1) {
                   this.page = Math.floorMod(this.page + delta, total);
+                  this.holdPage();
                }
             }
          }
@@ -4942,13 +5016,82 @@ public final class ItemListOverlay {
 
       void turnPage(int delta) {
          if (this.scrolling() && this.space != null) {
-            this.scrollTarget = Math.max(0.0, Math.min((double)this.maxScroll(), this.scrollTarget + (double)(delta * this.space.th * 18)));
+            this.scrollTarget = Math.max(0.0, Math.min(this.maxScroll(), this.scrollTarget + (double)(delta * this.space.th * 18)));
             if (delta > 0 && this.scrollTarget == this.scroll && this.scroll >= (double)this.maxScroll()) {
                this.scrollTarget = 0.0;
             }
          } else {
-            this.page += delta;
+            this.page = Math.floorMod(this.page + delta, this.totalPages());
+            this.holdPage();
          }
+      }
+
+      void resetPage() {
+         this.page = 0;
+         this.scroll = this.scrollTarget = 0.0;
+         this.anchor.reset();
+         this.held = false;
+         this.heldRecipe = null;
+      }
+
+      private void holdPage() {
+         if (this.space == null) {
+            return;
+         }
+
+         this.held = true;
+         this.heldRecipe = null;
+         if (this.type() == TeiConfig.SidebarType.FAVORITES) {
+            List<ItemListOverlay.FavoritePage> all = ItemListOverlay.this.favoritePages(this);
+            if (this.page < all.size()) {
+               ItemListOverlay.FavoritePage p = all.get(this.page);
+               this.anchor.hold(p.itemStart());
+               if (!p.recipes().isEmpty() && TeiConfig.RECIPE_PAGE_MODE.get() != TeiConfig.RecipePageMode.SINGLE) {
+                  this.heldRecipe = p.recipes().getFirst().entry();
+               }
+            }
+         } else {
+            this.anchor.hold(this.page * this.space.pageSize);
+         }
+      }
+
+      void keepPage() {
+         if (this.type() == TeiConfig.SidebarType.FAVORITES) {
+            if (this.held) {
+               this.page = this.heldFavoritePage(ItemListOverlay.this.favoritePages(this));
+            }
+         } else if (this.size() > 0) {
+            if (this.scrolling()) {
+               double before = this.scrollTarget;
+               this.scrollTarget = this.anchor.scroll(before, this.space.tw, this.maxScroll());
+               if (this.scrollTarget != before) {
+                  this.scroll = this.scrollTarget;
+               }
+            } else {
+               this.page = this.anchor.page(this.space.pageSize, this.totalPages());
+            }
+         }
+      }
+
+      private int heldFavoritePage(List<ItemListOverlay.FavoritePage> all) {
+         if (this.heldRecipe != null) {
+            for (int i = 0; i < all.size(); i++) {
+               if (all.get(i).recipes().stream().anyMatch(r -> r.entry() == this.heldRecipe)) {
+                  return i;
+               }
+            }
+
+            return Math.max(0, Math.min(this.page, all.size() - 1));
+         }
+
+         int at = 0;
+         for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).itemStart() <= this.anchor.item()) {
+               at = i;
+            }
+         }
+
+         return at;
       }
 
       boolean headerShown() {
@@ -5235,14 +5378,10 @@ public final class ItemListOverlay {
       }
    }
 
-   private static record StackKey(ItemStack stack) {
+   private record StackKey(ItemStack stack) {
       @Override
       public boolean equals(Object o) {
-         if (o instanceof ItemListOverlay.StackKey k && dev.lorp.tei.core.StackIdentity.same(this.stack, k.stack)) {
-            return true;
-         }
-
-         return false;
+         return o instanceof ItemListOverlay.StackKey(ItemStack other) && dev.lorp.tei.core.StackIdentity.same(this.stack, other);
       }
 
       @Override

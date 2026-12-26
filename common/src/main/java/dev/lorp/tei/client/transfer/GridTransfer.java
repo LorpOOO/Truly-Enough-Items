@@ -3,6 +3,7 @@ package dev.lorp.tei.client.transfer;
 import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.api.TeiSlot;
+import dev.lorp.tei.core.Reuse;
 import dev.lorp.tei.plugin.vanilla.VanillaPlugin;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,6 +27,9 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "BooleanMethodIsAlwaysInverted", "ConstantValue", "DataFlowIssue", "MathClampMigration"
+})
 public final class GridTransfer implements TransferHandler {
    public static final Component NOT_ENOUGH = Component.translatableWithFallback("emi.not_enough_ingredients", "Not enough ingredients to craft");
 
@@ -65,7 +69,7 @@ public final class GridTransfer implements TransferHandler {
    @Nullable
    static RecipeHolder<?> holder(TeiDisplay d) {
       ClientLevel level = Minecraft.getInstance().level;
-      return d.id() != null && level != null ? (RecipeHolder)level.getRecipeManager().byKey(d.id()).orElse(null) : null;
+      return d.id() != null && level != null ? level.getRecipeManager().byKey(d.id()).orElse(null) : null;
    }
 
    @Nullable
@@ -76,7 +80,7 @@ public final class GridTransfer implements TransferHandler {
       if (c == VanillaPlugin.CRAFTING) {
          return crafting(screen, menu, d);
       } else if (c == VanillaPlugin.SMITHING) {
-         return menu instanceof SmithingMenu ? fixed(screen, menu, d, 3, (Slot)menu.slots.get(SmithingMenu.RESULT_SLOT)) : null;
+         return menu instanceof SmithingMenu ? fixed(screen, menu, d, 3, menu.slots.get(SmithingMenu.RESULT_SLOT)) : null;
       } else if (c == VanillaPlugin.STONECUTTING) {
          return menu instanceof StonecutterMenu ? fixed(screen, menu, d, 1, null) : null;
       } else {
@@ -89,10 +93,10 @@ public final class GridTransfer implements TransferHandler {
                return null;
             }
 
-            List<Slot> crafting = List.of((Slot)menu.slots.get(0));
+            List<Slot> crafting = List.of(menu.slots.getFirst());
             List<Slot> sources = new ArrayList<>(crafting);
             sources.addAll(SlotFill.playerSlots(menu));
-            return new GridTransfer.Bound(screen, d, List.of(in.getFirst().stacks()), List.of(in.getFirst()), crafting, sources, null);
+            return new GridTransfer.Bound(screen, d, List.of(in.getFirst().stacks()), List.of(in.getFirst()), crafting, sources, null, 0);
          }
 
          return null;
@@ -114,12 +118,12 @@ public final class GridTransfer implements TransferHandler {
          TeiSlot s = i < in.size() ? in.get(i) : null;
          ingredients.add(s == null ? List.of() : s.stacks());
          slotOf.add(s);
-         crafting.add((Slot)menu.slots.get(i));
+         crafting.add(menu.slots.get(i));
       }
 
       List<Slot> sources = new ArrayList<>(crafting);
       sources.addAll(SlotFill.playerSlots(menu));
-      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
+      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output, 0);
    }
 
    @Nullable
@@ -138,8 +142,8 @@ public final class GridTransfer implements TransferHandler {
          return null;
       }
 
-      int rw = 0;
-      int rh = 0;
+      int rw;
+      int rh;
       if (recipe instanceof ShapedRecipe shaped) {
          rw = shaped.getWidth();
          rh = shaped.getHeight();
@@ -192,7 +196,7 @@ public final class GridTransfer implements TransferHandler {
       List<Slot> crafting = new ArrayList<>(gridSlots.subList(0, w * h));
       List<Slot> sources = new ArrayList<>(crafting);
       sources.addAll(SlotFill.playerSlots(menu));
-      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
+      return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output, w);
    }
 
    @Nullable
@@ -285,15 +289,14 @@ public final class GridTransfer implements TransferHandler {
             boolean shaped = holder == null || holder.value() instanceof ShapedRecipe;
             List<List<ItemStack>> ingredients = new ArrayList<>();
             List<TeiSlot> slotOf = new ArrayList<>();
-            if (!shapeless && place(d, w, h, true, ingredients, slotOf)) {
-            } else if (shaped || !place(d, w, h, false, ingredients, slotOf)) {
+            if ((shapeless || !place(d, w, h, true, ingredients, slotOf)) && (shaped || !place(d, w, h, false, ingredients, slotOf))) {
                return null;
             }
 
             List<Slot> crafting = new ArrayList<>(gridSlots.subList(0, w * h));
             List<Slot> sources = new ArrayList<>(crafting);
             sources.addAll(SlotFill.playerSlots(menu));
-            return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output);
+            return new GridTransfer.Bound(screen, d, ingredients, slotOf, crafting, sources, output, w);
          }
       } else {
          return null;
@@ -312,6 +315,7 @@ public final class GridTransfer implements TransferHandler {
       final List<Boolean> available;
       final boolean can;
       final List<ItemStack> inventory;
+      final int width;
 
       Bound(
          AbstractContainerScreen<?> screen,
@@ -320,8 +324,10 @@ public final class GridTransfer implements TransferHandler {
          List<TeiSlot> slotOf,
          List<Slot> crafting,
          List<Slot> sources,
-         @Nullable Slot output
+         @Nullable Slot output,
+         int width
       ) {
+         this.width = width;
          this.screen = screen;
          this.display = display;
          this.ingredients = ingredients;
@@ -329,7 +335,7 @@ public final class GridTransfer implements TransferHandler {
          this.crafting = crafting;
          this.sources = sources;
          this.output = output;
-         this.inventory = SlotFill.contents(sources, screen.getMenu());
+         this.inventory = SlotFill.contents(sources);
          this.available = SlotFill.availability(ingredients, this.inventory);
          this.can = SlotFill.canCraft(ingredients, this.inventory, 1L);
       }
@@ -354,15 +360,23 @@ public final class GridTransfer implements TransferHandler {
          }
       }
 
+      @Nullable
+      private Reuse[] reuse(List<ItemStack> stacks) {
+         return this.width <= 0 ? null : Reuse.grid(this.display, this.width, stacks.size() / this.width, stacks);
+      }
+
       @Override
       public long batches() {
-         return SlotFill.maxBatches(this.ingredients, this.inventory);
+         List<ItemStack> picks = this.ingredients.stream().map(i -> SlotFill.pick(i, this.inventory)).toList();
+         return SlotFill.maxBatches(this.ingredients, this.reuse(picks), this.inventory);
       }
 
       @Override
       public boolean craft(int amount, Transfer.Destination destination) {
          AbstractContainerMenu menu = this.screen.getMenu();
-         List<ItemStack> stacks = SlotFill.plan(this.ingredients, this.sources, this.crafting, this.output, GridTransfer.firstOutput(this.display), amount);
+         List<ItemStack> stacks = SlotFill.plan(
+            this.ingredients, this.sources, this.crafting, this.output, GridTransfer.firstOutput(this.display), amount, this::reuse
+         );
          if (stacks == null) {
             return false;
          } else if (SlotFill.serverSupported()) {
@@ -370,7 +384,8 @@ public final class GridTransfer implements TransferHandler {
          } else {
             Minecraft mc = Minecraft.getInstance();
             RecipeHolder<?> holder = GridTransfer.holder(this.display);
-            if (holder != null
+            if (!SlotFill.everything()
+               && holder != null
                && menu instanceof RecipeBookMenu
                && mc.player != null
                && mc.gameMode != null

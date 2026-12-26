@@ -88,6 +88,13 @@ public final class TeiClient {
       return List.of(
          (ResourceManagerReloadListener)rm -> IndexManager.get().search().refreshNames(),
          (ResourceManagerReloadListener)rm -> SmoothTextures.clear(),
+         (ResourceManagerReloadListener)rm -> Biomes.clearIcons(),
+         (ResourceManagerReloadListener)rm -> {
+            dev.lorp.tei.plugin.multiblock.MultiblockScene.releaseAll();
+            if (dev.lorp.tei.plugin.multiblock.PatchouliMultiblocks.clearCache() && Minecraft.getInstance().level != null) {
+               IndexManager.markDirtyUnlessUnprepared();
+            }
+         },
          new TeiTags.ExclusionsLoader(),
          new TeiAliases.Loader(),
          new TeiGroups.Loader(),
@@ -118,6 +125,7 @@ public final class TeiClient {
       DevAutoTest.tick();
       RecipeSyncWarning.tick();
       TeiBenchmark.tick();
+      dev.lorp.tei.plugin.multiblock.MultiblockScene.releaseUnused();
       FtbQuestsCompat.tick();
       FtbLibraryCompat.tick();
       Minecraft mc = Minecraft.getInstance();

@@ -15,10 +15,8 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.drawable.TilingDirection;
 import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
-import mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback;
 import mezz.jei.api.gui.placement.HorizontalAlignment;
 import mezz.jei.api.gui.placement.VerticalAlignment;
-import mezz.jei.api.gui.widgets.ISlottedWidgetFactory;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
@@ -31,6 +29,10 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "ConstantValue", "DeconstructionCanBeUsed", "NonExtendableApiUsage", "NullableProblems",
+   "rawtypes", "removal", "unchecked"
+})
 final class CatalogLayout {
    final List<CatalogLayout.Slot> slots = new ArrayList<>();
    List<List<CatalogLayout.Slot>> links = java.util.Collections.emptyList();
@@ -57,7 +59,7 @@ final class CatalogLayout {
 
    void narrow(ItemStack focus, boolean uses) {
       for (List<CatalogLayout.Slot> group : this.links) {
-         int size = group.get(0).stacks.size();
+         int size = group.getFirst().stacks.size();
          if (size < 2 || group.stream().anyMatch(s -> s.stacks.size() != size || !s.fluids.isEmpty() || !s.others.isEmpty())) {
             continue;
          }
@@ -158,7 +160,7 @@ final class CatalogLayout {
    private static void invoke(Runnable call) {
       try {
          call.run();
-      } catch (RuntimeException var2) {
+      } catch (RuntimeException ignored) {
       }
    }
 
@@ -167,7 +169,7 @@ final class CatalogLayout {
          if (type instanceof IIngredientType<?> t && t == Services.PLATFORM.jeiFluidType()) {
             s.fluidSlot = true;
          }
-      } catch (Throwable var3) {
+      } catch (Throwable ignored) {
       }
    }
 
@@ -188,27 +190,27 @@ final class CatalogLayout {
    static void addAny(CatalogLayout.Slot s, @Nullable Object o) {
       if (o instanceof ItemStack st) {
          if (!st.isEmpty()) {
-            s.stacks.add(dev.lorp.tei.core.StackPool.internCopy(st));
+            s.own().add(dev.lorp.tei.core.StackPool.internCopy(st));
          }
       } else {
          TeiFluidStack var5 = CatalogFluids.asFluid(o);
-         if (var5 instanceof TeiFluidStack) {
+         if (var5 != null) {
             s.fluidSlot = true;
             if (!var5.isEmpty()) {
-               addFluid(s, var5.getFluid(), (long)var5.getAmount());
+               addFluid(s, var5.getFluid(), var5.getAmount());
                s.fluids.set(s.fluids.size() - 1, var5.copy());
             }
          } else if (o instanceof ItemLike il) {
-            s.stacks.add(dev.lorp.tei.core.StackPool.intern(new ItemStack(il)));
+            s.own().add(dev.lorp.tei.core.StackPool.intern(new ItemStack(il)));
          }
       }
    }
 
    static void addFluid(CatalogLayout.Slot s, Fluid fluid, long amount) {
       if (fluid != null && fluid != Fluids.EMPTY) {
-         s.stacks.add(FluidIngredients.stack(fluid));
-         (s.fluids = grow(s.fluids)).add(new TeiFluidStack(fluid, (long)((int)Math.min(2147483647L, amount))));
-         s.fluidNote = Component.translatable("tei.jei.fluid", new Object[]{new TeiFluidStack(fluid, 1000L).getHoverName(), FluidAmounts.text(amount)});
+         s.own().add(FluidIngredients.stack(fluid));
+         (s.fluids = grow(s.fluids)).add(new TeiFluidStack(fluid, ((int)Math.min(2147483647L, amount))));
+         s.fluidNote = Component.translatable("tei.jei.fluid", new TeiFluidStack(fluid, 1000L).getHoverName(), FluidAmounts.text(amount));
       }
    }
 
@@ -219,7 +221,7 @@ final class CatalogLayout {
       }
 
       @Override
-      public IRecipeSlotBuilder addSlotToWidget(RecipeIngredientRole role, ISlottedWidgetFactory<?> widgetFactory) {
+      public IRecipeSlotBuilder addSlotToWidget(RecipeIngredientRole role, mezz.jei.api.gui.widgets.ISlottedWidgetFactory<?> widgetFactory) {
          return new CatalogLayout.SlotBuilder(CatalogLayout.this.add(new CatalogLayout.Slot(role, true)));
       }
 
@@ -265,19 +267,16 @@ final class CatalogLayout {
       final boolean invisible;
       int x;
       int y;
-      final List<ItemStack> stacks = new ArrayList<>();
+      List<ItemStack> stacks = new ArrayList<>();
       @Nullable
       Component fluidNote;
       boolean standardBackground;
       boolean outputBackground;
       @Nullable
       IDrawable background;
-      @Nullable
-      IDrawable overlay;
+      CatalogLayout.Look look = CatalogLayout.Look.PLAIN;
       int bgX;
       int bgY;
-      int overlayX;
-      int overlayY;
       @Nullable
       String name;
       boolean widgetOwned;
@@ -289,11 +288,19 @@ final class CatalogLayout {
       @Nullable
       Object customRenderer;
       boolean fluidRenderer;
-      boolean showCapacity;
-      long capacity = 1000L;
-      int fluidW = 16;
-      int fluidH = 16;
       boolean fluidSlot;
+
+      private List<ItemStack> own() {
+         if (!(this.stacks instanceof ArrayList)) {
+            this.stacks = new ArrayList<>(this.stacks);
+         }
+
+         return this.stacks;
+      }
+
+      void share(List<ItemStack> same) {
+         this.stacks = this.stacks.isEmpty() ? List.of() : same;
+      }
 
       boolean emptyFluid() {
          return this.fluidSlot && !this.invisible && this.stacks.isEmpty() && this.fluids.isEmpty() && this.others.isEmpty() && this.customRenderer == null;
@@ -303,6 +310,10 @@ final class CatalogLayout {
          this.role = role;
          this.invisible = invisible;
       }
+   }
+
+   record Look(@Nullable IDrawable overlay, int overlayX, int overlayY, long capacity, int fluidW, int fluidH) {
+      static final CatalogLayout.Look PLAIN = new CatalogLayout.Look(null, 0, 0, 1000L, 16, 16);
    }
 
    static final class SlotBuilder implements IRecipeSlotBuilder {
@@ -367,8 +378,7 @@ final class CatalogLayout {
 
       public IRecipeSlotBuilder addOptionalTypedIngredients(List<Optional<ITypedIngredient<?>>> ingredients) {
          for (Object o : ingredients) {
-            if (o instanceof Optional) {
-               Optional<?> opt = (Optional<?>)o;
+            if (o instanceof Optional<?> opt) {
                if (opt.isPresent() && opt.get() instanceof ITypedIngredient<?> t) {
                   CatalogLayout.addTyped(this.s, t.getType(), t.getIngredient());
                }
@@ -426,7 +436,7 @@ final class CatalogLayout {
       }
 
       @Override
-      public IRecipeSlotBuilder addTooltipCallback(IRecipeSlotTooltipCallback tooltipCallback) {
+      public IRecipeSlotBuilder addTooltipCallback(mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback tooltipCallback) {
          (this.s.tooltipCallbacks = grow(this.s.tooltipCallbacks)).add(tooltipCallback);
          return this;
       }
@@ -476,9 +486,8 @@ final class CatalogLayout {
 
       @Override
       public IRecipeSlotBuilder setOverlay(IDrawable overlay, int xOffset, int yOffset) {
-         this.s.overlay = overlay;
-         this.s.overlayX = xOffset;
-         this.s.overlayY = yOffset;
+         CatalogLayout.Look k = this.s.look;
+         this.s.look = new CatalogLayout.Look(overlay, xOffset, yOffset, k.capacity(), k.fluidW(), k.fluidH());
          return this;
       }
 
@@ -486,10 +495,8 @@ final class CatalogLayout {
       public IRecipeSlotBuilder setFluidRenderer(long capacity, boolean showCapacity, int width, int height) {
          this.s.fluidRenderer = true;
          this.s.fluidSlot = true;
-         this.s.capacity = Math.max(1L, capacity);
-         this.s.showCapacity = showCapacity;
-         this.s.fluidW = width;
-         this.s.fluidH = height;
+         CatalogLayout.Look k = this.s.look;
+         this.s.look = new CatalogLayout.Look(k.overlay(), k.overlayX(), k.overlayY(), Math.max(1L, capacity), width, height);
          return this;
       }
 

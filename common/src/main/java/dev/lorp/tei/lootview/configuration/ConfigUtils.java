@@ -25,6 +25,7 @@ import org.slf4j.Logger;
 
 public class ConfigUtils {
    private static final Logger LOGGER = LogUtils.getLogger();
+   private static final int OLDEST_VERSION = 3;
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
    @NotNull
@@ -47,7 +48,7 @@ public class ConfigUtils {
 
          File config = configFile.toFile();
          if (!config.exists()) {
-            saveConfig(configFile);
+            saveConfig(configFile, defaults());
          }
 
          LootViewConfig loadedConfig = load(configFile);
@@ -61,13 +62,11 @@ public class ConfigUtils {
                LOGGER.warn("Configuration file {} could not be read; using defaults for this session", configFile, var8);
             }
 
-            LootViewConfig defaults = new LootViewConfig();
-            defaults.configVersion = 3;
-            return defaults;
+            return defaults();
          }
 
-         if (loadedConfig.configVersion < 3) {
-            LOGGER.info("Config version mismatch (found {}, expected {}). Re-creating...", loadedConfig.configVersion, 3);
+         if (loadedConfig.configVersion < OLDEST_VERSION) {
+            LOGGER.info("Config version mismatch (found {}, expected {}). Re-creating...", loadedConfig.configVersion, LootViewConfig.CURRENT_VERSION);
 
             try {
                File backupFile = new File(config.getAbsolutePath() + ".bak");
@@ -79,7 +78,7 @@ public class ConfigUtils {
                   LOGGER.warn("Failed to rename config file {} to {}", config, backupFile);
                }
 
-               saveConfig(configFile);
+               saveConfig(configFile, defaults());
                LootViewConfig recreated = load(configFile);
                return recreated != null ? recreated : new LootViewConfig();
             } catch (Exception var7) {
@@ -87,8 +86,19 @@ public class ConfigUtils {
             }
          }
 
+         if (loadedConfig.configVersion >= OLDEST_VERSION && loadedConfig.configVersion < LootViewConfig.CURRENT_VERSION) {
+            loadedConfig.migrate();
+            saveConfig(configFile, loadedConfig);
+         }
+
          return loadedConfig;
       }
+   }
+
+   private static LootViewConfig defaults() {
+      LootViewConfig config = new LootViewConfig();
+      config.configVersion = LootViewConfig.CURRENT_VERSION;
+      return config;
    }
 
    private static LootViewConfig load(Path configFilePath) {
@@ -109,13 +119,11 @@ public class ConfigUtils {
       }
    }
 
-   private static void saveConfig(Path configFilePath) {
+   private static void saveConfig(Path configFilePath, LootViewConfig config) {
       Path tempFile = configFilePath.resolveSibling(configFilePath.getFileName() + ".tmp");
 
       try {
-         LOGGER.info("Creating new configuration file {}", configFilePath);
-         LootViewConfig config = new LootViewConfig();
-         config.configVersion = 3;
+         LOGGER.info("Writing configuration file {}", configFilePath);
          Provider lookup = Provider.create(BuiltInRegistries.REGISTRY.stream().map(Registry::asLookup));
          DynamicOps<JsonElement> ops = lookup.createSerializationContext(JsonOps.INSTANCE);
          JsonElement json = (JsonElement)LootViewConfig.CODEC.encodeStart(ops, config).getOrThrow(s -> new RuntimeException("Config save error: " + s));

@@ -74,7 +74,7 @@ public final class CatalogFluids {
          List<TagTooltip.Entry> list = tag == null ? TagTooltip.fluidList(s.fluids) : null;
          TagTooltip.Entry current = list != null ? TagTooltip.current(list) : null;
          TagKey<? extends Object> shownTag = tag != null ? tag : (current != null ? current.tag() : null);
-         int sh = s.fluidRenderer ? s.fluidH : 16;
+         int sh = s.fluidRenderer ? s.look.fluidH() : 16;
          if (!s.fluidRenderer && shownTag != null && TeiTags.renderModel(g, shownTag, x, y)) {
             markers(g, x, y, sh, shownTag != null, list != null && s.role != mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT);
          } else {
@@ -101,10 +101,10 @@ public final class CatalogFluids {
    }
 
    private static void drawFluid(GuiGraphics g, CatalogLayout.Slot s, TeiFluidStack fluid, int x, int y) {
-      int width = s.fluidRenderer ? s.fluidW : 16;
-      int height = s.fluidRenderer ? s.fluidH : 16;
-      long capacity = s.fluidRenderer ? s.capacity : (long)fluid.getAmount();
-      long scaled = capacity <= 0L ? (long)height : (long)(fluid.getAmount() * height) / capacity;
+      int width = s.fluidRenderer ? s.look.fluidW() : 16;
+      int height = s.fluidRenderer ? s.look.fluidH() : 16;
+      long capacity = s.fluidRenderer ? s.look.capacity() : (long)fluid.getAmount();
+      long scaled = capacity <= 0L ? (long)height : (long)fluid.getAmount() * height / capacity;
       if (fluid.getAmount() > 0 && scaled < 1L) {
          scaled = 1L;
       }
@@ -124,7 +124,7 @@ public final class CatalogFluids {
    }
 
    public static void drawArea(GuiGraphics g, TeiFluidStack fluid, int x, int y, int width, int height, long capacity) {
-      long scaled = capacity <= 0L ? (long)height : fluid.getAmount() * height / capacity;
+      long scaled = capacity <= 0L ? (long)height : (long)fluid.getAmount() * height / capacity;
       if (fluid.getAmount() > 0 && scaled < 1L) {
          scaled = 1L;
       }

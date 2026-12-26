@@ -1,7 +1,6 @@
 package dev.lorp.tei.client;
 
 import dev.lorp.tei.api.TeiDisplay;
-import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.gui.RecipeTreeScreen;
 import dev.lorp.tei.client.transfer.SlotFill;
 import java.util.ArrayList;
@@ -25,6 +24,7 @@ public final class TreeProgress {
    private static int version;
    private static int seenState = -1;
    private static Map<Object, Long> seenInventory = Map.of();
+   private static Map<Object, List<Integer>> seenDamage = Map.of();
    private static long lastCheck;
 
    private TreeProgress() {
@@ -36,6 +36,7 @@ public final class TreeProgress {
       version++;
       seenState = -1;
       seenInventory = Map.of();
+      seenDamage = Map.of();
       lastCheck = 0L;
    }
 
@@ -74,12 +75,14 @@ public final class TreeProgress {
       }
 
       Map<Object, Long> inv = RecipeTreeScreen.inventory();
-      if (state == seenState && inv.equals(seenInventory)) {
+      Map<Object, List<Integer>> damage = RecipeTreeScreen.inventoryDamage();
+      if (state == seenState && inv.equals(seenInventory) && damage.equals(seenDamage)) {
          return;
       }
 
       seenState = state;
       seenInventory = inv;
+      seenDamage = damage;
       rebuild(inv);
    }
 
@@ -123,16 +126,8 @@ public final class TreeProgress {
    }
 
    private static long craftable(TeiDisplay d, List<ItemStack> inv) {
-      List<List<ItemStack>> ingredients = new ArrayList<>();
-
-      for (TeiSlot s : d.slots()) {
-         if (s.role() == TeiSlot.Role.INPUT && !s.stacks().isEmpty()) {
-            ingredients.add(s.stacks());
-         }
-      }
-
       try {
-         return SlotFill.maxBatches(ingredients, inv);
+         return SlotFill.maxBatches(d, inv);
       } catch (RuntimeException e) {
          return 0L;
       }
@@ -177,6 +172,6 @@ public final class TreeProgress {
       return out;
    }
 
-   public static record Info(long remaining, long total, long batches, int state) {
+   public record Info(long remaining, long total, long batches, int state) {
    }
 }

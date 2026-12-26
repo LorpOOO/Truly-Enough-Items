@@ -1,6 +1,7 @@
 package dev.lorp.tei.mixin;
 
 import dev.lorp.tei.client.ModIngredientStacks;
+import dev.lorp.tei.client.PatchouliBookSpot;
 import dev.lorp.tei.client.ScreenTooltips;
 import dev.lorp.tei.client.SmoothTextures;
 import java.util.List;
@@ -37,6 +38,7 @@ public abstract class GuiGraphicsMixin implements ScreenTooltips.TooltipInvoker 
    @Inject(method = {"renderTooltipInternal"}, at = {@At("HEAD")})
    private void tei$captureTooltip(Font font, List<ClientTooltipComponent> lines, int x, int y, ClientTooltipPositioner positioner, CallbackInfo ci) {
       ScreenTooltips.captured((GuiGraphics)(Object)this, font, lines, x, y, positioner);
+      PatchouliBookSpot.capture((GuiGraphics)(Object)this, font, lines, x, y, positioner);
    }
 
    @Shadow

@@ -51,6 +51,7 @@ public final class CatalogProxy {
       "mezz.jei.api.ingredients.IIngredientRenderer",
       "mezz.jei.api.runtime.IIngredientVisibility",
       "mezz.jei.api.helpers.IJeiHelpers",
+      "mezz.jei.api.runtime.IJeiGuiRuntime",
       "mezz.jei.api.runtime.IJeiRuntime",
       "mezz.jei.api.registration.IModIngredientRegistration",
       "mezz.jei.api.gui.placement.IPlaceable",

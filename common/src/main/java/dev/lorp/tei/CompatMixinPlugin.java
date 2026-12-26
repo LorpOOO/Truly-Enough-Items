@@ -21,7 +21,8 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       "LdLib2", "ldlib2",
       "GlodiumAe2Jei", "glodium",
       "BrewinAndChewin", "brewinandchewin",
-      "Jade", "jade"
+      "Jade", "jade",
+      "Patchouli", "patchouli"
    );
 
    @Override

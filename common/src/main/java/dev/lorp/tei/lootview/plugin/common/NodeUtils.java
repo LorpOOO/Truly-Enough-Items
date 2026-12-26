@@ -186,6 +186,10 @@ public class NodeUtils {
    @NotNull
    public static ReferenceNode getReferenceNode(IServerUtils utils, ResourceLocation table, List<LootItemCondition> conditions, TooltipNode tooltip) {
       LootTable lootTable = utils.getLootTable(Either.left(table));
+      if (utils instanceof dev.lorp.tei.lootview.manager.LootServerRegistry registry) {
+         registry.addedByModifier(table);
+      }
+
       List<IDataNode> children;
       if (lootTable != null) {
          children = Collections.singletonList(getLootTableNode(Collections.emptyList(), utils, lootTable, 1.0F, Collections.emptyList(), conditions));

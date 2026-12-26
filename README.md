@@ -7,7 +7,7 @@ TEI replaces JEI and EMI. It bundles both APIs and runs their plugins itself, so
 ## Features
 
 - **Item list and search** with mod, tag and tooltip filters, search suggestions, aliases and item groups.
-- **Recipe screen** for recipes and uses, with filling the crafting grid from any recipe (`+`, Shift for as many as possible).
+- **Recipe screen** for recipes and uses, with filling the crafting grid from any recipe (`+`, Shift for as many crafts as possible, Ctrl + Shift to put in everything you have).
 - **Favorites sidebar** for items and whole pinned recipes, plus craftables and history sidebars.
 - **Recipe tree** that plans a full crafting chain, shows the total cost and leftovers, and tracks progress while you craft.
 - **Built-in pages** for loot tables (blocks, entities, chests, fishing, archaeology and more), villager trades, ore and geode generation, structures, multiblocks, effects, enchantments, tags, fuel, composting and more.

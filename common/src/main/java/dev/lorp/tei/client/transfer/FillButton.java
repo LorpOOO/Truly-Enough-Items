@@ -12,6 +12,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "IfStatementWithIdenticalBranches", "UnusedReturnValue"
+})
 public final class FillButton {
    private FillButton() {
    }
@@ -57,6 +60,11 @@ public final class FillButton {
 
             if (can) {
                tip.add(RecipeTransfer.FILL);
+               if (dev.lorp.tei.client.TeiConfig.HELP_LEVEL.get() != dev.lorp.tei.client.TeiConfig.HelpLevel.NONE) {
+                  tip.add(Component.translatable("tei.fill.hint_max").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+                  tip.add(Component.translatable("tei.fill.hint_everything").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+               }
+
             }
 
             tip.addAll(t.tooltip());
@@ -71,7 +79,10 @@ public final class FillButton {
 
    public static boolean click(TeiDisplay display) {
       int amount = Screen.hasShiftDown() ? Integer.MAX_VALUE : 1;
-      if (RecipeTransfer.perform(display, amount, Transfer.Destination.NONE)) {
+      boolean filled = Screen.hasShiftDown() && Screen.hasControlDown()
+         ? SlotFill.withEverything(() -> RecipeTransfer.perform(display, Integer.MAX_VALUE, Transfer.Destination.NONE))
+         : RecipeTransfer.perform(display, amount, Transfer.Destination.NONE);
+      if (filled) {
          Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
          return true;
       } else {

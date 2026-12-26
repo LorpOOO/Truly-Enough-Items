@@ -20,6 +20,13 @@ public record StructureInfo(
 ) {
    public static final StreamCodec<FriendlyByteBuf, StructureInfo> STREAM_CODEC = StreamCodec.of(StructureInfo::write, StructureInfo::read);
 
+   public StructureInfo {
+      biomes = dev.lorp.tei.core.IdLists.share(biomes);
+      dimensions = dev.lorp.tei.core.IdLists.share(dimensions);
+      loot = dev.lorp.tei.core.IdLists.share(loot);
+      entities = dev.lorp.tei.core.IdLists.share(entities);
+   }
+
    private static void write(FriendlyByteBuf buf, StructureInfo s) {
       buf.writeResourceLocation(s.id);
       buf.writeResourceLocation(s.type);

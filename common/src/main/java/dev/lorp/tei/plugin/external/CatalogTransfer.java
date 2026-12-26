@@ -48,10 +48,14 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import org.jetbrains.annotations.Nullable;
 
+@SuppressWarnings({
+   "ConstantValue", "DataFlowIssue", "IfStatementWithIdenticalBranches", "NonExtendableApiUsage",
+   "NullableProblems", "OptionalAssignedToNull", "OptionalUsedAsFieldOrParameterType", "rawtypes",
+   "removal", "unchecked"
+})
 public final class CatalogTransfer implements TransferHandler {
    static final CatalogTransfer.Helper HELPER = new CatalogTransfer.Helper();
 
-   @Nullable
    static CatalogTransfer.Source source(TeiDisplay d) {
       CatalogTransfer.Source s = CatalogPlugin.jeiSource(d);
       if (s != null) {
@@ -60,7 +64,7 @@ public final class CatalogTransfer implements TransferHandler {
          Object recipe = d;
          ClientLevel level = Minecraft.getInstance().level;
          if (d.id() != null && level != null) {
-            RecipeHolder<?> h = (RecipeHolder<?>)level.getRecipeManager().byKey(d.id()).orElse(null);
+            RecipeHolder<?> h = level.getRecipeManager().byKey(d.id()).orElse(null);
             if (h != null) {
                recipe = h;
             }
@@ -212,7 +216,7 @@ public final class CatalogTransfer implements TransferHandler {
 
                RecipeType<?> rt = h.getRecipeType();
                if (rt == null || rt.getRecipeClass().isInstance(src.recipe())) {
-                  CatalogTransfer.Call call = (ctx, doTransfer) -> h.transferRecipe(ctx, doTransfer);
+                  CatalogTransfer.Call call = h::transferRecipe;
                   if (CatalogTransfer.TomsTerminalFix.applies(h)) {
                      call = CatalogTransfer.TomsTerminalFix.wrap(call);
                   }
@@ -279,7 +283,7 @@ public final class CatalogTransfer implements TransferHandler {
       return CatalogProxy.of(ITooltipBuilder.class, h);
    }
 
-   private static record BasicHandler<C extends AbstractContainerMenu, R>(IRecipeTransferInfo<C, R> info) implements IRecipeTransferHandler<C, R> {
+   private record BasicHandler<C extends AbstractContainerMenu, R>(IRecipeTransferInfo<C, R> info) implements IRecipeTransferHandler<C, R> {
       @Override
       public Class<? extends C> getContainerClass() {
          return this.info.getContainerClass();
@@ -321,7 +325,7 @@ public final class CatalogTransfer implements TransferHandler {
             } else {
                List<Slot> sources = new ArrayList<>(crafting);
                sources.addAll(inventory);
-               List<ItemStack> contents = SlotFill.contents(sources, container);
+               List<ItemStack> contents = SlotFill.contents(sources);
                List<Boolean> avail = SlotFill.availability(ingredients, contents);
                List<IRecipeSlotView> missing = new ArrayList<>();
 
@@ -338,7 +342,9 @@ public final class CatalogTransfer implements TransferHandler {
                      );
                } else {
                   if (doTransfer) {
-                     List<ItemStack> stacks = SlotFill.plan(ingredients, sources, crafting, null, ItemStack.EMPTY, maxTransfer ? Integer.MAX_VALUE : 1);
+                     List<ItemStack> stacks = SlotFill.plan(
+                        ingredients, sources, crafting, null, ItemStack.EMPTY, maxTransfer ? Integer.MAX_VALUE : 1, picks -> looseReuse(recipe, picks)
+                     );
                      if (stacks == null) {
                         return CatalogTransfer.HELPER.createInternalError();
                      }
@@ -353,7 +359,7 @@ public final class CatalogTransfer implements TransferHandler {
       }
    }
 
-   private static record BasicInfo<C extends AbstractContainerMenu, R>(
+   private record BasicInfo<C extends AbstractContainerMenu, R>(
       Class<? extends C> cls, @Nullable MenuType<C> menuType, RecipeType<R> recipeType, int recipeStart, int recipeCount, int invStart, int invCount
    ) implements IRecipeTransferInfo<C, R> {
       @Override
@@ -391,7 +397,7 @@ public final class CatalogTransfer implements TransferHandler {
 
          for (int i = start; i < start + count && i < menu.slots.size(); i++) {
             if (i >= 0) {
-               out.add((Slot)menu.slots.get(i));
+               out.add(menu.slots.get(i));
             }
          }
 
@@ -456,7 +462,7 @@ public final class CatalogTransfer implements TransferHandler {
 
             try {
                this.error.getTooltip(CatalogTransfer.tooltipBuilder(out));
-            } catch (Throwable var3) {
+            } catch (Throwable ignored) {
             }
 
             return out;
@@ -488,13 +494,23 @@ public final class CatalogTransfer implements TransferHandler {
       }
    }
 
+   @Nullable
+   private static dev.lorp.tei.core.Reuse[] looseReuse(Object recipe, List<ItemStack> picks) {
+      return recipe instanceof RecipeHolder<?> h && h.value() instanceof net.minecraft.world.item.crafting.CraftingRecipe
+         ? picks.stream()
+            .map(dev.lorp.tei.core.Reuse::fresh)
+            .map(st -> dev.lorp.tei.core.Reuse.between(st, dev.lorp.tei.core.Reuse.loose(st)))
+            .toArray(dev.lorp.tei.core.Reuse[]::new)
+         : null;
+   }
+
    @FunctionalInterface
    private interface Call {
       @Nullable
       IRecipeTransferError run(IRecipeTransferContext<Object, AbstractContainerMenu> var1, boolean var2);
    }
 
-   private static record Error(IRecipeTransferError.Type type, List<Component> lines, Collection<IRecipeSlotView> slots) implements IRecipeTransferError {
+   private record Error(IRecipeTransferError.Type type, List<Component> lines, Collection<IRecipeSlotView> slots) implements IRecipeTransferError {
       @Override
       public IRecipeTransferError.Type getType() {
          return this.type;
@@ -595,7 +611,7 @@ public final class CatalogTransfer implements TransferHandler {
 
       @Override
       public Map<Integer, Ingredient> getGuiSlotIndexToIngredientMap(RecipeHolder<CraftingRecipe> holder) {
-         CraftingRecipe recipe = (CraftingRecipe)holder.value();
+         CraftingRecipe recipe = holder.value();
          List<Ingredient> ings = recipe.getIngredients();
          int w = recipe instanceof ShapedRecipe s ? s.getWidth() : 3;
          Map<Integer, Ingredient> out = new LinkedHashMap<>();
@@ -614,14 +630,14 @@ public final class CatalogTransfer implements TransferHandler {
       }
    }
 
-   static record Source(Object recipe, ResourceLocation type, IRecipeSlotsView view) {
+   record Source(Object recipe, ResourceLocation type, IRecipeSlotsView view) {
    }
 
    static final class TomsTerminalFix {
       private static final String HANDLER = "com.tom.storagemod.jei.CraftingTerminalTransferHandler";
 
       static boolean applies(Object handler) {
-         return handler.getClass().getName().equals("com.tom.storagemod.jei.CraftingTerminalTransferHandler");
+         return handler.getClass().getName().equals(HANDLER);
       }
 
       static CatalogTransfer.Call wrap(CatalogTransfer.Call inner) {
@@ -647,7 +663,7 @@ public final class CatalogTransfer implements TransferHandler {
                      return null;
                   } else {
                      final CatalogTransfer.Error fixed = new CatalogTransfer.Error(base.type(), base.lines(), List.copyOf(still));
-                     return (IRecipeTransferError)(err == base ? fixed : new IRecipeTransferError() {
+                     return (err == base ? fixed : new IRecipeTransferError() {
                         @Override
                         public IRecipeTransferError.Type getType() {
                            return err.getType();
@@ -707,15 +723,14 @@ public final class CatalogTransfer implements TransferHandler {
             if (stored instanceof Iterable) {
                for (Object o : (Iterable)stored) {
                   Object stx = o.getClass().getMethod("getStack").invoke(o);
-                  if (stx instanceof ItemStack) {
-                     ItemStack s = (ItemStack)stx;
+                  if (stx instanceof ItemStack s) {
                      if (!s.isEmpty()) {
                         out.add(s);
                      }
                   }
                }
             }
-         } catch (Throwable var9) {
+         } catch (Throwable ignored) {
          }
 
          return out;

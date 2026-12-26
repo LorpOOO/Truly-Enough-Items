@@ -651,7 +651,10 @@ public final class IndexManager {
                      failedBuilds = 0;
                      restarts = 0;
                      builtStamp = stampF.join();
-                     logSummary(index);
+                     int stacks = StackPool.size();
+                     int lists = StackPool.lists();
+                     StackPool.clear();
+                     CompletableFuture.runAsync(() -> logSummary(index, stacks, lists), POOL);
 
                      if (IndexTimings.itemListNs == 0L) {
                         IndexTimings.itemListNs = IndexTimings.sinceDirtyNs;
@@ -748,7 +751,7 @@ public final class IndexManager {
       }
    }
 
-   private static void logSummary(RecipeIndex index) {
+   private static void logSummary(RecipeIndex index, int stacks, int lists) {
       try {
          int slots = 0;
          long refs = 0L;
@@ -762,7 +765,7 @@ public final class IndexManager {
          Runtime rt = Runtime.getRuntime();
          TrulyEnoughItems.LOGGER.info(
             "[TEI] Index ready in {} ms: {} displays, {} slots ({} stack refs, {} distinct shared stacks, {} distinct lists); heap in use {} MB of {} MB",
-            new Object[]{IndexTimings.sinceDirtyNs / 1000000L, index.displays().size(), slots, refs, StackPool.size(), StackPool.lists(), heapInUse() >> 20,
+            new Object[]{IndexTimings.sinceDirtyNs / 1000000L, index.displays().size(), slots, refs, stacks, lists, heapInUse() >> 20,
             rt.maxMemory() >> 20}
          );
       } catch (Throwable ignored) {

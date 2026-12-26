@@ -1,6 +1,6 @@
 {
-  "category": "tei:panda_sneeze",
-  "title": "emi.category.tei.panda_sneeze",
+  "category": "tei:animal_gifts",
+  "title": "emi.category.tei.animal_gifts",
   "icon": {
     "texture": "tei:textures/gui/widgets.png",
     "u": 15,

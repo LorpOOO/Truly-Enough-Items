@@ -30,6 +30,10 @@ public class GameplayLootCategory extends LootCategory<ResourceLocation> {
       this.patterns = patterns;
    }
 
+   public List<String> patterns() {
+      return this.patterns.stream().map(Pattern::pattern).toList();
+   }
+
    public boolean validate(ResourceLocation path) {
       return this.patterns.stream().anyMatch(p -> p.matcher(path.toString()).find());
    }
