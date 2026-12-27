@@ -392,12 +392,33 @@ public final class StructureAnalyzer {
 
       boolean templateExists(ResourceLocation id) {
          return this.templateExists.computeIfAbsent(id, k -> {
+            // Structure JSON holds plain words too (heightmaps such as WORLD_SURFACE_WG). Some packs let such words parse as
+            // ids; asking the resource manager for them only logs an "Invalid path" error, so skip anything that can't be a file.
+            if (!plainPath(k.getPath())) {
+               return false;
+            }
+
             try {
                return this.in.resources().getResource(StructureAnalyzer.TEMPLATES.idToFile(k)).isPresent();
             } catch (Throwable var3) {
                return false;
             }
          });
+      }
+
+      private static boolean plainPath(String path) {
+         if (path.isEmpty()) {
+            return false;
+         }
+
+         for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '/')) {
+               return false;
+            }
+         }
+
+         return true;
       }
 
       void classify(JsonElement json, StructureAnalyzer.Walk walk, Set<ResourceLocation> loot) {
