@@ -558,6 +558,24 @@ public final class ItemListOverlay {
       }
    }
 
+   private static final String PACKAGE_PORT_SCREEN = "com.simibubi.create.content.logistics.packagePort.PackagePortScreen";
+
+   // Create's frogport/postbox screen reports its 4x item model as 70x60 starting 50 px above the bottom of the background,
+   // but draws the model from 56 px above it, so the model's top edge pokes out above the area. Cover that strip too.
+   private static void packagePortModel(Screen screen, List<ExclusionAreas.Rect> list) {
+      if (!screen.getClass().getName().equals(PACKAGE_PORT_SCREEN)) {
+         return;
+      }
+
+      for (int i = list.size() - 1; i >= 0; i--) {
+         ExclusionAreas.Rect r = list.get(i);
+         if (r.w() == 70 && r.h() == 60) {
+            list.add(new ExclusionAreas.Rect(r.x(), r.y() - 10, r.w(), 10));
+            return;
+         }
+      }
+   }
+
    private static void addValid(List<ExclusionAreas.Rect> list, ExclusionAreas.Rect r) {
       if (!r.empty() && r.right() > r.x() && r.bottom() > r.y()) {
          list.add(r);
@@ -566,6 +584,7 @@ public final class ItemListOverlay {
 
    private void builtinExclusions(List<ExclusionAreas.Rect> list) {
       this.jeiExclusions(list);
+      packagePortModel(this.screen, list);
       if (!sensibleContainer(this.screen)) {
          list.addAll(LdLib2Screens.extraAreas(this.screen));
       }

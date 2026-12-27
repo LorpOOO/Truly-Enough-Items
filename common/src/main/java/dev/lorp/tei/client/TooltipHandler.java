@@ -6,6 +6,7 @@ import dev.lorp.tei.api.TeiDisplay;
 import dev.lorp.tei.platform.Services;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -138,9 +139,12 @@ public final class TooltipHandler {
       }
    }
 
+   private static final Set<String> CROSS_MOD_PAGES = Set.of("multiblocks", "structures");
+
    public static String categoryMod(TeiCategory c) {
       String ns = c.id().getNamespace();
-      if (ns.equals("tei")) {
+      // Multiblocks and structures gather pages from every mod; their icon (an iron block, a map) would name Minecraft.
+      if (ns.equals("tei") && !CROSS_MOD_PAGES.contains(c.id().getPath())) {
          ns = BuiltInRegistries.ITEM.getKey(c.icon().getItem()).getNamespace();
       }
 
