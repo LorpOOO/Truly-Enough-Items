@@ -3864,7 +3864,7 @@ public final class ItemListOverlay {
       }
 
       try {
-         List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 200);
+         List<SearchIndex.Completion> list = IndexManager.get().search().completions(value.charAt(at), partial, 200, this.visibleBase());
          if (list.size() == 1 && list.getFirst().insert().equalsIgnoreCase(value.substring(at + 1, end))) {
             return;
          }

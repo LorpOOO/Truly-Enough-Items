@@ -410,13 +410,24 @@ public final class SearchIndex {
       });
    }
 
+   private List<String> modsOf(int[] shown) {
+      Set<String> mods = new java.util.TreeSet<>();
+      for (int i : shown) {
+         if (i < this.namespaces.length && !this.namespaces[i].isEmpty()) {
+            mods.add(this.namespaces[i]);
+         }
+      }
+
+      return List.copyOf(mods);
+   }
+
    public static record Completion(String insert, String label) {
    }
 
    @Nullable
    private volatile List<String> sortedIds;
 
-   public List<SearchIndex.Completion> completions(char prefix, String partial, int limit) {
+   public List<SearchIndex.Completion> completions(char prefix, String partial, int limit, int[] shown) {
       String p = partial.toLowerCase(Locale.ROOT);
       List<SearchIndex.Completion> starts = new ArrayList<>();
       List<SearchIndex.Completion> contains = new ArrayList<>();
@@ -440,10 +451,7 @@ public final class SearchIndex {
       try {
          switch (prefix) {
             case '@' -> {
-               List<String> namespaces = new ArrayList<>(this.modNames.keySet());
-               namespaces.sort(null);
-
-               for (String ns : namespaces) {
+               for (String ns : this.modsOf(shown)) {
                   String name = Services.PLATFORM.modName(ns).orElse(ns);
                   offer.accept(ns, name.equalsIgnoreCase(ns) ? ns : name + " (" + ns + ")");
                }
