@@ -16,7 +16,7 @@ public final class StructureData {
       return structures;
    }
 
-   static synchronized void receive(boolean first, boolean last, List<StructureInfo> chunk) {
+   public static synchronized void receive(boolean first, boolean last, List<StructureInfo> chunk) {
       if (first) {
          pending.clear();
       }

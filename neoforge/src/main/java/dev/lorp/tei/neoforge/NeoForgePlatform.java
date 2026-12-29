@@ -80,6 +80,38 @@ public final class NeoForgePlatform implements Platform {
    }
 
    @Override
+   public net.minecraft.server.packs.repository.PackRepository dataPacks(net.minecraft.world.level.validation.DirectoryValidator validator) {
+      var packs = new net.minecraft.server.packs.repository.PackRepository(new net.minecraft.server.packs.repository.ServerPacksSource(validator));
+      net.neoforged.neoforge.resource.ResourcePackLoader.populatePackRepository(packs, net.minecraft.server.packs.PackType.SERVER_DATA, false);
+      return packs;
+   }
+
+   @Override
+   public List<net.minecraft.resources.RegistryDataLoader.RegistryData<?>> worldgenRegistries() {
+      return net.neoforged.neoforge.registries.DataPackRegistriesHooks.getDataPackRegistries();
+   }
+
+   @Override
+   public void modifyWorldgen(net.minecraft.core.RegistryAccess registries) {
+      List<net.neoforged.neoforge.common.world.BiomeModifier> biomes = registries.registryOrThrow(
+            net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIERS
+         )
+         .stream()
+         .toList();
+      registries.registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
+         .holders()
+         .forEach(h -> h.value().modifiableBiomeInfo().applyBiomeModifiers(h, biomes, registries));
+      List<net.neoforged.neoforge.common.world.StructureModifier> structures = registries.registryOrThrow(
+            net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS
+         )
+         .stream()
+         .toList();
+      registries.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+         .holders()
+         .forEach(h -> h.value().modifiableStructureInfo().applyStructureModifiers(h, structures));
+   }
+
+   @Override
    public boolean isDevelopment() {
       return !FMLEnvironment.production;
    }

@@ -16,7 +16,7 @@ public final class OreData {
       return features;
    }
 
-   static synchronized void receive(boolean first, List<OreInfo> chunk) {
+   public static synchronized void receive(boolean first, List<OreInfo> chunk) {
       if (first) {
          pending.clear();
       }

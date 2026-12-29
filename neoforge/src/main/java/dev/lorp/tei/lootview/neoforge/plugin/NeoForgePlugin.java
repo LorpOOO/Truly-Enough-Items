@@ -19,6 +19,7 @@ import dev.lorp.tei.lootview.neoforge.mixin.MixinCanItemPerformAbility;
 import dev.lorp.tei.lootview.neoforge.mixin.MixinLootModifier;
 import dev.lorp.tei.lootview.neoforge.mixin.MixinLootTableIdCondition;
 import dev.lorp.tei.lootview.neoforge.mixin.MixinNeoForgeEventHandler;
+import dev.lorp.tei.lootview.neoforge.platform.NeoForgePlatformHelper;
 import dev.lorp.tei.lootview.platform.Services;
 import dev.lorp.tei.lootview.plugin.common.NodeUtils;
 import dev.lorp.tei.lootview.plugin.glm.GlobalLootModifierUtils;
@@ -112,7 +113,9 @@ public class NeoForgePlugin implements IPlugin {
          }
       }
 
-      LootModifierManager lootModifierManager = MixinNeoForgeEventHandler.getLootModifierManager();
+      LootModifierManager local = NeoForgePlatformHelper.LOCAL_MODIFIERS;
+      NeoForgePlatformHelper.LOCAL_MODIFIERS = null;
+      LootModifierManager lootModifierManager = local != null ? local : MixinNeoForgeEventHandler.getLootModifierManager();
       forgeRegistry.registerGlobalLootModifier(AddTableLootModifier.class, (u, m) -> {
          List<LootItemCondition> conditionList = Arrays.asList(((MixinLootModifier)m).getConditions());
          return GlobalLootModifierUtils.getLootModifier(conditionList, c -> {

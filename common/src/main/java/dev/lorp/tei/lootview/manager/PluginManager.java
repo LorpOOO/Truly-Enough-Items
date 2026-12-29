@@ -7,7 +7,8 @@ import dev.lorp.tei.lootview.api.IPlugin;
 import dev.lorp.tei.lootview.api.IServerRegistry;
 import dev.lorp.tei.lootview.platform.Services;
 import java.util.List;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 public class PluginManager
@@ -39,7 +40,7 @@ public class PluginManager
    }
 
    @NotNull
-   protected LootServerRegistry createServerRegistry(LootCommonRegistry commonRegistry, ServerLevel level) {
-      return new LootServerRegistry(commonRegistry, level);
+   protected LootServerRegistry createServerRegistry(LootCommonRegistry commonRegistry, Level level, Provider registries) {
+      return new LootServerRegistry(commonRegistry, level, registries);
    }
 }

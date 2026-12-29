@@ -9,13 +9,17 @@ import java.util.List;
 import java.util.Optional;
 import mezz.jei.api.ingredients.IIngredientType;
 import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.RegistryDataLoader;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.validation.DirectoryValidator;
 import org.jetbrains.annotations.Nullable;
 
 public interface Platform {
@@ -32,6 +36,15 @@ public interface Platform {
    Path configDir();
 
    Path gameDir();
+
+   PackRepository dataPacks(DirectoryValidator validator);
+
+   default List<RegistryDataLoader.RegistryData<?>> worldgenRegistries() {
+      return RegistryDataLoader.WORLDGEN_REGISTRIES;
+   }
+
+   default void modifyWorldgen(RegistryAccess registries) {
+   }
 
    boolean isDevelopment();
 

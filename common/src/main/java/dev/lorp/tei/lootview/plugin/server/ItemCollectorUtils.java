@@ -118,10 +118,10 @@ public class ItemCollectorUtils {
    public static List<Item> collectFurnaceSmelt(IServerUtils utils, List<Item> items, SmeltItemFunction ignoredFunction) {
       return items.stream()
          .map(
-            i -> utils.getServerLevel()
+            i -> utils.getLevel()
                   .getRecipeManager()
-                  .getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(i.getDefaultInstance()), utils.getServerLevel())
-                  .map(l -> List.of(((SmeltingRecipe)l.value()).getResultItem(utils.getServerLevel().registryAccess()).getItem()))
+                  .getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(i.getDefaultInstance()), utils.getLevel())
+                  .map(l -> List.of(((SmeltingRecipe)l.value()).getResultItem(utils.getLevel().registryAccess()).getItem()))
                   .orElse(List.of())
          )
          .flatMap(Collection::stream)

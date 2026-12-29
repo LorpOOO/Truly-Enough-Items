@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.Map.Entry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -323,6 +324,26 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
          return false;
       }
 
+      @Nullable
+      @Override
+      public TeiDisplay withoutHiddenItems() {
+         List<VillagerTradesPlugin.Level> levels = new ArrayList<>();
+         boolean same = true;
+         for (VillagerTradesPlugin.Level l : this.prof.levels()) {
+            List<VillagerTradesPlugin.Trade> kept = l.trades().stream().filter(VillagerTradesPlugin.Trade::shown).toList();
+            same &= kept.size() == l.trades().size();
+            if (!kept.isEmpty()) {
+               levels.add(kept.size() == l.trades().size() ? l : new VillagerTradesPlugin.Level(l.name(), l.shown(), kept));
+            }
+         }
+
+         return same
+            ? this
+            : levels.isEmpty()
+               ? null
+               : new VillagerTradesPlugin.ProfessionDisplay(new VillagerTradesPlugin.Profession(this.prof.key(), this.prof.name(), this.prof.jobSite(), levels));
+      }
+
       private int maxScroll() {
          return Math.max(0, this.contentHeight + 4 - (this.h() - 15));
       }
@@ -460,5 +481,9 @@ public final class VillagerTradesPlugin implements ITeiPlugin {
    }
 
    static record Trade(List<ItemStack> costA, List<ItemStack> costB, List<ItemStack> result, int maxUses, int xp) {
+      boolean shown() {
+         return Stream.of(this.costA, this.costB, this.result).allMatch(l -> l.isEmpty() || !dev.lorp.tei.client.HiddenStacks.visible(l).isEmpty());
+      }
+
    }
 }

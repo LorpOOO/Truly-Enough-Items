@@ -110,7 +110,7 @@ public class LootClientRegistry
                   && System.nanoTime() - since < 5_000_000_000L;
                request = true;
             } else {
-               this.activeDataPromise.get().complete(new byte[0]);
+               this.readLocally();
             }
          }
       }
@@ -132,11 +132,8 @@ public class LootClientRegistry
          this.loggedIn.set(true);
          this.serverHasLootView = modAvailableOnServer;
          if (!modAvailableOnServer) {
-            LOGGER.info("TEI is not present on the server. Completing sync with empty data.");
-            CompletableFuture<byte[]> currentPromise = this.activeDataPromise.get();
-            if (!currentPromise.isDone()) {
-               currentPromise.complete(new byte[0]);
-            }
+            LOGGER.info("TEI is not present on the server. Reading loot data from the installed mods.");
+            this.readLocally();
          }
       }
 
@@ -149,8 +146,22 @@ public class LootClientRegistry
       }
    }
 
+   private void readLocally() {
+      CompletableFuture<byte[]> pending = this.activeDataPromise.get();
+      long since = System.nanoTime();
+      dev.lorp.tei.core.IndexManager.waitForData = () -> !pending.isDone()
+         && pending == this.activeDataPromise.get()
+         && System.nanoTime() - since < 10_000_000_000L;
+      dev.lorp.tei.client.LocalServerData.request();
+   }
+
+   public void completeLocally(byte[] data) {
+      this.activeDataPromise.get().complete(data);
+   }
+
    public synchronized void loggingOut() {
       LOGGER.info("Player logout received");
+      dev.lorp.tei.client.LocalServerData.stop();
       CompletableFuture<byte[]> oldPromise = this.activeDataPromise.get();
       if (oldPromise != null && !oldPromise.isDone()) {
          oldPromise.cancel(true);

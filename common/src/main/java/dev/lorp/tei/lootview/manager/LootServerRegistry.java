@@ -34,6 +34,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraft.advancements.critereon.EntitySubPredicate;
 import net.minecraft.advancements.critereon.ItemSubPredicate;
+import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -118,9 +119,9 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    private final List<ILootModifier<?>> lootModifierMap = new LinkedList<>();
    private final LootContext lootContext;
 
-   public LootServerRegistry(LootCommonRegistry utils, ServerLevel level) {
-      super(utils, level);
-      this.lootContext = new LootContext(new LootParams(level, Map.of(), Map.of(), 0.0F), RandomSource.create(), null);
+   public LootServerRegistry(LootCommonRegistry utils, Level level, Provider registries) {
+      super(utils, level, registries);
+      this.lootContext = new LootContext(new LootParams(level instanceof ServerLevel s ? s : null, Map.of(), Map.of(), 0.0F), RandomSource.create(), null);
    }
 
    @Override

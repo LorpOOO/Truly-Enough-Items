@@ -48,7 +48,7 @@ public final class LootNetwork {
       if (cache == null || cacheKey != key) {
          cacheKey = key;
          try {
-            cache = split(server, LootAnalyzer.analyze(server));
+            cache = split(server, LootAnalyzer.analyze(server.reloadableRegistries()));
          } catch (Throwable var3) {
             TrulyEnoughItems.LOGGER.error("[TEI] Loot analysis failed; sending no loot data until the next reload", var3);
             cache = List.of(new LootNetwork.LootSyncPayload(true, List.of()));

@@ -44,4 +44,7 @@ public interface ClientPlatform {
       net.minecraft.world.item.CreativeModeTab tab,
       List<ItemStack> items
    );
+
+   default void loadVillagerTrades(net.minecraft.core.RegistryAccess registries) {
+   }
 }

@@ -5,7 +5,9 @@ import dev.lorp.tei.api.ITeiPlugin;
 import dev.lorp.tei.api.TeiCategory;
 import dev.lorp.tei.api.TeiPlugin;
 import dev.lorp.tei.api.TeiRegistry;
+import dev.lorp.tei.client.TeiConfig;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,12 @@ public final class MultiblockPlugin implements ITeiPlugin {
    public static final TeiCategory CATEGORY = new TeiCategory(
       TrulyEnoughItems.id("multiblocks"), Component.translatable("tei.category.tei.multiblocks"), new ItemStack(Items.IRON_BLOCK), 196, 176, List.of(), 150
    );
+
+   private static volatile Map<ResourceLocation, Component> known = Map.of();
+
+   public static Map<ResourceLocation, Component> known() {
+      return known;
+   }
 
    @Override
    public ResourceLocation id() {
@@ -43,6 +51,10 @@ public final class MultiblockPlugin implements ITeiPlugin {
       books.forEach(found::putIfAbsent);
       MultiblockData.apply(found);
       found.values().removeIf(List::isEmpty);
+      Map<ResourceLocation, Component> names = new LinkedHashMap<>();
+      found.forEach((id, variants) -> names.put(id, variants.getFirst().title()));
+      known = Collections.unmodifiableMap(names);
+      found.keySet().removeIf(TeiConfig::isMultiblockHidden);
       if (found.isEmpty()) {
          return;
       }
@@ -66,6 +78,7 @@ public final class MultiblockPlugin implements ITeiPlugin {
 
    @Override
    public void clear() {
+      known = Map.of();
       MultiblockScene.releaseAll();
    }
 

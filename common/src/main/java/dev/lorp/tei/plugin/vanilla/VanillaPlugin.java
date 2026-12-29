@@ -154,7 +154,14 @@ public final class VanillaPlugin implements ITeiPlugin {
          b.slot(TeiSlot.output(i % 8 * 18, i / 8 * 18 + 24, List.of(items.get(i))).withNote(note));
       }
 
-      return new ScrollingDisplay(b, 24, rows * 18, null);
+      return new ScrollingDisplay(b, 24, rows * 18, null) {
+         @org.jetbrains.annotations.Nullable
+         @Override
+         public TeiDisplay withoutHiddenItems() {
+            List<ItemStack> shown = dev.lorp.tei.client.HiddenStacks.visible(items);
+            return shown == items ? this : shown.isEmpty() ? null : tagDisplay(id, shown, note);
+         }
+      };
    }
 
    private static void tags(TeiRegistry r, RegistryAccess access) {

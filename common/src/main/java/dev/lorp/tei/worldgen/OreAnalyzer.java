@@ -15,6 +15,7 @@ import java.util.Map.Entry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -33,6 +34,8 @@ import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.VerticalAnchor.AboveBottom;
 import net.minecraft.world.level.levelgen.VerticalAnchor.Absolute;
 import net.minecraft.world.level.levelgen.VerticalAnchor.BelowTop;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.ScatteredOreFeature;
 import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
@@ -66,9 +69,65 @@ public final class OreAnalyzer {
    }
 
    public static List<OreInfo> analyze(MinecraftServer server) {
+      return analyze(server.registryAccess(), dimensions(server));
+   }
+
+   public static List<OreInfo> analyze(RegistryAccess registries) {
+      return analyze(registries, dimensions(registries));
+   }
+
+   private static List<OreAnalyzer.Dim> dimensions(RegistryAccess registries) {
+      Map<ResourceLocation, LevelStem> stems = new LinkedHashMap<>();
+      registries.registry(Registries.WORLD_PRESET)
+         .map(presets -> presets.get(WorldPresets.NORMAL))
+         .ifPresent(preset -> preset.createWorldDimensions().dimensions().forEach((key, stem) -> stems.put(key.location(), stem)));
+      registries.registry(Registries.LEVEL_STEM).ifPresent(loaded -> loaded.entrySet().forEach(e -> stems.put(e.getKey().location(), e.getValue())));
+      List<OreAnalyzer.Dim> dims = new ArrayList<>();
+      stems.forEach((id, stem) -> {
+         try {
+            ChunkGenerator gen = stem.generator();
+            int minY = Math.max(stem.type().value().minY(), gen.getMinY());
+            int height = Math.min(stem.type().value().height(), gen.getGenDepth());
+            dims.add(new OreAnalyzer.Dim(id, minY, minY + height - 1, biomesOf(gen)));
+         } catch (Throwable unreadable) {
+            TrulyEnoughItems.LOGGER.debug("[TEI] dimension {} unreadable", id, unreadable);
+         }
+      });
+      return dims;
+   }
+
+   private static Set<ResourceKey<Biome>> biomesOf(ChunkGenerator gen) {
+      Set<ResourceKey<Biome>> set = new HashSet<>();
+
+      for (Holder<Biome> b : gen.getBiomeSource().possibleBiomes()) {
+         b.unwrapKey().ifPresent(set::add);
+      }
+
+      return set;
+   }
+
+   private static List<OreAnalyzer.Dim> dimensions(MinecraftServer server) {
+      List<OreAnalyzer.Dim> dims = new ArrayList<>();
+
+      for (ServerLevel level : server.getAllLevels()) {
+         try {
+            ChunkGenerator gen = level.getChunkSource().getGenerator();
+            boolean flat = gen instanceof net.minecraft.world.level.levelgen.FlatLevelSource;
+            int minY = flat ? level.getMinBuildHeight() : Math.max(level.getMinBuildHeight(), gen.getMinY());
+            int height = flat ? level.getHeight() : Math.min(level.getHeight(), gen.getGenDepth());
+            dims.add(new OreAnalyzer.Dim(level.dimension().location(), minY, minY + height - 1, biomesOf(gen)));
+         } catch (Throwable var23) {
+            TrulyEnoughItems.LOGGER.debug("[TEI] dimension {} unreadable", level.dimension().location(), var23);
+         }
+      }
+
+      return dims;
+   }
+
+   private static List<OreInfo> analyze(RegistryAccess registries, List<OreAnalyzer.Dim> dims) {
       long start = System.nanoTime();
-      Registry<PlacedFeature> placed = server.registryAccess().registryOrThrow(Registries.PLACED_FEATURE);
-      Registry<Biome> biomeReg = server.registryAccess().registryOrThrow(Registries.BIOME);
+      Registry<PlacedFeature> placed = registries.registryOrThrow(Registries.PLACED_FEATURE);
+      Registry<Biome> biomeReg = registries.registryOrThrow(Registries.BIOME);
       Map<ResourceKey<PlacedFeature>, Set<ResourceKey<Biome>>> featureBiomes = new LinkedHashMap<>();
 
       for (Entry<ResourceKey<Biome>, Biome> e : biomeReg.entrySet()) {
@@ -84,26 +143,6 @@ public final class OreAnalyzer {
             }
          } catch (Throwable var24) {
             TrulyEnoughItems.LOGGER.debug("[TEI] biome {} features unreadable", e.getKey().location(), var24);
-         }
-      }
-
-      List<OreAnalyzer.Dim> dims = new ArrayList<>();
-
-      for (ServerLevel level : server.getAllLevels()) {
-         try {
-            ChunkGenerator gen = level.getChunkSource().getGenerator();
-            boolean flat = gen instanceof net.minecraft.world.level.levelgen.FlatLevelSource;
-            int minY = flat ? level.getMinBuildHeight() : Math.max(level.getMinBuildHeight(), gen.getMinY());
-            int height = flat ? level.getHeight() : Math.min(level.getHeight(), gen.getGenDepth());
-            Set<ResourceKey<Biome>> set = new HashSet<>();
-
-            for (Holder<Biome> b : gen.getBiomeSource().possibleBiomes()) {
-               b.unwrapKey().ifPresent(set::add);
-            }
-
-            dims.add(new OreAnalyzer.Dim(level.dimension().location(), minY, minY + height - 1, set));
-         } catch (Throwable var23) {
-            TrulyEnoughItems.LOGGER.debug("[TEI] dimension {} unreadable", level.dimension().location(), var23);
          }
       }
 

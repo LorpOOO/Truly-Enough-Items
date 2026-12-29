@@ -21,7 +21,7 @@ public final class EffectData {
       return potions;
    }
 
-   static void receive(EffectNetwork.EffectSyncPayload chunk) {
+   public static void receive(EffectNetwork.EffectSyncPayload chunk) {
       if (chunk.first()) {
          PENDING_EFFECTS.clear();
          PENDING_POTIONS.clear();

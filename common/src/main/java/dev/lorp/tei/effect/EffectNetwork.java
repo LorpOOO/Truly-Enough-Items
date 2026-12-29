@@ -31,7 +31,7 @@ public final class EffectNetwork {
       );
    }
 
-   static List<EffectNetwork.EffectSyncPayload> chunks(EffectDataLoader.Data data) {
+   public static List<EffectNetwork.EffectSyncPayload> chunks(EffectDataLoader.Data data) {
       List<EffectProviderRecipe> e = data.effects();
       List<PotionProviderRecipe> p = data.potions();
       List<EffectNetwork.EffectSyncPayload> out = new ArrayList<>();

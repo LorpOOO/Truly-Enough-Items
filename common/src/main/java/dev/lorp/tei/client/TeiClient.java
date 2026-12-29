@@ -124,6 +124,7 @@ public final class TeiClient {
       IndexManager.tick();
       DevAutoTest.tick();
       RecipeSyncWarning.tick();
+      LocalServerData.tick();
       TeiBenchmark.tick();
       dev.lorp.tei.plugin.multiblock.MultiblockScene.releaseUnused();
       FtbQuestsCompat.tick();
@@ -173,6 +174,10 @@ public final class TeiClient {
    }
 
    public static void onLoggingIn() {
+      if (!Minecraft.getInstance().hasSingleplayerServer() && Minecraft.getInstance().level != null) {
+         dev.lorp.tei.platform.ClientServices.CLIENT.loadVillagerTrades(Minecraft.getInstance().level.registryAccess());
+      }
+
       IndexManager.onJoin();
       RecipeSyncWarning.onJoin();
    }

@@ -10,7 +10,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 public class NeoForgeCommonBusSubscriber {
    @SubscribeEvent
    public static void onServerStarting(ServerStartingEvent event) {
-      PluginManager.getInstance().registerServerEvent(event.getServer().overworld());
+      PluginManager.getInstance().registerServerEvent(event.getServer().overworld(), event.getServer().registryAccess());
       TeiLootMod.SERVER.readLootTables(event.getServer().reloadableRegistries());
    }
 

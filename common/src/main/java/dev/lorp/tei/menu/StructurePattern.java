@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,7 +16,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -27,19 +28,16 @@ final class StructurePattern {
    private StructurePattern() {
    }
 
-   static void resolve(MinecraftServer server, JsonObject o) {
+   static void resolve(Function<ResourceLocation, Optional<CompoundTag>> structures, JsonObject o) {
       if (o.has("structure")) {
          ResourceLocation id = ResourceLocation.parse(GsonHelper.getAsString(o, "structure"));
-         CompoundTag saved = server.getStructureManager()
-            .get(id)
-            .orElseThrow(() -> new IllegalArgumentException("structure \"" + id + "\" was not found"))
-            .save(new CompoundTag());
+         CompoundTag saved = structures.apply(id).orElseThrow(() -> new IllegalArgumentException("structure \"" + id + "\" was not found"));
          o.remove("structure");
          write(saved, o);
       }
 
       for (JsonElement v : GsonHelper.getAsJsonArray(o, "variants", new JsonArray())) {
-         resolve(server, v.getAsJsonObject());
+         resolve(structures, v.getAsJsonObject());
       }
    }
 

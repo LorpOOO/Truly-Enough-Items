@@ -44,7 +44,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.ReloadableServerRegistries.Holder;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
@@ -58,6 +57,7 @@ import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
@@ -118,6 +118,14 @@ public abstract class AbstractServer {
       }
    }
 
+   public final CompletableFuture<byte[]> data() {
+      return this.reading.thenApply(done -> {
+         ByteArrayOutputStream out = new ByteArrayOutputStream();
+         this.chunks.forEach(c -> out.writeBytes(c.data()));
+         return out.toByteArray();
+      });
+   }
+
    public final void finishReading() {
       this.reading.join();
    }
@@ -147,7 +155,7 @@ public abstract class AbstractServer {
       Map<ResourceLocation, LootTable> fakeLootTables = new HashMap<>(this.fakeLootDataManager.getLootTables());
       this.fakeLootDataManager.clearLootTables();
       Map<ResourceLocation, LootTable> lootTables = collectLootTables(manager);
-      ServerLevel level = serverRegistry.getServerLevel();
+      Level level = serverRegistry.getLevel();
       Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems = new HashMap<>();
       return new AbstractServer.Source(
          serverRegistry,
@@ -161,10 +169,14 @@ public abstract class AbstractServer {
       );
    }
 
-   private static Map<EntityType<?>, List<Entity>> createEntities(
+   protected List<Entity> entitiesOf(LootServerRegistry serverRegistry, EntityType<?> type, Level level) {
+      return serverRegistry.createEntities(type, level);
+   }
+
+   private Map<EntityType<?>, List<Entity>> createEntities(
       LootServerRegistry serverRegistry,
       LootViewConfig config,
-      ServerLevel level,
+      Level level,
       Map<ResourceLocation, LootTable> lootTables,
       Map<ResourceLocation, LootTable> fakeLootTables
    ) {
@@ -175,7 +187,7 @@ public abstract class AbstractServer {
 
       for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
          if (type != EntityType.PLAYER && !isDisabled(config, type) && mayHaveLoot(serverRegistry, type, knownTables, entityModifiers)) {
-            entities.put(type, serverRegistry.createEntities(type, level));
+            entities.put(type, this.entitiesOf(serverRegistry, type, level));
          }
       }
 
@@ -231,7 +243,7 @@ public abstract class AbstractServer {
          new Object[]{lootNodes.size(), fakeLootTables.size(), tradeNodes.size() + 1, System.currentTimeMillis() - startTime}
       );
       ByteBuf rawBuf = Unpooled.buffer();
-      RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(rawBuf, serverRegistry.getServerLevel().registryAccess());
+      RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(rawBuf, serverRegistry.getLevel().registryAccess());
       serverRegistry.getTooltipCache().encode(serverRegistry, buf);
       this.writeLootData(buf, lootTableItemStacks, lootNodes);
       this.writeTradeData(buf, tradeNodes, source.tradeItems(), source.wanderingTrader(), source.wanderingTraderItems());
@@ -551,7 +563,7 @@ public abstract class AbstractServer {
 
    @NotNull
    private static Map<ResourceLocation, IDataNode> processTrades(
-      ServerLevel level, LootServerRegistry serverRegistry, LootViewConfig config, Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems
+      Level level, LootServerRegistry serverRegistry, LootViewConfig config, Map<ResourceLocation, Pair<List<Item>, List<Item>>> tradeItems
    ) {
       Map<ResourceLocation, IDataNode> nodes = new HashMap<>();
       Map<VillagerProfession, Int2ObjectMap<ItemListing[]>> trades = VillagerTrades.TRADES;
@@ -589,7 +601,7 @@ public abstract class AbstractServer {
    }
 
    @NotNull
-   private static IDataNode processWanderingTrader(ServerLevel level, LootServerRegistry serverRegistry) {
+   private static IDataNode processWanderingTrader(Level level, LootServerRegistry serverRegistry) {
       try {
          if (level.enabledFeatures().contains(FeatureFlags.TRADE_REBALANCE)) {
             Int2ObjectMap<ItemListing[]> trades = new Int2ObjectOpenHashMap();

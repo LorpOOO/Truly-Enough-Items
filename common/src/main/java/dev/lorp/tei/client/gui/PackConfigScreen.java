@@ -73,6 +73,7 @@ public final class PackConfigScreen extends Screen {
       TeiConfig.HIDDEN_CATEGORIES,
       TeiConfig.CATEGORY_ORDER,
       TeiConfig.DISABLED_TEI_RECIPES,
+      TeiConfig.HIDDEN_MULTIBLOCKS,
       TeiConfig.DEV_MODE,
       TeiConfig.LOG_UNTRANSLATED_TAGS,
       TeiConfig.LOG_NON_TAG_INGREDIENTS,
@@ -84,7 +85,7 @@ public final class PackConfigScreen extends Screen {
    private final List<Object> ownedOriginals = new ArrayList<>();
    private PackConfigScreen.Tab tab = lastTab;
    private final List<PackConfigScreen.Entry> entries = new ArrayList<>();
-   private final Set<String> collapsedIds = new HashSet<>(Set.of("category_order"));
+   private final Set<String> collapsedIds = new HashSet<>(Set.of("category_order", "multiblocks"));
    @Nullable
    private AbstractWidget focusedWidget;
    @Nullable
@@ -525,6 +526,7 @@ public final class PackConfigScreen extends Screen {
                teiLast.endGroup = true;
             }
 
+            this.addMultiblocks();
             PackConfigScreen.Header orderHead = new PackConfigScreen.Header(
                "category_order", Component.translatable("tei.pack.category_order"), true, Component.translatable("tei.pack.category_order.tip")
             );
@@ -699,8 +701,40 @@ public final class PackConfigScreen extends Screen {
       this.minecraft.setScreen(this.parent);
    }
 
+   private boolean changed(TeiConfigSpec.ConfigValue<?> v) {
+      return !java.util.Objects.equals(v.get(), this.ownedOriginals.get(this.owned.indexOf(v)));
+   }
+
+   private void addMultiblocks() {
+      Map<net.minecraft.resources.ResourceLocation, Component> known = dev.lorp.tei.plugin.multiblock.MultiblockPlugin.known();
+      if (known.isEmpty()) {
+         return;
+      }
+
+      PackConfigScreen.Header head = new PackConfigScreen.Header(
+         "multiblocks", Component.translatable("tei.pack.multiblocks"), true, Component.translatable("tei.pack.multiblocks.tip")
+      );
+      this.entries.add(head);
+      List<net.minecraft.resources.ResourceLocation> ids = known.keySet().stream().sorted().toList();
+      PackConfigScreen.Entry last = null;
+
+      for (net.minecraft.resources.ResourceLocation id : ids) {
+         PackConfigScreen.BoolRow row = new PackConfigScreen.BoolRow(
+            known.get(id),
+            Component.literal(id.toString()).withStyle(ChatFormatting.GRAY),
+            () -> !TeiConfig.isMultiblockHidden(id),
+            v -> TeiConfig.setMultiblockHidden(id, ids, !v)
+         );
+         row.connector = true;
+         this.add(row, head);
+         last = row;
+      }
+
+      last.endGroup = true;
+   }
+
    private void cancel() {
-      boolean sourcesChanged = !java.util.Objects.equals(TeiConfig.DISABLED_TEI_RECIPES.get(), this.ownedOriginals.get(this.owned.indexOf(TeiConfig.DISABLED_TEI_RECIPES)));
+      boolean sourcesChanged = this.changed(TeiConfig.DISABLED_TEI_RECIPES) || this.changed(TeiConfig.HIDDEN_MULTIBLOCKS);
 
       for (int i = 0; i < this.owned.size(); i++) {
          restoreOne(this.owned.get(i), this.ownedOriginals.get(i));

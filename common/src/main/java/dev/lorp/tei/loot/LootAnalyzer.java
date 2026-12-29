@@ -12,7 +12,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -48,19 +47,17 @@ public final class LootAnalyzer {
    private LootAnalyzer() {
    }
 
-   public static List<LootInfo.Drop> dropsOf(MinecraftServer server, ResourceLocation id) {
-      net.minecraft.server.ReloadableServerRegistries.Holder regs = server.reloadableRegistries();
+   public static List<LootInfo.Drop> dropsOf(net.minecraft.server.ReloadableServerRegistries.Holder regs, ResourceLocation id) {
       LootTable table = regs.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
       return table == LootTable.EMPTY ? List.of() : drops(regs, table, 0);
    }
 
-   public static List<ResourceLocation> tables(MinecraftServer server) {
-      return List.copyOf(server.reloadableRegistries().getKeys(Registries.LOOT_TABLE));
+   public static List<ResourceLocation> tables(net.minecraft.server.ReloadableServerRegistries.Holder regs) {
+      return List.copyOf(regs.getKeys(Registries.LOOT_TABLE));
    }
 
-   public static List<LootInfo> analyze(MinecraftServer server) {
+   public static List<LootInfo> analyze(net.minecraft.server.ReloadableServerRegistries.Holder regs) {
       long start = System.nanoTime();
-      net.minecraft.server.ReloadableServerRegistries.Holder regs = server.reloadableRegistries();
       Map<ResourceLocation, ResourceLocation> blockOf = new HashMap<>();
 
       for (Block b : BuiltInRegistries.BLOCK) {

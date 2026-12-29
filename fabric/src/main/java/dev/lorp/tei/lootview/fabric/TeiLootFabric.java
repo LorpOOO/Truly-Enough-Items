@@ -64,7 +64,7 @@ public final class TeiLootFabric {
          });
       ServerLifecycleEvents.SERVER_STARTED.register(server -> {
          commonSetup();
-         PluginManager.getInstance().registerServerEvent(server.overworld());
+         PluginManager.getInstance().registerServerEvent(server.overworld(), server.registryAccess());
          SERVER.readLootTables(server.reloadableRegistries());
       });
       ServerLifecycleEvents.SERVER_STOPPING.register(server -> {

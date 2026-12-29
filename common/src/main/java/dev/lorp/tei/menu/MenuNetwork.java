@@ -11,20 +11,29 @@ import dev.lorp.tei.loot.LootAnalyzer;
 import dev.lorp.tei.loot.LootInfo;
 import dev.lorp.tei.platform.Net;
 import dev.lorp.tei.platform.ServerHooks;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -81,6 +90,43 @@ public final class MenuNetwork {
          return cached;
       }
 
+      cached = new MenuNetwork.MenusPayload(
+         resolve(
+            current,
+            server.reloadableRegistries(),
+            id -> server.getStructureManager().get(id).map(t -> t.save(new CompoundTag()))
+         )
+      );
+      cachedFiles = current;
+      cachedRegistries = registries;
+      return cached;
+   }
+
+   public static List<String> read(ResourceManager resources, ReloadableServerRegistries.Holder loot) {
+      Map<ResourceLocation, JsonElement> found = new TreeMap<>();
+      SimpleJsonResourceReloadListener.scanDirectory(resources, FOLDER, GSON, found);
+      Map<ResourceLocation, JsonObject> current = new TreeMap<>();
+      found.forEach((id, json) -> {
+         if (json.isJsonObject()) {
+            current.put(id, json.getAsJsonObject());
+         }
+      });
+      return resolve(current, loot, id -> structure(resources, id));
+   }
+
+   private static Optional<CompoundTag> structure(ResourceManager resources, ResourceLocation id) {
+      return resources.getResource(id.withPath(p -> "structure/" + p + ".nbt")).map(r -> {
+         try (InputStream in = r.open()) {
+            return NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+         } catch (IOException e) {
+            throw new UncheckedIOException(e);
+         }
+      });
+   }
+
+   private static List<String> resolve(
+      Map<ResourceLocation, JsonObject> current, ReloadableServerRegistries.Holder loot, Function<ResourceLocation, Optional<CompoundTag>> structures
+   ) {
       List<String> out = new ArrayList<>();
       for (Entry<ResourceLocation, JsonObject> e : current.entrySet()) {
          try {
@@ -92,7 +138,7 @@ public final class MenuNetwork {
             o.addProperty("_kind", kind);
             if (kind.equals(MULTIBLOCK)) {
                o.addProperty("_id", e.getKey().getNamespace() + ":" + name);
-               StructurePattern.resolve(server, o);
+               StructurePattern.resolve(structures, o);
                out.add(GSON.toJson(o));
                continue;
             }
@@ -102,7 +148,7 @@ public final class MenuNetwork {
             }
 
             if (kind.equals("loot_table")) {
-               resolveLoot(server, o);
+               resolveLoot(loot, o);
             }
 
             out.add(GSON.toJson(o));
@@ -111,19 +157,16 @@ public final class MenuNetwork {
          }
       }
 
-      cached = new MenuNetwork.MenusPayload(List.copyOf(out));
-      cachedFiles = current;
-      cachedRegistries = registries;
-      return cached;
+      return List.copyOf(out);
    }
 
-   private static void resolveLoot(MinecraftServer server, JsonObject o) {
+   private static void resolveLoot(ReloadableServerRegistries.Holder loot, JsonObject o) {
       List<ResourceLocation> tables = new ArrayList<>();
       for (JsonElement el : GsonHelper.getAsJsonArray(o, "loot_tables", new JsonArray())) {
          String s = el.getAsString();
          if (s.startsWith("/") && s.endsWith("/") && s.length() > 2) {
             Pattern pattern = Pattern.compile(s.substring(1, s.length() - 1));
-            for (ResourceLocation id : LootAnalyzer.tables(server)) {
+            for (ResourceLocation id : LootAnalyzer.tables(loot)) {
                if (pattern.matcher(id.toString()).find() && !tables.contains(id)) {
                   tables.add(id);
                }
@@ -144,7 +187,7 @@ public final class MenuNetwork {
       int most = 0;
       JsonArray recipes = GsonHelper.getAsJsonArray(o, "recipes", new JsonArray());
       for (ResourceLocation table : tables) {
-         List<LootInfo.Drop> drops = LootAnalyzer.dropsOf(server, table);
+         List<LootInfo.Drop> drops = LootAnalyzer.dropsOf(loot, table);
          if (drops.isEmpty()) {
             continue;
          }

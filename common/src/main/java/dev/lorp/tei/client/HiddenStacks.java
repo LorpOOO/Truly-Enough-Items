@@ -239,6 +239,61 @@ public final class HiddenStacks {
       }
    }
 
+   private static final Map<Item, Boolean> PLAIN_ITEMS = new java.util.concurrent.ConcurrentHashMap<>();
+   private static volatile int plainItemsStamp;
+
+   public static int stamp() {
+      return TagTooltip.generation() * 31 + version() * 2 + (TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS.get() ? 1 : 0);
+   }
+
+   private static boolean nothingHidden() {
+      return RUNTIME.isEmpty() && CONFIG_HIDDEN == null && PACK_HIDDEN == null && PLUGIN_FILTERS.isEmpty()
+         || !TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS.get();
+   }
+
+   public static boolean absentFromRecipes(ItemStack stack) {
+      return !stack.isEmpty() && !nothingHidden() && disabledCached(stack, stamp());
+   }
+
+   private static boolean disabledCached(ItemStack stack, int stamp) {
+      if (!stack.getComponentsPatch().isEmpty()) {
+         return isDisabled(stack);
+      }
+
+      if (stamp != plainItemsStamp) {
+         PLAIN_ITEMS.clear();
+         plainItemsStamp = stamp;
+      }
+
+      Boolean known = PLAIN_ITEMS.get(stack.getItem());
+      if (known == null) {
+         known = isDisabled(stack);
+         PLAIN_ITEMS.put(stack.getItem(), known);
+      }
+
+      return known;
+   }
+
+   public static List<ItemStack> visible(List<ItemStack> stacks) {
+      if (stacks.isEmpty() || nothingHidden()) {
+         return stacks;
+      }
+
+      int stamp = stamp();
+      List<ItemStack> kept = null;
+      for (int i = 0; i < stacks.size(); i++) {
+         ItemStack st = stacks.get(i);
+         boolean hide = !st.isEmpty() && disabledCached(st, stamp);
+         if (hide && kept == null) {
+            kept = new ArrayList<>(stacks.subList(0, i));
+         } else if (!hide && kept != null) {
+            kept.add(st);
+         }
+      }
+
+      return kept == null ? stacks : List.copyOf(kept);
+   }
+
    public static boolean isHidden(ItemStack stack) {
       return isConfigHidden(stack);
    }

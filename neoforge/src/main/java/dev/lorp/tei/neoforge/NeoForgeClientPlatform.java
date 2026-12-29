@@ -100,4 +100,15 @@ public final class NeoForgeClientPlatform implements ClientPlatform {
       trees.updateCreativeTooltips(access, items, net.neoforged.neoforge.client.CreativeModeTabSearchRegistry.getNameSearchKey(tab));
       trees.updateCreativeTags(items, net.neoforged.neoforge.client.CreativeModeTabSearchRegistry.getTagSearchKey(tab));
    }
+
+   @Override
+   public void loadVillagerTrades(net.minecraft.core.RegistryAccess registries) {
+      try {
+         dev.lorp.tei.lootview.neoforge.mixin.MixinVillagerTradingManager.loadTrades(
+            new net.neoforged.neoforge.event.TagsUpdatedEvent(registries, false, false)
+         );
+      } catch (Throwable t) {
+         dev.lorp.tei.TrulyEnoughItems.LOGGER.warn("[TEI] Could not collect the villager trades of mods: {}", t.toString());
+      }
+   }
 }

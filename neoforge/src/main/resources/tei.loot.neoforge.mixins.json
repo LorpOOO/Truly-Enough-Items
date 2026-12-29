@@ -9,7 +9,8 @@
     "MixinLootModifier",
     "MixinLootTableIdCondition",
     "MixinMinecraftServer",
-    "MixinNeoForgeEventHandler"
+    "MixinNeoForgeEventHandler",
+    "MixinVillagerTradingManager"
   ],
   "injectors": {
     "defaultRequire": 1

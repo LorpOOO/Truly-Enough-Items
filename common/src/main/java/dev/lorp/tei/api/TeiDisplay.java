@@ -31,6 +31,11 @@ public interface TeiDisplay {
       return this;
    }
 
+   @Nullable
+   default TeiDisplay withoutHiddenItems() {
+      return this;
+   }
+
    default List<TeiSlot> renderSlots() {
       return this.slots();
    }

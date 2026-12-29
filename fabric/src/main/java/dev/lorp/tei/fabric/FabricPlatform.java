@@ -81,6 +81,24 @@ public final class FabricPlatform implements Platform {
    }
 
    @Override
+   public net.minecraft.server.packs.repository.PackRepository dataPacks(net.minecraft.world.level.validation.DirectoryValidator validator) {
+      return new net.minecraft.server.packs.repository.PackRepository(
+         new net.minecraft.server.packs.repository.ServerPacksSource(validator),
+         new net.fabricmc.fabric.impl.resource.loader.ModResourcePackCreator(net.minecraft.server.packs.PackType.SERVER_DATA)
+      );
+   }
+
+   @Override
+   public List<net.minecraft.resources.RegistryDataLoader.RegistryData<?>> worldgenRegistries() {
+      return net.fabricmc.fabric.impl.registry.sync.DynamicRegistriesImpl.getDynamicRegistries();
+   }
+
+   @Override
+   public void modifyWorldgen(net.minecraft.core.RegistryAccess registries) {
+      net.fabricmc.fabric.impl.biome.modification.BiomeModificationImpl.INSTANCE.finalizeWorldGen(registries);
+   }
+
+   @Override
    public boolean isDevelopment() {
       return FabricLoader.getInstance().isDevelopmentEnvironment();
    }

@@ -29,10 +29,20 @@ public class FakeLootDataManager extends SimpleJsonResourceReloadListener {
    }
 
    protected void apply(Map<ResourceLocation, JsonElement> object, ResourceManager resourceManager, ProfilerFiller profilerFiller) {
-      Map<ResourceLocation, LootTable> map = new HashMap<>();
-      Provider provider = Services.getPlatform().getLookupProvider();
-      DynamicOps<JsonElement> dynamicOps = RegistryOps.create(JsonOps.INSTANCE, provider);
       this.fakeTables.clear();
+      this.fakeTables.putAll(parse(object, Services.getPlatform().getLookupProvider()));
+      LOGGER.info("Loaded {} fake loot tables", this.fakeTables.size());
+   }
+
+   public static Map<ResourceLocation, LootTable> read(ResourceManager resources, Provider provider) {
+      Map<ResourceLocation, JsonElement> files = new HashMap<>();
+      scanDirectory(resources, FOLDER, GSON, files);
+      return parse(files, provider);
+   }
+
+   private static Map<ResourceLocation, LootTable> parse(Map<ResourceLocation, JsonElement> object, Provider provider) {
+      Map<ResourceLocation, LootTable> map = new HashMap<>();
+      DynamicOps<JsonElement> dynamicOps = RegistryOps.create(JsonOps.INSTANCE, provider);
       object.forEach(
          (location, json) -> {
             try {
@@ -46,8 +56,7 @@ public class FakeLootDataManager extends SimpleJsonResourceReloadListener {
             }
          }
       );
-      this.fakeTables.putAll(map);
-      LOGGER.info("Loaded {} fake loot tables", this.fakeTables.size());
+      return map;
    }
 
    public Map<ResourceLocation, LootTable> getLootTables() {

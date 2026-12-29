@@ -89,7 +89,19 @@ public final class EffectDataLoader extends SimpleJsonResourceReloadListener {
          }
       }
 
-      DynamicOps<JsonElement> ops = Services.PLATFORM.dataOps(this.registries);
+      current = parse(all, this.registries);
+      generation++;
+      TrulyEnoughItems.LOGGER.debug("[TEI] Loaded {} effect providers and {} potion providers", current.effects().size(), current.potions().size());
+   }
+
+   public static EffectDataLoader.Data read(ResourceManager resources, Provider registries) {
+      Map<ResourceLocation, JsonElement> files = new TreeMap<>();
+      scanDirectory(resources, FOLDER, GSON, files);
+      return parse(files, registries);
+   }
+
+   private static EffectDataLoader.Data parse(Map<ResourceLocation, JsonElement> all, Provider registries) {
+      DynamicOps<JsonElement> ops = Services.PLATFORM.dataOps(registries);
       Codec<Optional<EffectProviderRecipe>> effectCodec = Services.PLATFORM.conditionalCodec(EffectProviderRecipe.CODEC.codec());
       Codec<Optional<PotionProviderRecipe>> potionCodec = Services.PLATFORM.conditionalCodec(PotionProviderRecipe.CODEC.codec());
       List<EffectProviderRecipe> effects = new ArrayList<>();
@@ -123,9 +135,7 @@ public final class EffectDataLoader extends SimpleJsonResourceReloadListener {
          }
       }
 
-      current = new EffectDataLoader.Data(List.copyOf(effects), List.copyOf(potions));
-      generation++;
-      TrulyEnoughItems.LOGGER.debug("[TEI] Loaded {} effect providers and {} potion providers", effects.size(), potions.size());
+      return new EffectDataLoader.Data(List.copyOf(effects), List.copyOf(potions));
    }
 
    public static record Data(List<EffectProviderRecipe> effects, List<PotionProviderRecipe> potions) {

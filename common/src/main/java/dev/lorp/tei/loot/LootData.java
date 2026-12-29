@@ -16,7 +16,7 @@ public final class LootData {
       return tables;
    }
 
-   static synchronized void receive(boolean first, List<LootInfo> chunk) {
+   public static synchronized void receive(boolean first, List<LootInfo> chunk) {
       if (first) {
          pending.clear();
       }

@@ -28,6 +28,7 @@ public final class TeiConfig {
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> HIDDEN_CATEGORIES;
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> DISABLED_TEI_RECIPES;
    public static final TeiConfigSpec.ConfigValue<List<? extends String>> CATEGORY_ORDER;
+   public static final TeiConfigSpec.ConfigValue<List<? extends String>> HIDDEN_MULTIBLOCKS;
    public static final TeiConfigSpec.BooleanValue LOOKUP_FLUID_CONTENTS;
    public static final TeiConfigSpec.BooleanValue HIDE_RECIPES_WITH_HIDDEN_ITEMS;
    public static final TeiConfigSpec.BooleanValue MERGE_IDENTICAL_RECIPES;
@@ -180,6 +181,27 @@ public final class TeiConfig {
       dev.lorp.tei.core.IndexManager.markDirty();
    }
 
+   public static boolean isMultiblockHidden(ResourceLocation multiblock) {
+      List<? extends String> hidden = HIDDEN_MULTIBLOCKS.get();
+      return hidden.contains(multiblock.toString()) || hidden.contains(multiblock.getNamespace() + ":*");
+   }
+
+   public static void setMultiblockHidden(ResourceLocation multiblock, List<ResourceLocation> known, boolean hide) {
+      List<String> list = new ArrayList<>(HIDDEN_MULTIBLOCKS.get());
+      if (!hide && list.remove(multiblock.getNamespace() + ":*")) {
+         known.stream().filter(k -> k.getNamespace().equals(multiblock.getNamespace())).map(ResourceLocation::toString).filter(k -> !list.contains(k)).forEach(list::add);
+      }
+
+      list.remove(multiblock.toString());
+      if (hide) {
+         list.add(multiblock.toString());
+      }
+
+      HIDDEN_MULTIBLOCKS.set(list);
+      saveAll();
+      dev.lorp.tei.core.IndexManager.markDirty();
+   }
+
    public static void moveCategory(List<ResourceLocation> current, ResourceLocation id, int delta) {
       List<String> ids = new ArrayList<>();
 
@@ -321,6 +343,8 @@ public final class TeiConfig {
       track(DISABLED_TEI_RECIPES, () -> DISABLED_TEI_RECIPES.set(List.of()));
       CATEGORY_ORDER = b.defineListAllowEmpty("categoryOrder", List.of(), () -> "minecraft:crafting", o -> o instanceof String s && ResourceLocation.tryParse(s) != null);
       track(CATEGORY_ORDER, () -> CATEGORY_ORDER.set(List.of()));
+      HIDDEN_MULTIBLOCKS = b.defineListAllowEmpty("hiddenMultiblocks", List.of(), () -> "mymod:altar", o -> o instanceof String s && !s.isBlank());
+      track(HIDDEN_MULTIBLOCKS, () -> HIDDEN_MULTIBLOCKS.set(List.of()));
       LOOKUP_FLUID_CONTENTS = bool(b, "lookupFluidContents", true);
       HIDE_RECIPES_WITH_HIDDEN_ITEMS = bool(b, "hideRecipesWithHiddenItems", true);
       MERGE_IDENTICAL_RECIPES = bool(b, "mergeIdenticalRecipes", false);

@@ -5,6 +5,8 @@ import dev.lorp.tei.lootview.core.api.RangeValue;
 import dev.lorp.tei.lootview.api.IDataNode;
 import dev.lorp.tei.lootview.plugin.client.WidgetUtils;
 import dev.emi.emi.api.stack.EmiIngredient;
+import dev.emi.emi.api.stack.EmiStack;
+import dev.lorp.tei.client.HiddenStacks;
 import dev.emi.emi.api.widget.SlotWidget;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -30,6 +32,37 @@ public class LootSlotWidget extends SlotWidget {
       super(ingredient, x, y);
       this.entry = entry;
       this.setCount(count);
+   }
+
+   private boolean hidden;
+   private int checkedAt = Integer.MIN_VALUE;
+
+   private boolean hidden() {
+      int stamp = HiddenStacks.stamp();
+      if (stamp != this.checkedAt) {
+         List<EmiStack> stacks = this.getStack().getEmiStacks();
+         this.hidden = !stacks.isEmpty() && stacks.stream().allMatch(s -> HiddenStacks.absentFromRecipes(s.getItemStack()));
+         this.checkedAt = stamp;
+      }
+
+      return this.hidden;
+   }
+
+   @Override
+   public void render(GuiGraphics draw, int mouseX, int mouseY, float delta) {
+      if (!this.hidden()) {
+         super.render(draw, mouseX, mouseY, delta);
+      }
+   }
+
+   @Override
+   public List<ClientTooltipComponent> getTooltip(int mouseX, int mouseY) {
+      return this.hidden() ? List.of() : super.getTooltip(mouseX, mouseY);
+   }
+
+   @Override
+   public boolean mouseClicked(int mouseX, int mouseY, int button) {
+      return !this.hidden() && super.mouseClicked(mouseX, mouseY, button);
    }
 
    @Override

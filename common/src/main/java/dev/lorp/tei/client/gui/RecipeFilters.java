@@ -7,12 +7,9 @@ import dev.lorp.tei.client.TeiConfig;
 import dev.lorp.tei.fluid.TeiFluidStack;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 final class RecipeFilters {
@@ -23,30 +20,32 @@ final class RecipeFilters {
       if (!TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS.get()) {
          return list;
       } else {
-         List<TeiDisplay> out = null;
-         Map<Item, Boolean> plain = new IdentityHashMap<>();
+         List<TeiDisplay> out = new ArrayList<>(list.size());
+         boolean same = true;
 
-         for (int i = 0; i < list.size(); i++) {
-            TeiDisplay d = list.get(i);
-            boolean hide;
+         for (TeiDisplay d : list) {
+            TeiDisplay shown;
             try {
-               hide = hidesRecipe(d, plain);
+               shown = d.withoutHiddenItems();
+               shown = shown == null || hidesRecipe(shown) ? null : shown;
             } catch (Throwable e) {
-               hide = false;
+               shown = d;
             }
 
-            if (hide && out == null) {
-               out = new ArrayList<>(list.subList(0, i));
-            } else if (!hide && out != null) {
-               out.add(d);
+            same &= shown == d;
+            if (shown != null) {
+               out.add(shown);
             }
          }
 
-         return out == null ? list : out;
+         return same ? list : out;
       }
    }
 
-   private static boolean hidesRecipe(TeiDisplay d, Map<Item, Boolean> plain) {
+   private static boolean hidesRecipe(TeiDisplay d) {
+      boolean needsAll = d.usableForRecipeTree();
+      boolean anyInput = false;
+      boolean visibleInput = false;
       boolean anyOutput = false;
       boolean visibleOutput = false;
 
@@ -57,47 +56,37 @@ final class RecipeFilters {
          }
 
          if (s.role() == TeiSlot.Role.INPUT) {
-            if (allHidden(stacks, plain)) {
+            boolean gone = allHidden(stacks);
+            if (gone && needsAll) {
                return true;
             }
+
+            anyInput = true;
+            visibleInput |= !gone;
          } else if (s.role() == TeiSlot.Role.OUTPUT) {
             anyOutput = true;
-            if (!visibleOutput && !allHidden(stacks, plain)) {
+            if (!visibleOutput && !allHidden(stacks)) {
                visibleOutput = true;
             }
          }
       }
 
-      return anyOutput && !visibleOutput;
+      return anyOutput && !visibleOutput || anyInput && !visibleInput;
    }
 
-   private static boolean allHidden(List<ItemStack> stacks, Map<Item, Boolean> plain) {
+   private static boolean allHidden(List<ItemStack> stacks) {
       boolean any = false;
 
       for (ItemStack st : stacks) {
          if (!st.isEmpty()) {
             any = true;
-            if (!hidden(st, plain)) {
+            if (!HiddenStacks.absentFromRecipes(st)) {
                return false;
             }
          }
       }
 
       return any;
-   }
-
-   private static boolean hidden(ItemStack st, Map<Item, Boolean> plain) {
-      if (st.getComponentsPatch().isEmpty()) {
-         Boolean known = plain.get(st.getItem());
-         if (known == null) {
-            known = HiddenStacks.isHidden(st) || HiddenStacks.isDisabled(st);
-            plain.put(st.getItem(), known);
-         }
-
-         return known;
-      } else {
-         return HiddenStacks.isHidden(st) || HiddenStacks.isDisabled(st);
-      }
    }
 
    static List<TeiDisplay> merge(List<TeiDisplay> list) {

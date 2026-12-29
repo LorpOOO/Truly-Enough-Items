@@ -4,7 +4,8 @@ import com.mojang.logging.LogUtils;
 import dev.lorp.tei.lootview.core.api.ICoreClientRegistry;
 import dev.lorp.tei.lootview.core.api.ICorePlugin;
 import java.util.List;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 
@@ -30,7 +31,7 @@ public abstract class CorePluginManager<TCommonRegistry, TServerRegistry, TCoreC
    protected abstract TCoreClientRegistry createClientRegistry(TCoreCommonRegistry var1);
 
    @NotNull
-   protected abstract TCoreServerRegistry createServerRegistry(TCoreCommonRegistry var1, ServerLevel var2);
+   protected abstract TCoreServerRegistry createServerRegistry(TCoreCommonRegistry var1, Level var2, Provider var3);
 
    public final void registerClientEvent() {
       this.registerClientData();
@@ -53,8 +54,8 @@ public abstract class CorePluginManager<TCommonRegistry, TServerRegistry, TCoreC
       LOGGER.info("Registering common plugin data finished");
    }
 
-   public final void registerServerEvent(ServerLevel level) {
-      this.registerServerData(level);
+   public final void registerServerEvent(Level level, Provider registries) {
+      this.registerServerData(level, registries);
    }
 
    public final void reloadServer() {
@@ -96,9 +97,9 @@ public abstract class CorePluginManager<TCommonRegistry, TServerRegistry, TCoreC
       LOGGER.info("Registering client plugin data finished");
    }
 
-   private void registerServerData(ServerLevel level) {
+   private void registerServerData(Level level, Provider registries) {
       LOGGER.info("Registering server plugin data...");
-      this.serverRegistry = this.createServerRegistry(this.commonRegistry, level);
+      this.serverRegistry = this.createServerRegistry(this.commonRegistry, level, registries);
 
       for (TPlugin plugin : this.plugins) {
          try {

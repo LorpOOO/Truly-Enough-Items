@@ -249,13 +249,13 @@ public class PluginUtils {
    @NotNull
    @Unmodifiable
    public static <T extends ItemLike> List<Item> getItems(IServerUtils utils, TagKey<T> tag) {
-      Registry<T> registry = utils.getServerLevel().registryAccess().registryOrThrow(tag.registry());
+      Registry<T> registry = utils.getLevel().registryAccess().registryOrThrow(tag.registry());
       return StreamSupport.stream(registry.getTagOrEmpty(tag).spliterator(), false).map(Holder::value).<Item>map(ItemLike::asItem).toList();
    }
 
    public static <T extends ItemLike> List<Item> getItems(IServerUtils utils, Either<ItemStack, TagKey<T>> either) {
       return (List<Item>)either.map(i -> List.of(i.getItem()), t -> {
-         Registry<T> registry = utils.getServerLevel().registryAccess().registryOrThrow(t.registry());
+         Registry<T> registry = utils.getLevel().registryAccess().registryOrThrow(t.registry());
          return StreamSupport.stream(registry.getTagOrEmpty(t).spliterator(), false).map(Holder::value).map(ItemLike::asItem).toList();
       });
    }

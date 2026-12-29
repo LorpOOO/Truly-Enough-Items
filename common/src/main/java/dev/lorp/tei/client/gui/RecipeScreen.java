@@ -205,7 +205,7 @@ public final class RecipeScreen extends Screen {
 
    public static boolean openAlternatives(List<ItemStack> stacks, @Nullable List<Object> treeAlts) {
       List<ItemStack> distinct = new ArrayList<>();
-      for (ItemStack st : stacks) {
+      for (ItemStack st : dev.lorp.tei.client.HiddenStacks.visible(stacks)) {
          if (!st.isEmpty() && distinct.stream().noneMatch(o -> dev.lorp.tei.core.StackIdentity.same(o, st))) {
             distinct.add(st.copyWithCount(1));
          }
@@ -480,19 +480,18 @@ public final class RecipeScreen extends Screen {
       RecipeSorting sorting = new RecipeSorting(first);
 
       for (RecipeScreen.Group g : grouped) {
-         if (isTagCategory(g.category()) || INFO_ID.equals(g.category().id())) {
-            out.add(g);
-         } else {
-            List<TeiDisplay> l = RecipeFilters.filterHidden(g.displays());
+         List<TeiDisplay> l = RecipeFilters.filterHidden(g.displays());
+         if (!isTagCategory(g.category()) && !INFO_ID.equals(g.category().id())) {
             l = RecipeFilters.merge(l);
             l = sorting.sort(l);
-            if (!l.isEmpty()) {
-               out.add(l == g.displays() ? g : new RecipeScreen.Group(g.category(), List.copyOf(l)));
-            }
+         }
+
+         if (!l.isEmpty()) {
+            out.add(l == g.displays() ? g : new RecipeScreen.Group(g.category(), List.copyOf(l)));
          }
       }
 
-      return out.isEmpty() ? grouped : out;
+      return out;
    }
 
    private static final ResourceLocation INFO_ID = TrulyEnoughItems.id("information");
@@ -538,6 +537,10 @@ public final class RecipeScreen extends Screen {
       }
 
       return isTagCategory(c) || SHOWN_LAST.contains(c.id());
+   }
+
+   private static List<ItemStack> workstations(TeiCategory c) {
+      return dev.lorp.tei.client.HiddenStacks.visible(c.workstations());
    }
 
    private static boolean isTagCategory(TeiCategory c) {
@@ -806,7 +809,7 @@ public final class RecipeScreen extends Screen {
          int screenHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
          int bg = Math.min(TeiConfig.MAXIMUM_RECIPE_SCREEN_HEIGHT.get(), screenHeight - 52 - TeiConfig.VERTICAL_MARGIN.get());
          int space = bg - 46;
-         if (location() == TeiConfig.SidebarSide.BOTTOM && !category.workstations().isEmpty()) {
+         if (location() == TeiConfig.SidebarSide.BOTTOM && !workstations(category).isEmpty()) {
             space -= 23;
          }
 
@@ -944,7 +947,7 @@ public final class RecipeScreen extends Screen {
             tooltip = List.of(cur.category.title(), Component.translatable("tei.recipes.view_all").withStyle(ChatFormatting.GRAY));
          }
 
-         List<ItemStack> ws = cur.category.workstations();
+         List<ItemStack> ws = workstations(cur.category);
          int wsCount = Math.min(ws.size(), this.maxWorkstations());
          this.resolveHovered = false;
          if (wsCount > 0 || resolve != null) {
@@ -2231,7 +2234,7 @@ public final class RecipeScreen extends Screen {
       }
 
       private int chrome() {
-         return 46 + (RecipeScreen.location() == TeiConfig.SidebarSide.BOTTOM && (!this.category.workstations().isEmpty() || RecipeScreen.resolve != null) ? 23 : 0);
+         return 46 + (RecipeScreen.location() == TeiConfig.SidebarSide.BOTTOM && (!RecipeScreen.workstations(this.category).isEmpty() || RecipeScreen.resolve != null) ? 23 : 0);
       }
 
       int neededHeight() {
