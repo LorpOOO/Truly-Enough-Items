@@ -55,6 +55,7 @@ import net.minecraft.world.level.storage.loot.entries.TagEntry;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 public class NodeUtils {
@@ -106,12 +107,58 @@ public class NodeUtils {
          : new ItemNode(chance, enchantedCount.getUnenchantedValue(), either, tooltip, allFunctions, allConditions));
    }
 
+   static List<LootPoolEntryContainer> reachable(List<LootPoolEntryContainer> children) {
+      List<LootPoolEntryContainer> out = new ArrayList<>();
+
+      for (LootPoolEntryContainer child : children) {
+         boolean always = child instanceof net.minecraft.world.level.storage.loot.entries.LootPoolSingletonContainer;
+         boolean never = false;
+
+         for (LootItemCondition condition : child.conditions) {
+            Boolean fixed = dev.lorp.tei.lootview.plugin.server.ChanceProbe.fixed(condition);
+            always &= Boolean.TRUE.equals(fixed);
+            never |= Boolean.FALSE.equals(fixed);
+         }
+
+         if (!never) {
+            out.add(child);
+            if (always) {
+               break;
+            }
+         }
+      }
+
+      return out.isEmpty() ? children : out;
+   }
+
+   private static IDataNode soleEntry(@Nullable LootTable table, IDataNode parsed, java.util.function.Supplier<IDataNode> whole) {
+      if (table != null && table.pools.size() == 1 && parsed instanceof LootTableNode tableNode && tableNode.nodes().size() == 1) {
+         LootPool pool = table.pools.getFirst();
+         if (isExactly(pool.rolls, 1.0F)
+            && isExactly(pool.bonusRolls, 0.0F)
+            && tableNode.nodes().getFirst() instanceof LootPoolNode poolNode
+            && poolNode.nodes().size() == 1) {
+            return poolNode.nodes().getFirst();
+         }
+      }
+
+      return whole.get();
+   }
+
+   private static boolean isExactly(net.minecraft.world.level.storage.loot.providers.number.NumberProvider number, float value) {
+      return number instanceof net.minecraft.world.level.storage.loot.providers.number.ConstantValue c && c.value() == value;
+   }
+
    @NotNull
-   public static AlternativesNode getAlternativesNode(
+   public static IDataNode getAlternativesNode(
       IServerUtils utils, AlternativesEntry entry, float rawChance, int sumWeight, List<LootItemFunction> functions, List<LootItemCondition> conditions
    ) {
       List<LootItemCondition> allConditions = getAllConditions(entry, conditions);
-      List<IDataNode> children = getChildren(utils, entry.children, rawChance, sumWeight, functions, allConditions);
+      List<IDataNode> children = getChildren(utils, reachable(entry.children), rawChance, sumWeight, functions, allConditions);
+      if (children.size() == 1) {
+         return children.getFirst();
+      }
+
       TooltipNode tooltip = EntryTooltipUtils.getAlternativesTooltip().build();
       return new AlternativesNode(children, tooltip);
    }
@@ -160,7 +207,7 @@ public class NodeUtils {
    }
 
    @NotNull
-   public static ReferenceNode getReferenceNode(
+   public static IDataNode getReferenceNode(
       IServerUtils utils, NestedLootTable entry, float rawChance, int sumWeight, List<LootItemFunction> functions, List<LootItemCondition> conditions
    ) {
       List<LootItemFunction> allFunctions = getAllFunctions(entry, functions);
@@ -180,24 +227,36 @@ public class NodeUtils {
          children = Collections.singletonList(new MissingNode(utils.getValueTooltip(utils, entry.contents).build(Lang.Value.LOOT_TABLE)));
       }
 
-      return new ReferenceNode(children, chance, tooltip);
+      return soleEntry(lootTable, children.getFirst(), () -> new ReferenceNode(children, chance, tooltip));
    }
 
    @NotNull
-   public static ReferenceNode getReferenceNode(IServerUtils utils, ResourceLocation table, List<LootItemCondition> conditions, TooltipNode tooltip) {
+   public static IDataNode getReferenceNode(IServerUtils utils, ResourceLocation table, List<LootItemCondition> conditions, TooltipNode tooltip) {
+      return getReferenceNode(utils, table, 1.0F, Collections.emptyList(), conditions, tooltip);
+   }
+
+   @NotNull
+   public static IDataNode getReferenceNode(
+      IServerUtils utils, ResourceLocation table, float chance, List<LootItemFunction> functions, List<LootItemCondition> conditions, TooltipNode tooltip
+   ) {
       LootTable lootTable = utils.getLootTable(Either.left(table));
       if (utils instanceof dev.lorp.tei.lootview.manager.LootServerRegistry registry) {
          registry.addedByModifier(table);
       }
 
       List<IDataNode> children;
-      if (lootTable != null) {
-         children = Collections.singletonList(getLootTableNode(Collections.emptyList(), utils, lootTable, 1.0F, Collections.emptyList(), conditions));
+      java.util.Set<LootTable> parsing = PARSING.get();
+      if (lootTable != null && parsing.add(lootTable)) {
+         try {
+            children = Collections.singletonList(getLootTableNode(Collections.emptyList(), utils, lootTable, chance, functions, conditions));
+         } finally {
+            parsing.remove(lootTable);
+         }
       } else {
          children = Collections.singletonList(new MissingNode(utils.getValueTooltip(utils, table).build(Lang.Value.LOOT_TABLE)));
       }
 
-      return new ReferenceNode(children, 1.0F, tooltip);
+      return soleEntry(lootTable, children.getFirst(), () -> new ReferenceNode(children, chance, tooltip));
    }
 
    @NotNull

@@ -2,6 +2,7 @@ package dev.lorp.tei.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.lorp.tei.api.TeiDisplay;
+import dev.lorp.tei.api.TeiSlot;
 import dev.lorp.tei.client.PinnedRecipes;
 import dev.lorp.tei.core.IndexManager;
 import dev.lorp.tei.platform.ClientServices;
@@ -94,6 +95,10 @@ public final class PinnedOverlay {
                   tooltip = h.tooltip();
                   tipHover = h;
                   this.hovered = h.stack();
+                  TeiSlot fluid = h.stack() == null ? d.fluidSlotAt(mx - this.drawX(p, d), my - this.drawY(p, d)) : null;
+                  if (fluid != null && !fluid.stacks().isEmpty()) {
+                     this.hovered = fluid.displayed(tick);
+                  }
                }
             } else if (indexReady()) {
                int x = this.drawX(p, null);

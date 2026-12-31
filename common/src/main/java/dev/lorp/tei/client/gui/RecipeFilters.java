@@ -16,6 +16,25 @@ final class RecipeFilters {
    private RecipeFilters() {
    }
 
+   static boolean anyShown(List<TeiDisplay> list) {
+      if (!TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS.get()) {
+         return !list.isEmpty();
+      }
+
+      for (TeiDisplay d : list) {
+         try {
+            TeiDisplay shown = d.withoutHiddenItems();
+            if (shown != null && !hidesRecipe(shown)) {
+               return true;
+            }
+         } catch (Throwable e) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    static List<TeiDisplay> filterHidden(List<TeiDisplay> list) {
       if (!TeiConfig.HIDE_RECIPES_WITH_HIDDEN_ITEMS.get()) {
          return list;

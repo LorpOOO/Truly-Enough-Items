@@ -99,6 +99,7 @@
     {
       "for_each": "anvil_enchant",
       "id_prefix": "tei:anvil/enchant/",
+      "split": "{rows}",
       "slots": [
         {
           "x": 0,

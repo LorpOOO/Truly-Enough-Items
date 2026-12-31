@@ -24,7 +24,6 @@ import dev.lorp.tei.client.transfer.CraftBinds;
 import dev.lorp.tei.core.SearchIndex;
 import dev.lorp.tei.core.StackIdentity;
 import net.minecraft.client.gui.screens.ChatScreen;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import dev.lorp.tei.client.effect.EffectIngredients;
 import dev.lorp.tei.client.transfer.GhostDrop;
 import dev.lorp.tei.client.transfer.SyntheticFavorites;
@@ -372,6 +371,7 @@ public final class ItemListOverlay {
       UNLOCKED.clear();
       lastUnlocked = null;
       favChildFolders = new IdentityHashMap<>();
+      favFolderParents = new IdentityHashMap<>();
       this.screen = null;
       this.active = false;
       this.search = null;
@@ -949,7 +949,7 @@ public final class ItemListOverlay {
 
    private int[] base() {
       RecipeIndex index = IndexManager.get();
-      Object key = List.of(TeiConfig.INDEX_SOURCE.get(), TeiConfig.ITEM_LIST_SORT.get(), TeiConfig.ITEM_LIST_SORT_DESCENDING.get());
+      Object key = List.of(TeiConfig.INDEX_SOURCE.get(), TeiConfig.ITEM_LIST_SORT.get(), TeiConfig.ITEM_LIST_SORT_DESCENDING.get(), TeiConfig.SHOW_MOBS.get());
       if (index == this.baseFor && key.equals(this.baseKey)) {
          return this.base;
       } else {
@@ -1152,10 +1152,12 @@ public final class ItemListOverlay {
       } else {
          List<ItemStack> items = IndexManager.get().itemList();
          IntArrayList out = new IntArrayList(b.length);
+         boolean mobs = TeiConfig.SHOW_MOBS.get();
 
          for (int i : b) {
             ItemStack s = items.get(i);
             if (!HiddenStacks.isDisabled(s)
+               && (mobs || !dev.lorp.tei.client.MobIngredients.isMob(s))
                && (!s.is(ModIngredientStacks.CARRIER) || !ModIngredientStacks.isCarrier(s) || ModIngredientStacks.entry(s) != null)
                ) {
                out.add(i);
@@ -1696,6 +1698,14 @@ public final class ItemListOverlay {
             this.pressSpace = null;
             this.dragging = false;
             boolean fromFavorites = from != null && from.type() == TeiConfig.SidebarType.FAVORITES;
+            if (wasDragging && this.editor != null && this.editor.takesIcon(mx, my)) {
+               if (Favorites.folderOf(e.stack()) == null) {
+                  this.editor.setIcon(e.stack());
+               }
+
+               return true;
+            }
+
             if (wasDragging && this.selection.size() > 1 && this.selectedStacks.contains(e.stack())) {
                this.dropSelection(mx, my);
                return true;
@@ -1913,6 +1923,7 @@ public final class ItemListOverlay {
    }
 
    private static Map<Favorites.Entry, Favorites.Folder> favChildFolders = new IdentityHashMap<>();
+   private static Map<Favorites.Folder, Favorites.Folder> favFolderParents = new IdentityHashMap<>();
 
    private static List<Favorites.Entry> favoriteItems() {
       int v = Favorites.version();
@@ -1934,6 +1945,14 @@ public final class ItemListOverlay {
       }
 
       favChildFolders = childOf;
+      Map<Favorites.Folder, Favorites.Folder> parents = new IdentityHashMap<>();
+      childOf.forEach((child, in) -> {
+         Favorites.Folder f = Favorites.folderOf(child);
+         if (f != null) {
+            parents.put(f, in);
+         }
+      });
+      favFolderParents = parents;
       UNLOCKED.removeIf(e -> !childOf.containsKey(e));
       favItemsCache = out;
       favItemsVersion = v;
@@ -2382,28 +2401,55 @@ public final class ItemListOverlay {
       }
    }
 
-   private void renderUnlockedBackground(GuiGraphics g, ItemListOverlay.Space s) {
-      if (s.type() == TeiConfig.SidebarType.FAVORITES && this.openRecipes.stream().anyMatch(ItemListOverlay.OpenRecipe::unlocked)) {
-         Set<Long> used = new HashSet<>();
-         Map<Integer, Favorites.Folder> rowEnds = new HashMap<>();
-         ItemListOverlay.Source src = s.source();
-         this.visitCells(s, src.size(), (i, cx, cy) -> {
-            if (!this.underUnlocked(cx, cy)) {
-               used.add((long)cx << 32 | cy);
-               rowEnds.put(cy, childFolder(src.get(i)));
-            }
-         });
+   private void renderFolderRegions(GuiGraphics g, ItemListOverlay.Space s) {
+      this.folderRegions.begin();
+      if (s.type() == TeiConfig.SidebarType.FAVORITES) {
+         favoriteItems();
+         if (!favChildFolders.isEmpty()) {
+            boolean unlocked = this.openRecipes.stream().anyMatch(ItemListOverlay.OpenRecipe::unlocked);
+            Set<Long> used = unlocked ? new HashSet<>() : Set.of();
+            Map<Integer, Favorites.Folder> rowEnds = unlocked ? new HashMap<>() : Map.of();
+            ItemListOverlay.Source src = s.source();
+            this.visitCells(s, src.size(), (i, cx, cy) -> {
+               Favorites.Folder f = favChildFolders.get(src.get(i));
+               if (unlocked && !this.underUnlocked(cx, cy)) {
+                  used.add((long)cx << 32 | cy);
+                  rowEnds.put(cy, f);
+               }
 
-         for (int row = s.rowShift; row < s.th; row++) {
-            for (int col = 0; col < s.widths[row]; col++) {
-               int cx = s.getX(col, row);
-               int cy = s.getY(row);
-               Favorites.Folder f = used.contains((long)cx << 32 | cy) ? null : this.emptyCellFolder(cx, cy, rowEnds);
                if (f != null) {
-                  g.fill(cx, cy, cx + 18, cy + 18, 0x40000000 | f.color());
+                  this.folderRegions.put(cx, cy, f);
+               }
+            });
+            if (unlocked) {
+               for (int row = s.rowShift; row < s.th; row++) {
+                  for (int col = 0; col < s.widths[row]; col++) {
+                     int cx = s.getX(col, row);
+                     int cy = s.getY(row);
+                     Favorites.Folder f = used.contains((long)cx << 32 | cy) ? null : this.emptyCellFolder(cx, cy, rowEnds);
+                     if (f != null) {
+                        this.folderRegions.put(cx, cy, f);
+                     }
+                  }
                }
             }
+
+            if (s.scrolling()) {
+               g.enableScissor(s.tx, s.ty, s.tx + s.tw * 18, s.ty + s.th * 18);
+            }
+
+            this.folderRegions.finish(favFolderParents);
+            g.drawManaged(() -> this.folderRegions.fills((x0, y0, x1, y1, f) -> g.fill(x0, y0, x1, y1, FOLDER_FILL | f.color())));
+            if (s.scrolling()) {
+               g.disableScissor();
+            }
          }
+      }
+   }
+
+   private void renderFolderLines(GuiGraphics g) {
+      if (!this.folderRegions.isEmpty()) {
+         g.drawManaged(() -> this.folderRegions.lines((x0, y0, x1, y1, f) -> g.fill(x0, y0, x1, y1, 0xFF000000 | f.color())));
       }
    }
 
@@ -2792,6 +2838,14 @@ public final class ItemListOverlay {
             this.openHoverInfo = h;
             if (h.stack() != null) {
                this.openHover = h.stack();
+            } else {
+               int lx = (int)Math.floor((mx - r.x()) / (double)r.scale());
+               int ly = (int)Math.floor((my - r.y()) / (double)r.scale());
+               List<TeiFluidStack> fluids = r.display().fluidsAt(lx, ly);
+               TeiSlot fluid = fluids == null || TagTooltip.findFluid(fluids) != null ? null : r.display().fluidSlotAt(lx, ly);
+               if (fluid != null && !fluid.stacks().isEmpty()) {
+                  this.openHover = fluid.displayed(dev.lorp.tei.client.CycleClock.tick());
+               }
             }
          }
 
@@ -2910,6 +2964,10 @@ public final class ItemListOverlay {
    }
 
    private static final int SELECT_FILL = 0x50FFFFFF;
+   private static final int FOLDER_FILL = 0x38000000;
+   private static final int FOLDER_OPEN = 0x80000000;
+   private static final int MARK_SHADOW = 0xFF3F3F3F;
+   private final RegionOutline<Favorites.Folder> folderRegions = new RegionOutline<>(f -> favFolderParents.get(f));
    private static final int SELECT_LINE = 0xFFFFFFFF;
 
    private static void drawFolderLabel(GuiGraphics g, Favorites.Folder folder, int cx, int cy) {
@@ -2921,6 +2979,32 @@ public final class ItemListOverlay {
       g.pose().scale(0.5F, 0.5F, 1.0F);
       g.drawString(font, label, 0, 0, -1, true);
       g.pose().popPose();
+   }
+
+   private static void drawFolderMark(GuiGraphics g, int cx, int cy, boolean closed) {
+      int x = cx + 11;
+      int y = cy + 14;
+      g.fill(x + 1, y + 1, x + 6, y + 2, MARK_SHADOW);
+      if (closed) {
+         g.fill(x + 3, y - 1, x + 4, y + 4, MARK_SHADOW);
+         g.fill(x + 2, y - 2, x + 3, y + 3, -1);
+      }
+
+      g.fill(x, y, x + 5, y + 1, -1);
+   }
+
+   private static ItemStack shownIcon(ItemStack icon) {
+      return !icon.isEmpty() && ModIngredientStacks.isCarrier(icon) && ModIngredientStacks.entry(icon) == null ? ItemStack.EMPTY : icon;
+   }
+
+   static void drawFolderIcon(GuiGraphics g, int x, int y, ItemStack icon, int color) {
+      ItemStack shown = shownIcon(icon);
+      if (shown.isEmpty()) {
+         drawFolder(g, x, y, color);
+      } else {
+         g.fill(x, y, x + 16, y + 16, FOLDER_FILL | color);
+         g.renderItem(shown, x, y);
+      }
    }
 
    static void drawFolder(GuiGraphics g, int x, int y, int color) {
@@ -2999,22 +3083,6 @@ public final class ItemListOverlay {
       return d;
    }
 
-   @Nullable
-   public ClientTooltipComponent showCraftTooltip() {
-      Screen current = Minecraft.getInstance().screen;
-      if (current == this.screen && current instanceof AbstractContainerScreen<?> acs && acs.getMenu().getCarried().isEmpty() && TeiKeys.SHOW_CRAFT.isHeld()) {
-         Slot slot = acs.hoveredSlot;
-         if (slot != null && slot.hasItem()) {
-            TeiDisplay d = this.craftRecipe(slot.getItem());
-            if (d != null) {
-               return new RecipeTooltip.Client(new RecipeTooltip(d));
-            }
-         }
-      }
-
-      return null;
-   }
-
    public void redrawTooltip() {
       Runnable r = this.lastTooltip;
       if (r != null) {
@@ -3029,6 +3097,7 @@ public final class ItemListOverlay {
       this.unpinKeyReleased |= !TeiKeys.FAVORITE.isHeld();
 
       try {
+         dev.lorp.tei.client.MobIngredients.prepare(g);
          this.renderFrame(g, mx, my, pt);
       } finally {
          this.rendering = false;
@@ -3154,7 +3223,7 @@ public final class ItemListOverlay {
                   }
 
                   for (ItemListOverlay.Space s : p.spaces) {
-                     this.renderUnlockedBackground(g, s);
+                     this.renderFolderRegions(g, s);
                      ItemListOverlay.Hit h = s.scrolling() ? this.renderScrolling(g, s, mx, my) : this.renderGrid(g, s, mx, my);
                      if (h != null) {
                         hovered = h;
@@ -3227,7 +3296,7 @@ public final class ItemListOverlay {
                g.pose().pushPose();
                g.pose().translate(0.0F, 0.0F, 500.0F);
                if (draggedFolder != null) {
-                  drawFolder(g, mx - 8, my - 8, draggedFolder.color());
+                  drawFolderIcon(g, mx - 8, my - 8, draggedFolder.icon(), draggedFolder.color());
                } else {
                   g.renderItem(this.pressEntry.stack(), mx - 8, my - 8);
                }
@@ -3324,6 +3393,10 @@ public final class ItemListOverlay {
                         if (hoveredParent != null) {
                            lines.add(Component.translatable("tei.collapse.parent_hint").withStyle(ChatFormatting.DARK_GRAY));
                         }
+                     }
+
+                     if (dev.lorp.tei.client.MobIngredients.isMob(e.stack())) {
+                        lines.add(Component.translatable("tei.mob.loot_hint").withStyle(ChatFormatting.DARK_GRAY));
                      }
 
                      lines.addAll(dev.lorp.tei.client.TreeProgress.tooltip(e));
@@ -3530,6 +3603,7 @@ public final class ItemListOverlay {
             hit[0] = h;
          }
       });
+      this.renderFolderLines(g);
       this.flushEntries(g);
       return hit[0];
    }
@@ -3570,6 +3644,7 @@ public final class ItemListOverlay {
          }
       }
 
+      this.renderFolderLines(g);
       this.flushEntries(g);
       g.disableScissor();
       if (p.maxScroll() > 0) {
@@ -3620,27 +3695,29 @@ public final class ItemListOverlay {
       }
 
       Favorites.Folder inFolder = type == TeiConfig.SidebarType.FAVORITES ? childFolder(e) : null;
-      if (inFolder != null) {
-         g.fill(cx, cy, cx + 18, cy + 18, 0x40000000 | inFolder.color());
-      }
 
       Favorites.Folder folder = Favorites.folderOf(e);
       if (folder != null) {
-         if (Favorites.isExpanded(folder)) {
-            g.fill(cx, cy, cx + 18, cy + 18, 0x70000000 | folder.color());
+         boolean open = Favorites.isExpanded(folder);
+         ItemStack icon = shownIcon(folder.icon());
+         if (open) {
+            g.fill(cx, cy, cx + 18, cy + 18, FOLDER_OPEN | folder.color());
+         } else if (!icon.isEmpty()) {
+            g.fill(cx, cy, cx + 18, cy + 18, FOLDER_FILL | folder.color());
          }
 
          boolean named = TeiConfig.SHOW_FOLDER_NAMES.get();
-         drawFolder(g, x, named ? y - 2 : y, folder.color());
-         if (named) {
-            drawFolderLabel(g, folder, cx, cy);
+         if (icon.isEmpty()) {
+            drawFolder(g, x, named ? y - 2 : y, folder.color());
+         } else if (ModIngredientStacks.isCarrier(icon)) {
+            g.renderItem(icon, x, y);
+         } else {
+            this.batch.add(icon, x, y);
          }
 
          boolean overFolder = mx >= cx && mx < cx + 18 && my >= cy && my < cy + 18;
-         if (overFolder) {
-            g.fill(x, y, x + 16, y + 16, -2130706433);
-         }
-
+         this.deferEntry(icon, cx, cy, (open ? 128 : 64) | (overFolder ? 16 : 0) | (named ? 256 : 0));
+         this.ovEntries[this.ovCount - 1] = e;
          return overFolder ? new ItemListOverlay.Hit(s, i, e, kind, 1) : null;
       }
 
@@ -3739,6 +3816,18 @@ public final class ItemListOverlay {
             g.pose().pushPose();
             g.pose().translate(0.0F, 0.0F, 200.0F);
             g.drawString(Minecraft.getInstance().font, "+", x - 1, y - 2, -1, true);
+            g.pose().popPose();
+         }
+
+         if ((flags & 192) != 0) {
+            g.pose().pushPose();
+            g.pose().translate(0.0F, 0.0F, 200.0F);
+            Favorites.Folder named = (flags & 256) != 0 ? Favorites.folderOf(this.ovEntries[k]) : null;
+            if (named != null) {
+               drawFolderLabel(g, named, cx, cy);
+            }
+
+            drawFolderMark(g, cx, named != null ? cy - 12 : cy, (flags & 64) != 0);
             g.pose().popPose();
          }
 
@@ -4220,6 +4309,11 @@ public final class ItemListOverlay {
             }
 
             this.editor.unfocus();
+            Favorites.Entry picked = button == 0 && this.editor.picking() ? this.entryAt(mx, my) : null;
+            if (picked != null && Favorites.folderOf(picked.stack()) == null) {
+               this.editor.setIcon(picked.stack());
+               return true;
+            }
          }
 
          if (this.completionBox != null && !this.completions.isEmpty()) {

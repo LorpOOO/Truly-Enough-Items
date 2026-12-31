@@ -28,6 +28,30 @@ import org.jetbrains.annotations.Nullable;
 public final class NeoForgeClientPlatform implements ClientPlatform {
    private static final Map<ResourceLocation, ModelResourceLocation> STANDALONE = new ConcurrentHashMap<>();
 
+   private static final net.minecraft.world.item.TooltipFlag SEARCH_FLAG = new NeoForgeClientPlatform.SearchFlag();
+
+   @Override
+   public net.minecraft.world.item.TooltipFlag searchTooltipFlag() {
+      return SEARCH_FLAG;
+   }
+
+   private record SearchFlag() implements net.minecraft.world.item.TooltipFlag {
+      @Override
+      public boolean isAdvanced() {
+         return false;
+      }
+
+      @Override
+      public boolean isCreative() {
+         return false;
+      }
+
+      @Override
+      public boolean shouldDisplayAllInformation() {
+         return true;
+      }
+   }
+
    @Nullable
    @Override
    public TextureAtlasSprite fluidSprite(TeiFluidStack fluid) {

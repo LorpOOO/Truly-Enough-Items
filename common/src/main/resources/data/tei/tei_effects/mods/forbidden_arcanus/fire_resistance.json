@@ -1,0 +1,30 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "forbidden_arcanus"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:fire_resistance",
+  "providers": [
+    {
+      "item": "forbidden_arcanus:obsidian_skull"
+    },
+    {
+      "item": "forbidden_arcanus:cracked_obsidian_skull"
+    },
+    {
+      "item": "forbidden_arcanus:fragmented_obsidian_skull"
+    },
+    {
+      "item": "forbidden_arcanus:fading_obsidian_skull"
+    },
+    {
+      "item": "forbidden_arcanus:aurealic_obsidian_skull"
+    },
+    {
+      "item": "forbidden_arcanus:eternal_obsidian_skull"
+    }
+  ]
+}

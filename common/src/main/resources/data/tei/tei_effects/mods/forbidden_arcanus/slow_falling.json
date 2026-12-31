@@ -1,0 +1,15 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "forbidden_arcanus"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:slow_falling",
+  "providers": [
+    {
+      "item": "forbidden_arcanus:whirlwind_prism"
+    }
+  ]
+}

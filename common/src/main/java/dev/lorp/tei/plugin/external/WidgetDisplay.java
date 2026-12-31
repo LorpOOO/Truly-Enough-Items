@@ -537,6 +537,7 @@ final class WidgetDisplay implements TeiDisplay {
                }
             }
 
+            rememberTag(items, ing);
             boolean large = b.width() == 26 && b.height() == 26;
             boolean plain = onlyItems && !sw.tei$isCustom() && (large || b.width() == 18 && b.height() == 18) && isPlainSlotClass(sw.getClass());
             TeiSlot index = items.isEmpty() && note == null && role != TeiSlot.Role.CATALYST
@@ -591,11 +592,14 @@ final class WidgetDisplay implements TeiDisplay {
          }
       }
 
+      rememberTag(items, ing);
+      return items;
+   }
+
+   private static void rememberTag(List<ItemStack> items, EmiIngredient ing) {
       if (ing instanceof dev.emi.emi.api.stack.TagEmiIngredient t && t.key.registry() == net.minecraft.core.registries.Registries.ITEM) {
          dev.lorp.tei.client.TagTooltip.remember(items, (net.minecraft.tags.TagKey<net.minecraft.world.item.Item>)t.key);
       }
-
-      return items;
    }
 
    private static List<EmiStack> safeStacks(EmiIngredient ing) {
@@ -829,6 +833,31 @@ final class WidgetDisplay implements TeiDisplay {
       }
 
       return null;
+   }
+
+   @Nullable
+   @Override
+   public TeiSlot fluidSlotAt(int relX, int relY) {
+      List<TeiFluidStack> fluids = this.fluidsAt(relX, relY);
+      if (fluids == null || fluids.isEmpty()) {
+         return null;
+      }
+
+      List<ItemStack> stacks = new ArrayList<>(fluids.size());
+      for (TeiFluidStack f : fluids) {
+         if (!f.isEmpty()) {
+            stacks.add(dev.lorp.tei.client.FluidIngredients.stack(f.getFluid()));
+         }
+      }
+
+      boolean output = false;
+      for (Widget w : this.widgets) {
+         if (w instanceof SlotWidget sw && sw.getBounds().contains(relX, relY)) {
+            output = sw.getRecipe() != null;
+         }
+      }
+
+      return new TeiSlot(relX, relY, stacks, output ? TeiSlot.Role.OUTPUT : TeiSlot.Role.INPUT, false, 0, null, false);
    }
 
    @Override

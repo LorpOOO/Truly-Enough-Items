@@ -1,0 +1,15 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "artifacts"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:wither",
+  "providers": [
+    {
+      "item": "artifacts:withered_bracelet"
+    }
+  ]
+}

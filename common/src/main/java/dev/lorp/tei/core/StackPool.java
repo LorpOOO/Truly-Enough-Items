@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.RandomAccess;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 public final class StackPool {
    private static final ConcurrentHashMap<Key, ItemStack> POOL = new ConcurrentHashMap<>();
@@ -46,8 +47,9 @@ public final class StackPool {
          out[i] = intern(stacks.get(i));
       }
 
-      Interned made = new Interned(out);
-      Interned prev = LISTS.putIfAbsent(new ListKey(out), made);
+      Object mark = markOf.apply(stacks);
+      Interned made = new Interned(out, mark);
+      Interned prev = LISTS.putIfAbsent(new ListKey(out, mark), made);
       return prev != null ? prev : made;
    }
 
@@ -66,14 +68,15 @@ public final class StackPool {
       return LISTS.size();
    }
 
-   public static volatile java.util.function.BiConsumer<List<ItemStack>, List<ItemStack>> carry = (from, to) -> {
-   };
+   public static volatile java.util.function.Function<List<ItemStack>, Object> markOf = stacks -> null;
 
-   public static void carryOver(List<ItemStack> from, List<ItemStack> to) {
-      try {
-         carry.accept(from, to);
-      } catch (Throwable ignored) {
-      }
+   public static boolean interned(List<ItemStack> stacks) {
+      return stacks instanceof Interned;
+   }
+
+   @Nullable
+   public static Object mark(List<ItemStack> stacks) {
+      return stacks instanceof Interned i ? i.mark : null;
    }
 
    public static int size() {
@@ -88,11 +91,14 @@ public final class StackPool {
 
    private static final class ListKey {
       private final ItemStack[] stacks;
+      @Nullable
+      private final Object mark;
       private final int hash;
 
-      ListKey(ItemStack[] stacks) {
+      ListKey(ItemStack[] stacks, @Nullable Object mark) {
          this.stacks = stacks;
-         int h = 1;
+         this.mark = mark;
+         int h = 31 + java.util.Objects.hashCode(mark);
          for (ItemStack s : stacks) {
             h = 31 * h + System.identityHashCode(s);
          }
@@ -107,7 +113,7 @@ public final class StackPool {
 
       @Override
       public boolean equals(Object o) {
-         if (!(o instanceof ListKey k) || k.hash != this.hash || k.stacks.length != this.stacks.length) {
+         if (!(o instanceof ListKey k) || k.hash != this.hash || k.stacks.length != this.stacks.length || !java.util.Objects.equals(k.mark, this.mark)) {
             return false;
          }
 
@@ -142,11 +148,14 @@ public final class StackPool {
    }
 
    static final class Interned extends AbstractList<ItemStack> implements RandomAccess {
-      static final Interned EMPTY = new Interned(new ItemStack[0]);
+      static final Interned EMPTY = new Interned(new ItemStack[0], null);
       private final ItemStack[] stacks;
+      @Nullable
+      private final Object mark;
 
-      Interned(ItemStack[] stacks) {
+      Interned(ItemStack[] stacks, @Nullable Object mark) {
          this.stacks = stacks;
+         this.mark = mark;
       }
 
       @Override

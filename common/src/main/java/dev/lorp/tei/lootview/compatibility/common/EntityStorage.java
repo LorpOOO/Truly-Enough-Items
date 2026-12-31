@@ -14,6 +14,7 @@ public class EntityStorage {
 
    public static void onUnloadLevel() {
       ENTITIES.clear();
+      dev.lorp.tei.client.MobIngredients.clear();
    }
 
    public static Entity getEntity(ICommonUtils utils, EntityType<?> type, Level level, ResourceLocation variant) {

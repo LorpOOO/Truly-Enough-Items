@@ -309,6 +309,7 @@ public final class TeiConfigScreen extends Screen {
       this.intRow("ui.smooth_scroll_rate", TeiConfig.SMOOTH_SCROLL_RATE, 1, 90);
       this.enumRow("ui.bookmark_add_position", TeiConfig.BOOKMARK_ADD_POSITION);
       this.bool("ui.show_folder_names", TeiConfig.SHOW_FOLDER_NAMES);
+      this.bool("ui.show_mobs", TeiConfig.SHOW_MOBS);
       this.add(new TeiConfigScreen.IdListRow(name("ui.craftables_categories"), tip("ui.craftables_categories"), TeiConfig.CRAFTABLES_CATEGORIES));
       this.bool("ui.cheat_to_hotbar", TeiConfig.CHEAT_TO_HOTBAR);
       this.bool("ui.show_search_aliases", TeiConfig.SHOW_SEARCH_ALIASES);

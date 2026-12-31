@@ -52,13 +52,13 @@ public final class CatalogFluids {
    static TeiFluidStack displayed(CatalogLayout.Slot s) {
       TagKey<Fluid> tag = TagTooltip.findFluid(s.fluids);
       if (tag != null) {
-         return TagTooltip.gridFluids(s.fluids).getFirst();
+         return TagTooltip.rotating(tag, TagTooltip.gridFluids(s.fluids), dev.lorp.tei.client.CycleClock.seconds());
       } else {
          List<TagTooltip.Entry> list = TagTooltip.fluidList(s.fluids);
          if (list != null) {
             TagTooltip.Entry cur = TagTooltip.current(list);
             if (!cur.fluids().isEmpty()) {
-               return cur.fluids().getFirst();
+               return TagTooltip.rotating(cur.tag(), cur.fluids(), TagTooltip.turn(list));
             }
          }
 

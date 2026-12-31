@@ -519,51 +519,79 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       return out;
    }
 
-   public static List<java.util.Map<String, String>> anvilEnchantEntries(RegistryAccess access) {
-      List<java.util.Map<String, String>> out = new ArrayList<>();
-      List<Holder.Reference<Enchantment>> enchantments = access.registryOrThrow(Registries.ENCHANTMENT).holders().toList();
-      for (Item item : BuiltInRegistries.ITEM) {
-         ItemStack base = new ItemStack(item);
-         if (base.isEmpty() || item == Items.BOOK || item == Items.ENCHANTED_BOOK || !base.isEnchantable()) {
-            continue;
-         }
+   private record AnvilBook(Holder.Reference<Enchantment> enchantment, String id, int level, ItemStack stack) {
+   }
 
-         String id = BuiltInRegistries.ITEM.getKey(item).toString();
-         com.google.gson.JsonArray books = new com.google.gson.JsonArray();
-         com.google.gson.JsonArray results = new com.google.gson.JsonArray();
-         for (Holder.Reference<Enchantment> e : enchantments) {
-            try {
-               if (!e.value().canEnchant(base)) {
-                  continue;
-               }
+   private static List<ExtraVanillaPlugin.AnvilBook> anvilBooks(RegistryAccess access) {
+      List<ExtraVanillaPlugin.AnvilBook> out = new ArrayList<>();
+      access.registryOrThrow(Registries.ENCHANTMENT).holders().forEach(e -> {
+         int max = e.value().getMaxLevel();
+         out.add(
+            new ExtraVanillaPlugin.AnvilBook(e, e.key().location().toString(), max, EnchantedBookItem.createForEnchantment(new EnchantmentInstance(e, max)))
+         );
+      });
+      return out;
+   }
 
-               String eid = e.key().location().toString();
-               int max = e.value().getMaxLevel();
-               com.google.gson.JsonObject book = new com.google.gson.JsonObject();
-               book.addProperty("item", "minecraft:enchanted_book");
-               com.google.gson.JsonObject stored = new com.google.gson.JsonObject();
-               stored.addProperty(eid, max);
-               book.add("stored_enchantments", stored);
-               books.add(book);
-               com.google.gson.JsonObject res = new com.google.gson.JsonObject();
-               res.addProperty("item", id);
-               com.google.gson.JsonObject ench = new com.google.gson.JsonObject();
-               ench.addProperty(eid, max);
-               res.add("enchantments", ench);
-               results.add(res);
-            } catch (Throwable ignored) {
+   private static List<ExtraVanillaPlugin.AnvilBook> accepted(ItemStack base, List<ExtraVanillaPlugin.AnvilBook> books) {
+      List<ExtraVanillaPlugin.AnvilBook> out = new ArrayList<>();
+      for (ExtraVanillaPlugin.AnvilBook b : books) {
+         try {
+            if (dev.lorp.tei.platform.Services.PLATFORM.anvilAccepts(base, b.enchantment(), b.stack())) {
+               out.add(b);
             }
-         }
-
-         if (!books.isEmpty()) {
-            out.add(java.util.Map.of("key", id, "item", id, "books", books.toString(), "results", results.toString()));
+         } catch (Throwable ignored) {
          }
       }
 
       return out;
    }
 
+   private static boolean anvilEnchantable(Item item, ItemStack base) {
+      return !base.isEmpty() && item != Items.BOOK && item != Items.ENCHANTED_BOOK && base.isEnchantable();
+   }
+
+   private static String joined(List<ExtraVanillaPlugin.AnvilBook> books, java.util.function.Function<ExtraVanillaPlugin.AnvilBook, String> text) {
+      return books.stream().map(text).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+   }
+
+   public static List<java.util.Map<String, String>> anvilEnchantEntries(RegistryAccess access) {
+      List<java.util.Map<String, String>> out = new ArrayList<>();
+      List<ExtraVanillaPlugin.AnvilBook> all = anvilBooks(access);
+      java.util.Map<List<ExtraVanillaPlugin.AnvilBook>, String[]> shared = new java.util.HashMap<>();
+      for (Item item : BuiltInRegistries.ITEM) {
+         ItemStack base = new ItemStack(item);
+         if (!anvilEnchantable(item, base)) {
+            continue;
+         }
+
+         List<ExtraVanillaPlugin.AnvilBook> books = accepted(base, all);
+         if (books.isEmpty()) {
+            continue;
+         }
+
+         String id = BuiltInRegistries.ITEM.getKey(item).toString();
+         String[] same = shared.computeIfAbsent(
+            books,
+            k -> new String[]{
+               joined(k, b -> "{\"item\":\"minecraft:enchanted_book\",\"stored_enchantments\":{\"" + b.id() + "\":" + b.level() + "}}"),
+               k.stream().map(ExtraVanillaPlugin.AnvilBook::id).collect(java.util.stream.Collectors.joining(","))
+            }
+         );
+         String results = joined(books, b -> "{\"item\":\"" + id + "\",\"enchantments\":{\"" + b.id() + "\":" + b.level() + "}}");
+         out.add(java.util.Map.of("key", id, "item", id, "books", same[0], "results", results, "rows", same[1]));
+      }
+
+      return out;
+   }
+
    private static SimpleDisplay twoPlusOne(TeiCategory cat, ResourceLocation id, List<ItemStack> a, List<ItemStack> b, List<ItemStack> out) {
+      return twoPlusOne(cat, id, a, b, out, List.of());
+   }
+
+   private static SimpleDisplay twoPlusOne(
+      TeiCategory cat, ResourceLocation id, List<ItemStack> a, List<ItemStack> b, List<ItemStack> out, List<String> rows
+   ) {
       return new ExtraVanillaPlugin.Info(
          SimpleDisplay.builder(cat, id)
             .slot(TeiSlot.input(0, 0, a))
@@ -573,6 +601,7 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
                TeiDraw.plus(g, x + 27, y + 3);
                TeiDraw.emptyArrow(g, x + 75, y + 1);
             })
+            .rows(rows)
       );
    }
 
@@ -608,7 +637,7 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
       r.addDisplays(out);
    }
 
-   private static SimpleDisplay grind(ResourceLocation id, List<ItemStack> top, List<ItemStack> bottom, List<ItemStack> out) {
+   public static SimpleDisplay grind(ResourceLocation id, List<ItemStack> top, List<ItemStack> bottom, List<ItemStack> out) {
       return new ExtraVanillaPlugin.Info(
          SimpleDisplay.builder(GRINDSTONE, id)
             .background((g, x, y) -> TeiDraw.tex(g, GRINDSTONE_TEX, x, y, 116, 56, 30, 15, 116, 56))
@@ -1012,8 +1041,6 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
 
    private static void anvilExtra(TeiRegistry r, RegistryAccess access, List<Item> damageable) {
       List<SimpleDisplay> out = new ArrayList<>();
-      List<Holder.Reference<Enchantment>> enchantments = access.registryOrThrow(Registries.ENCHANTMENT).holders().toList();
-
       boolean anvilData = dev.lorp.tei.api.TeiMenus.replaced(ANVIL);
       for (Item tool : anvilData ? List.<Item>of() : damageable) {
          out.add(
@@ -1027,39 +1054,41 @@ public final class ExtraVanillaPlugin implements ITeiPlugin {
          );
       }
 
-      for (Item item : BuiltInRegistries.ITEM) {
-         ItemStack base = new ItemStack(item);
-         if (base.isEmpty() || item == Items.BOOK || item == Items.ENCHANTED_BOOK || !base.isEnchantable()) {
-            continue;
-         }
+      boolean grindstoneData = dev.lorp.tei.api.TeiMenus.replaced(GRINDSTONE);
+      if (!anvilData || !grindstoneData) {
+         List<ExtraVanillaPlugin.AnvilBook> all = anvilBooks(access);
+         for (Item item : BuiltInRegistries.ITEM) {
+            ItemStack base = new ItemStack(item);
+            if (!anvilEnchantable(item, base)) {
+               continue;
+            }
 
-         List<ItemStack> books = new ArrayList<>();
-         List<ItemStack> results = new ArrayList<>();
+            List<ExtraVanillaPlugin.AnvilBook> books = accepted(base, all);
+            if (books.isEmpty()) {
+               continue;
+            }
 
-         for (Holder.Reference<Enchantment> e : enchantments) {
-            try {
-               if (!e.value().canEnchant(base)) {
-                  continue;
-               }
-
-               int max = e.value().getMaxLevel();
-               books.add(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(e, max)));
+            List<ItemStack> results = books.stream().map(b -> {
                ItemStack res = base.copy();
-               res.enchant(e, max);
-               results.add(res);
-            } catch (Throwable ignored) {
-            }
-         }
-
-         if (!books.isEmpty()) {
+               res.enchant(b.enchantment(), b.level());
+               return res;
+            }).toList();
             if (!anvilData) {
-               out.add(twoPlusOne(ANVIL, TrulyEnoughItems.id("anvil/enchant/" + path(item)), List.of(base), books, results));
+               out.add(
+                  twoPlusOne(
+                     ANVIL,
+                     TrulyEnoughItems.id("anvil/enchant/" + path(item)),
+                     List.of(base),
+                     books.stream().map(ExtraVanillaPlugin.AnvilBook::stack).toList(),
+                     results,
+                     books.stream().map(b -> b.id().replace(':', '/')).toList()
+                  )
+               );
             }
 
-            if (!dev.lorp.tei.api.TeiMenus.replaced(GRINDSTONE)) {
+            if (!grindstoneData) {
                out.add(grind(TrulyEnoughItems.id("grindstone/disenchant_item/" + path(item)), results, List.of(), List.of(base)));
             }
-
          }
       }
 

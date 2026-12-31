@@ -91,6 +91,13 @@ public final class EffectIngredients {
    }
 
    @Nullable
+   public static boolean isEffect(ItemStack stack) {
+      dev.lorp.tei.client.ModIngredientStacks.Entry e = stack.is(dev.lorp.tei.client.ModIngredientStacks.CARRIER)
+         ? dev.lorp.tei.client.ModIngredientStacks.entry(stack)
+         : null;
+      return e != null && TYPE_ID.equals(e.typeId());
+   }
+
    public static Component description(Holder<MobEffect> effect) {
       String key = ((MobEffect)effect.value()).getDescriptionId() + ".description";
       if (Language.getInstance().has(key)) {

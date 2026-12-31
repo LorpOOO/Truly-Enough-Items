@@ -1,5 +1,9 @@
 package dev.lorp.tei.lootview.plugin.glm;
 
+import dev.lorp.tei.lootview.plugin.common.NodeUtils;
+import dev.lorp.tei.lootview.language.Lang;
+import dev.lorp.tei.lootview.core.tooltip.TooltipNode;
+import java.util.function.Predicate;
 import com.mojang.logging.LogUtils;
 import dev.lorp.tei.lootview.core.language.CoreLang;
 import dev.lorp.tei.lootview.core.tooltip.TooltipBuilder;
@@ -211,31 +215,136 @@ public class GlobalLootModifierUtils {
    public static Optional<ILootModifier<?>> getMissingGlobalLootModifier(
       IServerUtils utils, IGlobalLootModifierWrapper modifier, ILootTableIdConditionPredicate predicate
    ) {
-      return modifier.isLootModifier() ? getLootModifier(modifier.getConditions(), conditions -> {
-         try {
-            TooltipBuilder tooltip = utils.getValueTooltip(utils, modifier.getName());
-            com.google.gson.JsonElement json = modifier.serialize();
-            tooltip.add(TooltipUtils.getJsonTooltip(utils, json));
-            return List.of(
-               new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltip.build(CoreLang.Utils.AUTO_DETECTED), itemsIn(json)))
-            );
-         } catch (Throwable var5) {
-            if (utils.getConfiguration().logMoreStatistics) {
-               LOGGER.warn("Failed to get GLM info from serialized data for {}", modifier.getName(), var5);
+      if (!modifier.isLootModifier()) {
+         return Optional.empty();
+      }
+
+      List<LootItemCondition> all = modifier.getConditions();
+      java.util.Set<ResourceLocation> own = new java.util.HashSet<>();
+      targets(all, predicate, own);
+      Optional<ILootModifier<?>> known = getLootModifier(all, conditions -> operations(utils, modifier, conditions, own), predicate);
+      if (known.isPresent()) {
+         return known;
+      }
+
+      try {
+         com.google.gson.JsonElement json = modifier.serialize();
+         java.util.Set<ResourceLocation> listed = listedTargets(json);
+         return listed.isEmpty() || itemsIn(json).isEmpty() ? Optional.empty() : Optional.of(new ILootModifier<ResourceLocation>() {
+            public boolean predicate(ResourceLocation value) {
+               return listed.contains(value);
             }
 
-            TooltipBuilder tooltipx = TooltipBuilder.array(b -> {
-               TooltipBuilder fieldsTooltip = utils.getValueTooltip(utils, modifier.getName());
-               TooltipUtils.addObjectFields(utils, fieldsTooltip, modifier, modifier.getLootModifierClass());
-               b.add(fieldsTooltip.build(CoreLang.Utils.AUTO_DETECTED));
-               b.add(utils.getValueTooltip(utils, conditions));
-            });
-            return List.of(new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltipx.build())));
-         }
-      }, predicate) : Optional.empty();
+            @NotNull
+            @Override
+            public List<IOperation> getOperations() {
+               return operations(utils, modifier, all, listed);
+            }
+
+            @NotNull
+            @Override
+            public ILootModifier.IType<ResourceLocation> getType() {
+               return ILootModifier.IType.LOOT_TABLE;
+            }
+         });
+      } catch (Throwable t) {
+         return Optional.empty();
+      }
    }
 
-   static List<net.minecraft.world.item.Item> itemsIn(com.google.gson.JsonElement json) {
+   private static void targets(List<LootItemCondition> conditions, ILootTableIdConditionPredicate predicate, java.util.Set<ResourceLocation> out) {
+      for (LootItemCondition c : conditions) {
+         if (predicate.isLootTableIdCondition(c)) {
+            out.add(predicate.getTargetLootTableId(c));
+         } else if (c instanceof AnyOfCondition any) {
+            targets(any.terms, predicate, out);
+         }
+      }
+   }
+
+   private static java.util.Set<ResourceLocation> listedTargets(com.google.gson.JsonElement json) {
+      java.util.Set<ResourceLocation> out = new java.util.HashSet<>();
+      if (json.isJsonObject() && json.getAsJsonObject().get("loot_tables") instanceof com.google.gson.JsonArray tables) {
+         for (com.google.gson.JsonElement e : tables) {
+            ResourceLocation id = e.isJsonPrimitive() ? ResourceLocation.tryParse(e.getAsString()) : null;
+            if (id != null) {
+               out.add(id);
+            }
+         }
+      }
+
+      return out;
+   }
+
+   private static List<IOperation> operations(
+      IServerUtils utils, IGlobalLootModifierWrapper modifier, List<LootItemCondition> conditions, java.util.Set<ResourceLocation> targets
+   ) {
+      try {
+         com.google.gson.JsonElement json = modifier.serialize();
+         List<ResourceLocation> tables = tablesIn(utils, json, targets);
+         if (!tables.isEmpty()) {
+            TooltipNode tooltip = TooltipBuilder.array(b -> b.add(TooltipBuilder.keyOnly(Lang.Group.ALL)).add(utils.getValueTooltip(utils, conditions))).build();
+            return tables.stream()
+               .<IOperation>map(t -> new IOperation.AddOperation(i -> true, NodeUtils.getReferenceNode(utils, t, conditions, tooltip)))
+               .toList();
+         }
+
+         TooltipBuilder tooltip = utils.getValueTooltip(utils, modifier.getName());
+         tooltip.add(TooltipUtils.getJsonTooltip(utils, json));
+         return List.of(new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltip.build(CoreLang.Utils.AUTO_DETECTED), itemsIn(json))));
+      } catch (Throwable var5) {
+         if (utils.getConfiguration().logMoreStatistics) {
+            LOGGER.warn("Failed to get GLM info from serialized data for {}", modifier.getName(), var5);
+         }
+
+         TooltipBuilder tooltipx = TooltipBuilder.array(b -> {
+            TooltipBuilder fieldsTooltip = utils.getValueTooltip(utils, modifier.getName());
+            TooltipUtils.addObjectFields(utils, fieldsTooltip, modifier, modifier.getLootModifierClass());
+            b.add(fieldsTooltip.build(CoreLang.Utils.AUTO_DETECTED));
+            b.add(utils.getValueTooltip(utils, conditions));
+         });
+         return List.of(new IOperation.AddOperation(i -> true, new GlobalLootModifierNode(tooltipx.build())));
+      }
+   }
+
+   public static List<ResourceLocation> tablesIn(IServerUtils utils, com.google.gson.JsonElement json, java.util.Set<ResourceLocation> except) {
+      if (!(utils instanceof dev.lorp.tei.lootview.manager.LootServerRegistry registry)) {
+         return List.of();
+      }
+
+      java.util.LinkedHashSet<ResourceLocation> out = new java.util.LinkedHashSet<>();
+      collectTables(registry::hasLootTable, "", json, out, 0);
+      out.removeAll(except);
+      return List.copyOf(out);
+   }
+
+   static void collectTables(
+      Predicate<ResourceLocation> isTable, String key, com.google.gson.JsonElement e, java.util.Set<ResourceLocation> out, int depth
+   ) {
+      if (e == null || depth > 16) {
+         return;
+      }
+
+      if (e.isJsonObject()) {
+         for (java.util.Map.Entry<String, com.google.gson.JsonElement> en : e.getAsJsonObject().entrySet()) {
+            String k = en.getKey().toLowerCase(java.util.Locale.ROOT);
+            if (!k.equals("conditions") && !k.equals("functions") && !k.equals("type") && !k.contains("into") && !k.contains("target") && !k.contains("predicate")) {
+               collectTables(isTable, k, en.getValue(), out, depth + 1);
+            }
+         }
+      } else if (e.isJsonArray()) {
+         for (com.google.gson.JsonElement c : e.getAsJsonArray()) {
+            collectTables(isTable, key, c, out, depth + 1);
+         }
+      } else if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+         ResourceLocation id = ResourceLocation.tryParse(e.getAsString());
+         if (id != null && isTable.test(id) && (key.contains("table") || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id))) {
+            out.add(id);
+         }
+      }
+   }
+
+   public static List<net.minecraft.world.item.Item> itemsIn(com.google.gson.JsonElement json) {
       java.util.LinkedHashSet<net.minecraft.world.item.Item> out = new java.util.LinkedHashSet<>();
       collectItems(json, out, 0);
       return List.copyOf(out).subList(0, Math.min(out.size(), 27));
@@ -249,7 +358,7 @@ public class GlobalLootModifierUtils {
       if (e.isJsonObject()) {
          for (java.util.Map.Entry<String, com.google.gson.JsonElement> en : e.getAsJsonObject().entrySet()) {
             String k = en.getKey();
-            if (!k.equals("conditions") && !k.equals("type") && !k.endsWith("predicate") && !k.endsWith("predicates")) {
+            if (!k.equals("conditions") && !k.equals("functions") && !k.equals("loot_tables") && !k.equals("type") && !k.endsWith("predicate") && !k.endsWith("predicates")) {
                collectItems(en.getValue(), out, depth + 1);
             }
          }

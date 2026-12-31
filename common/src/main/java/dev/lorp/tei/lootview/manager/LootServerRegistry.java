@@ -118,6 +118,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    private final List<Function<IServerUtils, List<ILootModifier<?>>>> lootModifierGetters = new LinkedList<>();
    private final List<ILootModifier<?>> lootModifierMap = new LinkedList<>();
    private final LootContext lootContext;
+   private final Map<LootItemCondition, Float> measuredChances = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
 
    public LootServerRegistry(LootCommonRegistry utils, Level level, Provider registries) {
       super(utils, level, registries);
@@ -138,7 +139,12 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
       this.lootTableMap.put(resourceLocation, lootTable);
    }
 
+   public boolean hasLootTable(ResourceLocation table) {
+      return this.lootTableMap.containsKey(table);
+   }
+
    public void clearLootTables() {
+      this.measuredChances.clear();
       this.lootTableMap.clear();
       this.hitMap.clear();
       this.addedByModifiers.clear();
@@ -250,7 +256,7 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
    public <T extends LootPoolEntryContainer> IServerRegistry.EntryFactory<T> getEntryFactory(IServerUtils utils, T type) {
       return (IServerRegistry.EntryFactory<T>)this.entryFactories
          .get(type.getClass())
-         .orElseGet(() -> (u, e, c, s, f, o) -> new MissingNode(MissingTooltipUtils.getMissingEntryTooltip(u, e).build()));
+         .orElseGet(() -> dev.lorp.tei.lootview.plugin.server.UnknownEntries::node);
    }
 
    @NotNull
@@ -328,7 +334,16 @@ public class LootServerRegistry extends CoreServerRegistry<LootViewConfig, LootC
 
    @Override
    public <T extends LootItemCondition> void applyChanceModifier(IServerUtils utils, T condition, EnchantedRanges chance) {
-      this.chanceModifiers.get(condition.getClass()).ifPresent(m -> m.accept(utils, condition, chance));
+      this.chanceModifiers.get(condition.getClass()).ifPresentOrElse(m -> m.accept(utils, condition, chance), () -> {
+         if (!dev.lorp.tei.lootview.plugin.server.ChanceProbe.custom(condition)) {
+            return;
+         }
+
+         float measured = this.measuredChances.computeIfAbsent(condition, dev.lorp.tei.lootview.plugin.server.ChanceProbe::measure);
+         if (measured != 1.0F) {
+            chance.modifyAllEntries(range -> range.multiply(measured));
+         }
+      });
    }
 
    @NotNull

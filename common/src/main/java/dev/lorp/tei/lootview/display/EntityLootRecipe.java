@@ -11,6 +11,7 @@ import dev.lorp.tei.lootview.manager.PluginManager;
 import dev.lorp.tei.lootview.platform.Services;
 import dev.lorp.tei.lootview.plugin.client.widget.LootTableWidget;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
+import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.Bounds;
 import dev.emi.emi.api.widget.SlotWidget;
@@ -45,6 +46,13 @@ public class EntityLootRecipe extends BaseLootRecipe {
    }
 
    @Override
+   public List<EmiIngredient> getCatalysts() {
+      List<EmiIngredient> out = new java.util.ArrayList<>(super.getCatalysts());
+      out.add(EmiStack.of(dev.lorp.tei.client.MobIngredients.stack(this.entityType)));
+      return out;
+   }
+
+   @Override
    public int getDisplayHeight() {
       return 48 + this.getItemsHeight();
    }
@@ -75,7 +83,9 @@ public class EntityLootRecipe extends BaseLootRecipe {
                      Entity entity = EntityStorage.getEntity(
                         PluginManager.getInstance().commonRegistry, EntityLootRecipe.this.entityType, level, EntityLootRecipe.this.variant
                      );
-                     GenericUtils.renderEntity(entity, this.rect, widgetHolder.getWidth(), guiGraphics, mouseX, mouseY);
+                     dev.lorp.tei.client.MobIngredients.withoutHitboxes(
+                        () -> GenericUtils.renderEntity(entity, this.rect, widgetHolder.getWidth(), guiGraphics, mouseX, mouseY)
+                     );
                   }
                }
             }

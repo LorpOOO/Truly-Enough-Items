@@ -1119,7 +1119,7 @@ public final class RecipeTreeScreen extends Screen {
          if (hover.node != null && hover.node.part != null && hover.node.part.alts().size() > 1) {
             List<Object> alts = hover.node.part.alts();
             lines.add(
-               Component.translatable("tei.tree.tag_pick", alts.indexOf(hover.node.item) + 1, alts.size()).withStyle(ChatFormatting.LIGHT_PURPLE)
+               Component.translatable(isTag(alts) ? "tei.tree.tag_pick" : "tei.tree.alt_pick", alts.indexOf(hover.node.item) + 1, alts.size()).withStyle(ChatFormatting.LIGHT_PURPLE)
             );
          }
 
@@ -1603,7 +1603,10 @@ public final class RecipeTreeScreen extends Screen {
       if (n != null && n.part != null && n.part.kept() || n == null && item != null && this.kept.containsKey(item)) {
          dev.lorp.tei.core.Reuse reuse = this.wearing.get(item);
          lines.add(
-            (reuse != null ? Component.translatable("tei.tree.wears", reuse.uses(0)) : Component.translatable("tei.tree.kept")).withStyle(ChatFormatting.GRAY)
+            (reuse == dev.lorp.tei.core.Reuse.FUEL
+                  ? Component.translatable("tei.tree.fuel")
+                  : reuse != null ? Component.translatable("tei.tree.wears", reuse.uses(0)) : Component.translatable("tei.tree.kept"))
+               .withStyle(ChatFormatting.GRAY)
          );
       }
 
@@ -1944,5 +1947,18 @@ public final class RecipeTreeScreen extends Screen {
             this.nodes.add(n);
          }
       }
+   }
+
+   private static boolean isTag(List<Object> alts) {
+      Set<net.minecraft.world.item.Item> items = new java.util.HashSet<>();
+      for (Object o : alts) {
+         if (!(o instanceof net.minecraft.world.item.Item item)) {
+            return false;
+         }
+
+         items.add(item);
+      }
+
+      return dev.lorp.tei.client.TeiTags.exactItems(items) != null;
    }
 }

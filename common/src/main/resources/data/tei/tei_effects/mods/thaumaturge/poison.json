@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:poison",
+  "mobs": [
+    "thaumaturge:pech"
+  ]
+}

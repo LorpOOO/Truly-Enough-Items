@@ -733,7 +733,7 @@ public final class TeiGroups {
 
                      if (family != null) {
                         members.get(family.id()).add(id);
-                     } else if (counts.getOrDefault(sx.getItem(), 0) > 1) {
+                     } else if (counts.getOrDefault(sx.getItem(), 0) > 1 && !data.removed.contains(BuiltInRegistries.ITEM.getKey(sx.getItem()))) {
                         variants.add(id);
                      }
                      break;

@@ -1,0 +1,33 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "thaumaturge:flux_taint",
+  "providers": [
+    {
+      "item": "thaumaturge:bottle_taint"
+    },
+    {
+      "item": "thaumaturge:taint_fibre"
+    },
+    {
+      "item": "thaumaturge:taint_crust"
+    },
+    {
+      "item": "thaumaturge:taint_soil"
+    },
+    {
+      "item": "thaumaturge:taint_rock"
+    },
+    {
+      "item": "thaumaturge:taint_geyser"
+    }
+  ],
+  "mobs": [
+    "#thaumaturge:tainted"
+  ]
+}

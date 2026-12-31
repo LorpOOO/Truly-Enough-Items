@@ -27,7 +27,7 @@ public final class EffectNetwork {
 
    private static void register() {
       Net.toClient(
-         EffectNetwork.EffectSyncPayload.TYPE, EffectNetwork.EffectSyncPayload.CODEC, "2", (payload, ctx) -> ctx.enqueueWork(() -> EffectData.receive(payload))
+         EffectNetwork.EffectSyncPayload.TYPE, EffectNetwork.EffectSyncPayload.CODEC, "3", (payload, ctx) -> ctx.enqueueWork(() -> EffectData.receive(payload))
       );
    }
 

@@ -52,14 +52,7 @@ public final class ScreenTooltips {
             writeStack(g, stack);
 
             try {
-               List<ClientTooltipComponent> l = lines;
-               ClientTooltipComponent craft = dev.lorp.tei.client.gui.ItemListOverlay.INSTANCE.showCraftTooltip();
-               if (craft != null) {
-                  l = new java.util.ArrayList<>(l);
-                  l.add(craft);
-               }
-
-               invoker.tei$renderTooltip(font, l, x, y, positioner);
+               invoker.tei$renderTooltip(font, lines, x, y, positioner);
             } finally {
                writeStack(g, ItemStack.EMPTY);
                g.pose().popPose();

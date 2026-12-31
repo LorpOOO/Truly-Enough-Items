@@ -1,0 +1,10 @@
+{
+  "category": [
+    "create:mixing",
+    "create:automatic_shapeless",
+    "create:automatic_brewing",
+    "create:packing",
+    "create:automatic_packing"
+  ],
+  "catalysts": "fuel"
+}

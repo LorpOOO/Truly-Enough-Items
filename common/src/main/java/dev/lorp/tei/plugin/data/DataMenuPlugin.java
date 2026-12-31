@@ -37,6 +37,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 public final class DataMenuPlugin implements ITeiPlugin {
    private static volatile Set<ResourceLocation> covered = Set.of();
    private static final Map<String, List<Map<String, String>>> ENTRY_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final Map<String, List<ItemStack>> STACK_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
    public static boolean covers(ResourceLocation recipeType) {
       return covered.contains(recipeType);
@@ -72,10 +73,12 @@ public final class DataMenuPlugin implements ITeiPlugin {
    @Override
    public void register(TeiRegistry r) {
       ENTRY_CACHE.clear();
+      STACK_CACHE.clear();
       try {
          this.registerAll(r);
       } finally {
          ENTRY_CACHE.clear();
+         STACK_CACHE.clear();
       }
    }
 
@@ -198,6 +201,7 @@ public final class DataMenuPlugin implements ITeiPlugin {
    }
 
    private static void forEach(TeiMenus.Menu m, TeiCategory cat, List<SimpleDisplay> out, RegistryAccess access) {
+      Map<String, List<String>> rowKeys = new java.util.HashMap<>();
       for (Map<String, String> entry : ENTRY_CACHE.computeIfAbsent(m.forEach(), k -> entries(k, access))) {
          try {
             String key = entry.getOrDefault("key", String.valueOf(out.size())).replace(':', '/');
@@ -215,10 +219,18 @@ public final class DataMenuPlugin implements ITeiPlugin {
             slots.forEach(b::slot);
             size(b, m, null, null, slots);
             layers(b, m, values);
+            if (m.split() != null) {
+               b.rows(rowKeys.computeIfAbsent(TeiMenus.resolve(m.split(), values), DataMenuPlugin::rowKeys));
+            }
+
             out.add(b.build());
          } catch (Throwable ignored) {
          }
       }
+   }
+
+   private static List<String> rowKeys(String keys) {
+      return List.copyOf(Arrays.stream(keys.split(",")).map(k -> k.trim().replace(':', '/')).toList());
    }
 
    private static List<Map<String, String>> entries(String source, RegistryAccess access) {
@@ -508,7 +520,7 @@ public final class DataMenuPlugin implements ITeiPlugin {
       if (source.startsWith("ingredient:")) {
          try {
             int i = Integer.parseInt(source.substring("ingredient:".length()));
-            return i >= 0 && i < ings.size() ? Arrays.stream(ings.get(i).getItems()).map(ItemStack::copy).toList() : List.of();
+            return i >= 0 && i < ings.size() ? dev.lorp.tei.plugin.vanilla.VanillaPlugin.stacks(ings.get(i)) : List.of();
          } catch (NumberFormatException ignored) {
             return List.of();
          }
@@ -518,10 +530,17 @@ public final class DataMenuPlugin implements ITeiPlugin {
          return List.of();
       }
 
-      String resolved = TeiMenus.resolve(source, values).trim();
+      String whole = source.startsWith("{") && source.indexOf('}') == source.length() - 1 ? values.apply(source.substring(1, source.length() - 1)) : null;
+      String resolved = whole != null ? whole : TeiMenus.resolve(source, values).trim();
       if (resolved.startsWith("[") || resolved.startsWith("{")) {
          try {
-            return TeiMenus.stacks(com.google.gson.JsonParser.parseString(resolved));
+            List<ItemStack> known = STACK_CACHE.get(resolved);
+            if (known == null) {
+               known = List.copyOf(TeiMenus.stacks(com.google.gson.JsonParser.parseString(resolved)));
+               STACK_CACHE.put(resolved, known);
+            }
+
+            return known;
          } catch (Exception ignored) {
          }
       }

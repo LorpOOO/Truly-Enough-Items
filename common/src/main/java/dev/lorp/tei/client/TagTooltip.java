@@ -58,7 +58,17 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
       FLUID_LIST_CACHE.clear();
    }
 
+   @Nullable
+   public static TagKey<Item> tagOf(@Nullable net.minecraft.world.item.crafting.Ingredient ingredient) {
+      net.minecraft.world.item.crafting.Ingredient.Value[] values = ingredient == null ? null : ingredient.values;
+      return values != null && values.length == 1 && values[0] instanceof net.minecraft.world.item.crafting.Ingredient.TagValue tv ? tv.tag() : null;
+   }
+
    public static void remember(List<ItemStack> stacks, @Nullable TagKey<Item> tag) {
+      if (dev.lorp.tei.core.StackPool.interned(stacks)) {
+         return;
+      }
+
       if (tag == null || stacks.isEmpty()) {
          KNOWN.remove(stacks);
       } else {
@@ -66,24 +76,19 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
       }
    }
 
-   public static void carry(List<ItemStack> from, List<ItemStack> to) {
-      if (!from.isEmpty()) {
-         TagKey<Item> tag = KNOWN.get(from);
-         if (tag != null) {
-            KNOWN.put(to, tag);
-         }
-      }
-   }
-
    @Nullable
    public static TagKey<Item> known(List<ItemStack> stacks) {
-      return stacks.isEmpty() ? null : KNOWN.get(stacks);
+      if (stacks.isEmpty()) {
+         return null;
+      } else {
+         return dev.lorp.tei.core.StackPool.interned(stacks) ? (TagKey<Item>)dev.lorp.tei.core.StackPool.mark(stacks) : KNOWN.get(stacks);
+      }
    }
 
    @Nullable
    public static TagKey<Item> find(List<ItemStack> stacks) {
       TagKey<Item> known = known(stacks);
-      if (known != null) {
+      if (known != null && !TeiTags.values(known).isEmpty()) {
          return known;
       }
 
@@ -140,6 +145,14 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
       return entries.get((int)(CycleClock.seconds() % (long)entries.size()));
    }
 
+   public static <T> T rotating(@Nullable TagKey<?> tag, List<T> choices, long turn) {
+      return choices.size() < 2 || tag == null || TeiTags.hasIcon(tag) ? choices.getFirst() : choices.get((int)(turn % (long)choices.size()));
+   }
+
+   public static long turn(List<TagTooltip.Entry> entries) {
+      return CycleClock.seconds() / (long)entries.size();
+   }
+
    @Nullable
    public static List<TagTooltip.Entry> list(List<ItemStack> stacks) {
       return stacks.size() < 2 ? null : LIST_CACHE.computeIfAbsent(stacks, s -> {
@@ -185,6 +198,24 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
             }
          }
       }).orElse(null);
+   }
+
+   @Nullable
+   public static List<TagTooltip.Entry> visibleList(List<ItemStack> stacks) {
+      List<TagTooltip.Entry> entries = list(stacks);
+      if (entries == null || HiddenStacks.visible(stacks) == stacks) {
+         return entries;
+      }
+
+      List<TagTooltip.Entry> out = new ArrayList<>(entries.size());
+      for (TagTooltip.Entry e : entries) {
+         List<ItemStack> shown = HiddenStacks.visible(e.stacks());
+         if (!shown.isEmpty()) {
+            out.add(shown == e.stacks() ? e : new TagTooltip.Entry(e.tag(), shown, e.fluids()));
+         }
+      }
+
+      return out.isEmpty() || out.size() == 1 && out.getFirst().tag() == null ? null : out;
    }
 
    @Nullable
@@ -311,16 +342,16 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
    }
 
    public static record Entry(@Nullable TagKey<?> tag, List<ItemStack> stacks, List<TeiFluidStack> fluids) {
-      public ItemStack icon() {
-         return this.stacks.isEmpty() ? ItemStack.EMPTY : this.stacks.getFirst();
+      public ItemStack icon(long turn) {
+         return this.stacks.isEmpty() ? ItemStack.EMPTY : rotating(this.tag, this.stacks, turn);
       }
 
-      public void render(GuiGraphics g, int x, int y, boolean marker) {
+      public void render(GuiGraphics g, int x, int y, boolean marker, long turn) {
          if (this.tag == null || !TeiTags.renderModel(g, this.tag, x, y)) {
             if (!this.stacks.isEmpty()) {
-               g.renderItem(this.stacks.getFirst(), x, y);
+               g.renderItem(this.icon(turn), x, y);
             } else if (!this.fluids.isEmpty()) {
-               TagTooltip.Client.drawFluid(g, this.fluids.getFirst(), x, y);
+               TagTooltip.Client.drawFluid(g, rotating(this.tag, this.fluids, turn), x, y);
             }
          }
 
@@ -394,7 +425,7 @@ public record TagTooltip(List<ItemStack> stacks, List<TeiFluidStack> fluids) imp
          int sw = this.columns();
 
          for (int i = 0; i < this.entries.size() && i < 63; i++) {
-            this.entries.get(i).render(g, x + i % sw * 18, y + i / sw * 18, true);
+            this.entries.get(i).render(g, x + i % sw * 18, y + i / sw * 18, true, CycleClock.seconds());
          }
 
          if (this.entries.size() > 63) {

@@ -287,6 +287,13 @@ public final class RecipeTree {
             continue;
          }
 
+         Reuse.Catalyst use = catalyst ? Reuse.catalyst(d, s) : null;
+         if (use == Reuse.Catalyst.OPTIONAL) {
+            continue;
+         }
+
+         catalyst &= use != Reuse.Catalyst.CONSUMED;
+
          for (ItemStack stx : s.stacks()) {
             if (TreeKey.of(stx) == item) {
                return null;
@@ -338,7 +345,7 @@ public final class RecipeTree {
          boolean kept = catalyst || f[1] != 0.0F;
          Object rem = null;
          long remCount = 0L;
-         Reuse reuse = catalyst ? null : Reuse.tool(d, s, rep);
+         Reuse reuse = use == Reuse.Catalyst.FUEL ? Reuse.FUEL : catalyst ? null : Reuse.tool(d, s, rep);
          kept |= reuse != null;
          if (!kept && remainders && !TreeKey.isFluid(key) && !TreeKey.isMod(key)) {
             ItemStack r = Reuse.remainder(d, s, rep);
@@ -638,6 +645,10 @@ public final class RecipeTree {
          double total = this.kept.getOrDefault(item, 0.0);
          double worn = 0.0;
          long more;
+         if (part.reuse() == Reuse.FUEL) {
+            this.wearing.put(item, Reuse.FUEL);
+         }
+
          if (part.reuse() == null || !part.reuse().wears()) {
             more = ceil(part.count() - total);
          } else {

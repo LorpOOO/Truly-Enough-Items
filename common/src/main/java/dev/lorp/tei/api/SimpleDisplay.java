@@ -6,6 +6,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jetbrains.annotations.Nullable;
 
 public class SimpleDisplay implements TeiDisplay {
@@ -26,6 +28,8 @@ public class SimpleDisplay implements TeiDisplay {
    private volatile int placedVersion = -1;
    private final boolean menuOwned;
    private final boolean treeUsable;
+   @Nullable
+   private final List<String> rowKeys;
 
    protected SimpleDisplay(SimpleDisplay.Builder b) {
       this.width = b.width;
@@ -39,10 +43,91 @@ public class SimpleDisplay implements TeiDisplay {
       this.tooltips = List.copyOf(b.tooltips);
       this.menuOwned = b.menuOwned;
       this.treeUsable = b.treeUsable;
+      this.rowKeys = splits(this.slots, b.rowKeys) ? b.rowKeys : null;
+   }
+
+   private static boolean splits(List<TeiSlot> slots, List<String> keys) {
+      boolean any = keys.size() == 1;
+      for (TeiSlot s : slots) {
+         if (s.stacks().size() > 1) {
+            if (s.stacks().size() != keys.size()) {
+               return false;
+            }
+
+            any = true;
+         }
+      }
+
+      return any;
    }
 
    public static SimpleDisplay.Builder builder(TeiCategory category, @Nullable ResourceLocation id) {
       return new SimpleDisplay.Builder(category, id);
+   }
+
+   @Override
+   public boolean hasRows() {
+      return this.rowKeys != null && this.id != null;
+   }
+
+   @Nullable
+   @Override
+   public TeiDisplay row(String key) {
+      int i = this.hasRows() ? this.rowKeys.indexOf(key) : -1;
+      return i < 0 ? null : this.row(i);
+   }
+
+   private TeiDisplay row(int i) {
+      SimpleDisplay.Builder b = new SimpleDisplay.Builder(this.category, this.id.withSuffix("/" + this.rowKeys.get(i)));
+      for (TeiSlot s : this.slots) {
+         b.slots.add(
+            s.stacks().size() > 1
+               ? new TeiSlot(s.x(), s.y(), List.of(s.stacks().get(i)), s.role(), s.large(), s.amount(), s.note(), s.drawBack())
+               : s
+         );
+      }
+
+      b.decorators.addAll(this.decorators);
+      b.tooltips.addAll(this.tooltips);
+      b.width = this.width;
+      b.height = this.height;
+      b.background = this.background;
+      b.overlay = this.overlay;
+      b.menuOwned = this.menuOwned;
+      b.treeUsable = this.usableForRecipeTree();
+      return b.build();
+   }
+
+   @Override
+   public List<TeiDisplay> rowsFor(ItemStack stack, boolean uses) {
+      if (!this.hasRows()) {
+         return List.of(this);
+      }
+
+      boolean found = false;
+      List<ItemStack> choices = null;
+      for (TeiSlot s : this.slots) {
+         if (uses == (s.role() != TeiSlot.Role.OUTPUT) && s.stacks().stream().anyMatch(st -> st.is(stack.getItem()))) {
+            found = true;
+            if (uses && !EnchantmentHelper.getEnchantmentsForCrafting(s.stacks().getFirst()).isEmpty()) {
+               choices = s.stacks();
+            }
+         }
+      }
+
+      var enchantments = EnchantmentHelper.getEnchantmentsForCrafting(stack).keySet();
+      if (!found || choices != null && enchantments.isEmpty()) {
+         return List.of(this);
+      }
+
+      List<TeiDisplay> out = new ArrayList<>();
+      for (int i = 0; i < this.rowKeys.size(); i++) {
+         if (choices == null || EnchantmentHelper.getEnchantmentsForCrafting(choices.get(i)).keySet().stream().anyMatch(enchantments::contains)) {
+            out.add(this.row(i));
+         }
+      }
+
+      return out;
    }
 
    @Nullable
@@ -144,6 +229,7 @@ public class SimpleDisplay implements TeiDisplay {
       private int height = -1;
       private boolean menuOwned;
       private boolean treeUsable = true;
+      private List<String> rowKeys = List.of();
       @Nullable
       private SimpleDisplay.Background background;
       @Nullable
@@ -192,6 +278,11 @@ public class SimpleDisplay implements TeiDisplay {
 
       public SimpleDisplay.Builder recipeTree(boolean usable) {
          this.treeUsable = usable;
+         return this;
+      }
+
+      public SimpleDisplay.Builder rows(List<String> keys) {
+         this.rowKeys = List.copyOf(keys);
          return this;
       }
 

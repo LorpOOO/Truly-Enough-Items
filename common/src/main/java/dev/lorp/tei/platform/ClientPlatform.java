@@ -45,6 +45,10 @@ public interface ClientPlatform {
       List<ItemStack> items
    );
 
+   default net.minecraft.world.item.TooltipFlag searchTooltipFlag() {
+      return net.minecraft.world.item.TooltipFlag.Default.NORMAL;
+   }
+
    default void loadVillagerTrades(net.minecraft.core.RegistryAccess registries) {
    }
 }

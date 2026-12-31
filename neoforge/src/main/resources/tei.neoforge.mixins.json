@@ -15,6 +15,7 @@
     "defaultRequire": 1
   },
   "mixins": [
-    "compat.GlodiumAe2JeiMixin"
+    "compat.GlodiumAe2JeiMixin",
+    "compat.CreateJeiCompatMixin"
   ]
 }

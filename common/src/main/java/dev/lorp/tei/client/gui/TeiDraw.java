@@ -79,14 +79,22 @@ public final class TeiDraw {
       }
    }
 
+   public static void effectSlot(GuiGraphics g, int x, int y) {
+      ninePatch(g, WIDGETS, x - 1, y - 1, 20, 20, 0, 0, 1, 16);
+   }
+
    public static void fluidDroplet(GuiGraphics g, int x, int y, int w, int h) {
       g.blit(FLUID_SLOT, x + (w - 8) / 2, y + (h - 11) / 2, 32.0F, 72.0F, 8, 11, 256, 256);
    }
 
    public static void slotHighlight(GuiGraphics g, int x, int y, int w, int h) {
+      slotHighlight(g, x, y, w, h, -2130706433);
+   }
+
+   public static void slotHighlight(GuiGraphics g, int x, int y, int w, int h, int color) {
       g.pose().pushPose();
       g.pose().translate(0.0F, 0.0F, 200.0F);
-      g.fill(x, y, x + w, y + h, -2130706433);
+      g.fill(x, y, x + w, y + h, color);
       g.pose().popPose();
    }
 

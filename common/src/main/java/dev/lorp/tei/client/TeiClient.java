@@ -53,7 +53,7 @@ public final class TeiClient {
       TeiConfig.SPEC.load(Services.PLATFORM.configDir().resolve("tei-client.toml"));
       RecipeTree.defaultRecipe = DefaultRecipes::get;
       LootData.onChange = IndexManager::markDirty;
-      dev.lorp.tei.core.StackPool.carry = TagTooltip::carry;
+      dev.lorp.tei.core.StackPool.markOf = TagTooltip::known;
       dev.lorp.tei.api.TeiMenus.onReload = () -> {
          if (net.minecraft.client.Minecraft.getInstance().level != null) {
             IndexManager.markDirtyUnlessUnprepared();
@@ -63,11 +63,11 @@ public final class TeiClient {
       IndexManager.onSwap(TeiClient::onIndexSwap);
       IndexManager.onSwap(RecipeTreeScreen::onIndexSwap);
       IndexManager.onSwap(CatalogRuntime::onIndexSwap);
-      FtbQuestsCompat.init();
       FtbLibraryCompat.init();
    }
 
    public static void onLoadComplete() {
+      FtbQuestsCompat.init();
       CatalogPlugin.viewerPluginMods();
    }
 
@@ -88,6 +88,10 @@ public final class TeiClient {
       return List.of(
          (ResourceManagerReloadListener)rm -> IndexManager.get().search().refreshNames(),
          (ResourceManagerReloadListener)rm -> SmoothTextures.clear(),
+         (ResourceManagerReloadListener)rm -> {
+            MobView.load(rm);
+            MobIngredients.clear();
+         },
          (ResourceManagerReloadListener)rm -> Biomes.clearIcons(),
          (ResourceManagerReloadListener)rm -> {
             dev.lorp.tei.plugin.multiblock.MultiblockScene.releaseAll();

@@ -1,0 +1,16 @@
+{
+  "mod": "artifacts",
+  "tables": {
+    "minecraft:entities/bogged": "artifacts:entity_equipment/bogged",
+    "minecraft:entities/drowned": "artifacts:entity_equipment/drowned",
+    "minecraft:entities/ghast": "artifacts:entity_equipment/ghast",
+    "minecraft:entities/husk": "artifacts:entity_equipment/husk",
+    "minecraft:entities/piglin": "artifacts:entity_equipment/piglin",
+    "minecraft:entities/piglin_brute": "artifacts:entity_equipment/piglin_brute",
+    "minecraft:entities/skeleton": "artifacts:entity_equipment/skeleton",
+    "minecraft:entities/stray": "artifacts:entity_equipment/stray",
+    "minecraft:entities/wither_skeleton": "artifacts:entity_equipment/wither_skeleton",
+    "minecraft:entities/zombie": "artifacts:entity_equipment/zombie",
+    "minecraft:entities/zombified_piglin": "artifacts:entity_equipment/zombified_piglin"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "category": [
+    "mekanism:metallurgic_infusing",
+    "mekanism:purifying",
+    "mekanism:compressing",
+    "mekanism:injecting",
+    "mekanism:nucleosynthesizing"
+  ],
+  "catalysts": "optional"
+}

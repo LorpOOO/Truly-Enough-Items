@@ -1,0 +1,30 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effects": [
+    "thaumaturge:vis_exhaust",
+    "thaumaturge:infectious_vis_exhaust",
+    "thaumaturge:thaumarhia",
+    "thaumaturge:unnatural_hunger",
+    "thaumaturge:blurred_vision",
+    "thaumaturge:sun_scorned",
+    "thaumaturge:death_gaze"
+  ],
+  "providers": [
+    {
+      "item": "thaumaturge:curio_eldritch"
+    },
+    {
+      "item": "thaumaturge:curio_rites"
+    }
+  ],
+  "mobs": [
+    "thaumaturge:eldritch_guardian",
+    "thaumaturge:eldritch_warden"
+  ]
+}

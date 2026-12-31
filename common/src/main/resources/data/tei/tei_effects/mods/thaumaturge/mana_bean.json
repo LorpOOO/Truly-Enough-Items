@@ -1,0 +1,17 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effects": [
+    "#thaumaturge:mana_bean_effects"
+  ],
+  "providers": [
+    {
+      "item": "thaumaturge:mana_bean"
+    }
+  ]
+}

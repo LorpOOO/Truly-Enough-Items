@@ -57,7 +57,7 @@ public final class TooltipHandler {
 
       if (modTip == null && inWorld && TeiConfig.APPEND_ITEM_MOD_ID.get()) {
          if (!stack.isEmpty()) {
-            String ns = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
+            String ns = ModIngredientStacks.creator(stack);
             String name = modName(ns);
             if (hasLine(tooltip, name)) {
                return;

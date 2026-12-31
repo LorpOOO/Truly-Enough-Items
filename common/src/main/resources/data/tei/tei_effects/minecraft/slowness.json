@@ -1,1 +1,8 @@
-{"type": "tei:effect_provider", "effect": "minecraft:slowness", "providers": [{"item": "minecraft:stray_spawn_egg"}]}
+{
+  "type": "tei:effect_provider",
+  "effect": "minecraft:slowness",
+  "mobs": [
+    "minecraft:stray",
+    "minecraft:witch"
+  ]
+}

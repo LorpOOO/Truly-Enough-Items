@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 
 final class FolderEditor {
    static final int W = 150;
@@ -60,9 +61,12 @@ final class FolderEditor {
    private boolean syncingHex;
    private boolean deleting;
    private boolean closed;
+   private ItemStack icon;
+   private boolean picking;
 
    FolderEditor(Favorites.Folder folder) {
       this.folder = folder;
+      this.icon = folder.icon();
       this.name = new EditBox(this.font, 0, 0, W - 16, 14, Component.translatable("tei.favorites.folder.name"));
       this.name.setMaxLength(64);
       this.name.setValue(folder.name());
@@ -75,6 +79,32 @@ final class FolderEditor {
       this.setColor(folder.color());
       this.syncHex();
       ensureWheel();
+   }
+
+   boolean picking() {
+      return this.picking && !this.deleting;
+   }
+
+   boolean takesIcon(double mx, double my) {
+      return !this.deleting && this.contains(mx, my);
+   }
+
+   void setIcon(ItemStack stack) {
+      this.icon = stack.copyWithCount(1);
+      this.picking = false;
+      click();
+   }
+
+   private int iconX() {
+      return this.swatchX() + 15;
+   }
+
+   private int iconY() {
+      return this.wheelY() + WHEEL + 2;
+   }
+
+   private boolean overIcon(double mx, double my) {
+      return !this.deleting && mx >= this.iconX() - 1 && mx < this.iconX() + 17 && my >= this.iconY() - 1 && my < this.iconY() + 17;
    }
 
    boolean closed() {
@@ -182,7 +212,7 @@ final class FolderEditor {
       if (!this.closed) {
          this.closed = true;
          String n = this.name.getValue().trim();
-         Favorites.editFolder(this.folder, n.isEmpty() ? Component.translatable("tei.favorites.folder.default").getString() : n, this.color());
+         Favorites.editFolder(this.folder, n.isEmpty() ? Component.translatable("tei.favorites.folder.default").getString() : n, this.color(), this.icon);
       }
    }
 
@@ -236,7 +266,7 @@ final class FolderEditor {
       } else {
          this.name.render(g, mx, my, pt);
          this.hex.render(g, mx, my, pt);
-         this.renderColors(g);
+         this.renderColors(g, mx, my);
          this.drawButton(g, 0, Component.translatable("gui.done"), 0xFFFFFF, mx, my);
          this.drawButton(g, 1, Component.translatable("tei.favorites.folder.delete"), 0xFF7777, mx, my);
          int s = this.swatchAt(mx, my);
@@ -254,12 +284,27 @@ final class FolderEditor {
          }
       }
 
-      if (this.overClose(mx, my)) {
+      if (this.overIcon(mx, my)) {
+         g.renderTooltip(
+            this.font,
+            this.font.split(
+               Component.translatable("tei.favorites.folder.icon")
+                  .append("\n")
+                  .append(
+                     Component.translatable(this.picking ? "tei.favorites.folder.icon_picking" : "tei.favorites.folder.icon_hint")
+                        .withStyle(ChatFormatting.GRAY)
+                  ),
+               170
+            ),
+            mx,
+            my
+         );
+      } else if (this.overClose(mx, my)) {
          g.renderTooltip(this.font, Component.translatable("gui.cancel"), mx, my);
       }
    }
 
-   private void renderColors(GuiGraphics g) {
+   private void renderColors(GuiGraphics g, int mx, int my) {
       int wx = this.wheelX();
       int wy = this.wheelY();
       g.blit(WHEEL_TEXTURE, wx, wy, 0.0F, 0.0F, WHEEL, WHEEL, WHEEL, WHEEL);
@@ -283,10 +328,11 @@ final class FolderEditor {
          g.fill(sx + 1, sy + 1, sx + 10, sy + 10, 0xFF000000 | SWATCHES[i].getColor());
       }
 
-      int fx = this.swatchX() + 15;
-      int fy = wy + WHEEL + 2;
-      g.fill(fx - 2, fy - 1, fx + 18, fy + 17, HOVER);
-      ItemListOverlay.drawFolder(g, fx, fy, this.color());
+      int fx = this.iconX();
+      int fy = this.iconY();
+      g.fill(fx - 1, fy - 1, fx + 17, fy + 17, HOVER);
+      g.renderOutline(fx - 1, fy - 1, 18, 18, this.picking || this.overIcon(mx, my) ? LINE : SOFT_LINE);
+      ItemListOverlay.drawFolderIcon(g, fx, fy, this.icon, this.color());
    }
 
    private int swatchAt(double mx, double my) {
@@ -296,6 +342,18 @@ final class FolderEditor {
    }
 
    void mouseClicked(double mx, double my, int button) {
+      if (this.overIcon(mx, my) && button <= 1) {
+         if (button == 0) {
+            this.picking = !this.picking;
+         } else {
+            this.picking = false;
+            this.icon = ItemStack.EMPTY;
+         }
+
+         click();
+         return;
+      }
+
       if (button != 0) {
          return;
       }
@@ -397,6 +455,8 @@ final class FolderEditor {
       if (key == 256) {
          if (this.deleting) {
             this.deleting = false;
+         } else if (this.picking) {
+            this.picking = false;
          } else {
             this.save();
          }

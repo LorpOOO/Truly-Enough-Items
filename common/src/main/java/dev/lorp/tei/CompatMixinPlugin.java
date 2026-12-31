@@ -22,7 +22,8 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
       "GlodiumAe2Jei", "glodium",
       "BrewinAndChewin", "brewinandchewin",
       "Jade", "jade",
-      "Patchouli", "patchouli"
+      "Patchouli", "patchouli",
+      "CreateJeiCompat", "createjeicompat"
    );
 
    @Override

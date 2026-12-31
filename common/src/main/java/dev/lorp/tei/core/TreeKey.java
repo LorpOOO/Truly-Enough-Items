@@ -174,7 +174,8 @@ public final class TreeKey {
          FLUID_AMOUNTS.put(s, mb);
          return mb;
       } else if (key instanceof TreeKey.Mod) {
-         return ModIngredientStacks.amount(shown);
+         long amount = d.ingredientAmount(s, shown);
+         return amount > 0L ? amount : ModIngredientStacks.amount(shown);
       } else {
          return Math.max(1, shown.getCount());
       }

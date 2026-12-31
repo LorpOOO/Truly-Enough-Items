@@ -59,7 +59,8 @@ public final class RecipeScreen extends Screen {
    private final Deque<RecipeScreen.Snapshot> forwardHistory = new ArrayDeque<>();
    private int lastMx;
    private int lastMy;
-   private List<RecipeScreen.Group> groups;
+   private List<RecipeGroup> groups;
+   private int maxContentWidth;
    private final List<RecipeScreen.Tab> tabs = new ArrayList<>();
    private int tabPageSize = 6;
    private int tabPage;
@@ -197,7 +198,7 @@ public final class RecipeScreen extends Screen {
       return this.parent;
    }
 
-   private RecipeScreen(@Nullable Screen parent, List<RecipeScreen.Group> groups) {
+   private RecipeScreen(@Nullable Screen parent, List<RecipeGroup> groups) {
       super(Component.translatable("tei.recipes.title"));
       this.parent = parent;
       this.groups = groups;
@@ -217,7 +218,7 @@ public final class RecipeScreen extends Screen {
 
       Component note = Component.translatable("tei.recipes.alternatives", distinct.size());
       TeiDisplay page = VanillaPlugin.tagDisplay(TrulyEnoughItems.id(ALT_PREFIX + 0), List.copyOf(distinct), note);
-      boolean ok = show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, List.of(page))), null);
+      boolean ok = show(List.of(new RecipeGroup(VanillaPlugin.TAGS, List.of(page))), null);
       pickAlts = ok ? treeAlts : null;
       return ok;
    }
@@ -231,9 +232,18 @@ public final class RecipeScreen extends Screen {
       if (shown.isEmpty()) {
          return false;
       } else {
+         uses |= dev.lorp.tei.client.MobIngredients.isMob(shown);
          History.addLookup(shown);
          RecipeIndex index = IndexManager.get();
-         List<TeiDisplay> list = new ArrayList<>(uses ? index.usesOf(shown) : index.recipesFor(shown));
+         List<TeiDisplay> list = new ArrayList<>();
+         for (TeiDisplay d : uses ? index.usesOf(shown) : index.recipesFor(shown)) {
+            if (!d.hasRows()) {
+               list.add(d);
+            } else if (index.isVisible(d)) {
+               list.addAll(d.rowsFor(shown, uses));
+            }
+         }
+
          addFluidContents(list, shown, uses, index);
          Object key = uses ? null : dev.lorp.tei.core.TreeKey.of(shown);
          Predicate<TeiDisplay> isDefault = key == null ? null : d -> DefaultRecipes.isDefaultFor(d, key);
@@ -241,30 +251,40 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   private static List<RecipeScreen.Group> forLookup(List<RecipeScreen.Group> groups, ItemStack shown, boolean uses) {
-      List<RecipeScreen.Group> out = new ArrayList<>(groups.size());
-      for (RecipeScreen.Group g : groups) {
-         List<TeiDisplay> list = new ArrayList<>(g.displays());
-         Set<TeiDisplay> narrowed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-         for (int i = 0; i < list.size(); i++) {
-            TeiDisplay d = list.get(i);
-            TeiDisplay n = d.forLookup(shown, uses);
-            if (n != d) {
-               list.set(i, n);
-               narrowed.add(n);
-            }
+   private static List<RecipeGroup> forLookup(List<RecipeGroup> groups, ItemStack shown, boolean uses) {
+      List<RecipeGroup> out = new ArrayList<>(groups.size());
+      for (RecipeGroup g : groups) {
+         if (g.ready()) {
+            List<TeiDisplay> list = forLookupList(g.displays(), shown, uses);
+            out.add(list == g.displays() ? g : new RecipeGroup(g.category(), List.copyOf(list)));
+         } else {
+            out.add(g.later(list -> forLookupList(list, shown, uses)));
          }
-
-         if (!narrowed.isEmpty()) {
-            Set<List<Object>> contents = new HashSet<>();
-            narrowed.forEach(n -> contents.add(contents(n)));
-            list.removeIf(d -> !narrowed.contains(d) && contents.contains(contents(d)));
-         }
-
-         out.add(narrowed.isEmpty() ? g : new RecipeScreen.Group(g.category(), List.copyOf(list)));
       }
 
       return out;
+   }
+
+   private static List<TeiDisplay> forLookupList(List<TeiDisplay> displays, ItemStack shown, boolean uses) {
+      List<TeiDisplay> list = new ArrayList<>(displays);
+      Set<TeiDisplay> narrowed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+      for (int i = 0; i < list.size(); i++) {
+         TeiDisplay d = list.get(i);
+         TeiDisplay n = d.forLookup(shown, uses);
+         if (n != d) {
+            list.set(i, n);
+            narrowed.add(n);
+         }
+      }
+
+      if (narrowed.isEmpty()) {
+         return displays;
+      }
+
+      Set<List<Object>> contents = new HashSet<>();
+      narrowed.forEach(n -> contents.add(contents(n)));
+      list.removeIf(d -> !narrowed.contains(d) && contents.contains(contents(d)));
+      return list;
    }
 
    private static List<Object> contents(TeiDisplay d) {
@@ -401,7 +421,7 @@ public final class RecipeScreen extends Screen {
 
       Set<ResourceLocation> wanted = Set.copyOf(biomes);
       return openBiomeTags(d -> d.biomes().size() == wanted.size() && wanted.containsAll(d.biomes()))
-         || show(List.of(new RecipeScreen.Group(VanillaPlugin.TAGS, List.of(BiomeTagDisplay.untagged(biomes)))), null);
+         || show(List.of(new RecipeGroup(VanillaPlugin.TAGS, List.of(BiomeTagDisplay.untagged(biomes)))), null);
    }
 
    private static boolean openBiomeTags(Predicate<BiomeTagDisplay> wanted) {
@@ -419,19 +439,25 @@ public final class RecipeScreen extends Screen {
 
    public static boolean openAll(TeiCategory focus) {
       RecipeIndex index = IndexManager.get();
-      if (!show(group(index.visibleDisplays(), index), null)) {
-         return false;
-      } else {
-         if (Minecraft.getInstance().screen instanceof RecipeScreen rs) {
-            for (int i = 0; i < rs.tabs.size(); i++) {
-               if (rs.tabs.get(i).category == focus) {
-                  rs.setPage(rs.tabPage, i, 0);
-               }
-            }
-         }
+      List<RecipeGroup> groups = group(index.visibleDisplays(), index);
+      int tab = 0;
 
-         return true;
+      for (int i = 0; i < groups.size(); i++) {
+         if (groups.get(i).category() == focus) {
+            tab = i;
+            break;
+         }
       }
+
+      if (!show(groups, null, tab)) {
+         return false;
+      }
+
+      if (Minecraft.getInstance().screen instanceof RecipeScreen rs) {
+         rs.setPage(tab / Math.max(1, rs.tabPageSize), tab, 0);
+      }
+
+      return true;
    }
 
    public static boolean openCategory(TeiCategory category) {
@@ -470,33 +496,42 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   private static List<RecipeScreen.Group> group(List<TeiDisplay> displays, RecipeIndex index) {
+   private static List<RecipeGroup> group(List<TeiDisplay> displays, RecipeIndex index) {
       return group(displays, index, null);
    }
 
-   private static List<RecipeScreen.Group> group(List<TeiDisplay> displays, RecipeIndex index, @Nullable Predicate<TeiDisplay> first) {
-      List<RecipeScreen.Group> grouped = groupRaw(displays, index);
-      List<RecipeScreen.Group> out = new ArrayList<>(grouped.size());
+   private static List<RecipeGroup> group(List<TeiDisplay> displays, RecipeIndex index, @Nullable Predicate<TeiDisplay> first) {
+      List<RecipeGroup> grouped = groupRaw(displays, index);
+      List<RecipeGroup> out = new ArrayList<>(grouped.size());
       RecipeSorting sorting = new RecipeSorting(first);
+      boolean later = grouped.size() > 1 && displays.size() > PREPARED_AT_ONCE;
 
-      for (RecipeScreen.Group g : grouped) {
-         List<TeiDisplay> l = RecipeFilters.filterHidden(g.displays());
-         if (!isTagCategory(g.category()) && !INFO_ID.equals(g.category().id())) {
-            l = RecipeFilters.merge(l);
-            l = sorting.sort(l);
-         }
-
-         if (!l.isEmpty()) {
-            out.add(l == g.displays() ? g : new RecipeScreen.Group(g.category(), List.copyOf(l)));
+      for (RecipeGroup g : grouped) {
+         if (later) {
+            if (RecipeFilters.anyShown(g.displays())) {
+               out.add(g.later(list -> refined(g.category(), list, sorting)));
+            }
+         } else {
+            List<TeiDisplay> l = refined(g.category(), g.displays(), sorting);
+            if (!l.isEmpty()) {
+               out.add(l == g.displays() ? g : new RecipeGroup(g.category(), List.copyOf(l)));
+            }
          }
       }
 
       return out;
    }
 
+   private static final int PREPARED_AT_ONCE = 1000;
+
+   private static List<TeiDisplay> refined(TeiCategory category, List<TeiDisplay> displays, RecipeSorting sorting) {
+      List<TeiDisplay> l = RecipeFilters.filterHidden(displays);
+      return isTagCategory(category) || INFO_ID.equals(category.id()) ? l : sorting.sort(RecipeFilters.merge(l));
+   }
+
    private static final ResourceLocation INFO_ID = TrulyEnoughItems.id("information");
 
-   private static List<RecipeScreen.Group> groupRaw(List<TeiDisplay> displays, RecipeIndex index) {
+   private static List<RecipeGroup> groupRaw(List<TeiDisplay> displays, RecipeIndex index) {
       Map<TeiCategory, List<TeiDisplay>> map = new LinkedHashMap<>();
 
       for (TeiCategory c : index.categories()) {
@@ -512,11 +547,11 @@ public final class RecipeScreen extends Screen {
          }
       }
 
-      List<RecipeScreen.Group> out = new ArrayList<>();
-      List<RecipeScreen.Group> tags = new ArrayList<>();
+      List<RecipeGroup> out = new ArrayList<>();
+      List<RecipeGroup> tags = new ArrayList<>();
       map.forEach((cx, lx) -> {
          if (!lx.isEmpty()) {
-            (showsLast(cx) ? tags : out).add(new RecipeScreen.Group(cx, List.copyOf(lx)));
+            (showsLast(cx) ? tags : out).add(new RecipeGroup(cx, java.util.Collections.unmodifiableList(lx)));
          }
       });
       tags.sort(java.util.Comparator.comparingInt(g -> DROPS_LAST.contains(g.category().id()) ? 1 : 0));
@@ -547,7 +582,11 @@ public final class RecipeScreen extends Screen {
       return c == VanillaPlugin.TAGS || c.id().getPath().equals("tags") || c.id().getPath().equals("tag");
    }
 
-   private static boolean show(List<RecipeScreen.Group> groups, @Nullable TeiDisplay focus) {
+   private static boolean show(List<RecipeGroup> groups, @Nullable TeiDisplay focus) {
+      return show(groups, focus, 0);
+   }
+
+   private static boolean show(List<RecipeGroup> groups, @Nullable TeiDisplay focus, int tab) {
       if (groups.isEmpty()) {
          return false;
       } else {
@@ -559,7 +598,7 @@ public final class RecipeScreen extends Screen {
             cur.forwardHistory.clear();
             cur.groups = groups;
             cur.tabPage = 0;
-            cur.tab = 0;
+            cur.tab = tab;
             cur.page = 0;
             cur.currentPage = List.of();
             cur.rebuild();
@@ -570,6 +609,7 @@ public final class RecipeScreen extends Screen {
             }
 
             rs = new RecipeScreen(mc.screen, groups);
+            rs.tab = tab;
             mc.setScreen(rs);
          }
 
@@ -598,8 +638,13 @@ public final class RecipeScreen extends Screen {
       this.tabPageSize = (this.minimumWidth - 32) / 24;
       this.tabs.clear();
 
-      for (RecipeScreen.Group g : this.groups) {
+      for (RecipeGroup g : this.groups) {
          this.tabs.add(new RecipeScreen.Tab(g));
+      }
+
+      this.maxContentWidth = Math.max(this.minimumWidth - 16, this.width - 2 * (23 + SIDEBAR_GAP) - 16 - 8);
+      if (!this.tabs.isEmpty()) {
+         this.tabs.get(Mth.clamp(this.tab, 0, this.tabs.size() - 1)).load();
       }
 
       int needed = 0;
@@ -608,15 +653,10 @@ public final class RecipeScreen extends Screen {
          needed = Math.max(needed, t.neededHeight());
       }
 
-      if (needed > this.backgroundHeight) {
-         this.backgroundHeight = Math.max(this.backgroundHeight, Math.min(needed, this.height - 52));
-         this.y = (this.height - this.backgroundHeight) / 2 + 1;
-      }
-
-      int maxContentWidth = Math.max(this.minimumWidth - 16, this.width - 2 * (23 + SIDEBAR_GAP) - 16 - 8);
+      this.growTo(needed);
 
       for (RecipeScreen.Tab t : this.tabs) {
-         t.bake(this.backgroundHeight, maxContentWidth);
+         t.bake(this.backgroundHeight, this.maxContentWidth);
       }
 
       if (top != null && this.tab < this.tabs.size()) {
@@ -631,6 +671,34 @@ public final class RecipeScreen extends Screen {
 
       this.setPage(this.tabPage, this.tab, this.page);
       this.prewarm();
+   }
+
+   private boolean growTo(int needed) {
+      int to = Math.max(this.backgroundHeight, Math.min(needed, this.height - 52));
+      if (to == this.backgroundHeight) {
+         return false;
+      }
+
+      this.backgroundHeight = to;
+      this.y = (this.height - this.backgroundHeight) / 2 + 1;
+      return true;
+   }
+
+   private boolean prepare(RecipeScreen.Tab t) {
+      if (t.loaded()) {
+         return false;
+      }
+
+      t.load();
+      if (this.growTo(t.neededHeight())) {
+         for (RecipeScreen.Tab o : this.tabs) {
+            o.bake(this.backgroundHeight, this.maxContentWidth);
+         }
+      } else {
+         t.bake(this.backgroundHeight, this.maxContentWidth);
+      }
+
+      return true;
    }
 
    private static void trimHistory(Deque<RecipeScreen.Snapshot> h) {
@@ -742,6 +810,7 @@ public final class RecipeScreen extends Screen {
 
          this.tabPage = wrap(tp, (this.tabs.size() - 1) / this.tabPageSize + 1);
          RecipeScreen.Tab cur = this.tabs.get(this.tab);
+         boolean fresh = this.prepare(cur);
          this.page = wrap(p, Math.max(1, cur.pages.size()));
          int oldWidth = this.backgroundWidth;
          this.setRecipePageWidth(Math.max(this.minimumWidth - 16, cur.width) + 16);
@@ -778,12 +847,21 @@ public final class RecipeScreen extends Screen {
                offs[l.col] += l.sh() + 10;
             }
          }
+
+         if (fresh) {
+            this.prewarm();
+         }
       }
    }
 
    private void focus(TeiDisplay d) {
       for (int i = 0; i < this.tabs.size(); i++) {
-         List<List<RecipeScreen.Laid>> pages = this.tabs.get(i).pages;
+         RecipeScreen.Tab t = this.tabs.get(i);
+         if (!t.loaded() && t.category == d.category()) {
+            this.prepare(t);
+         }
+
+         List<List<RecipeScreen.Laid>> pages = t.pages;
 
          for (int j = 0; j < pages.size(); j++) {
             for (RecipeScreen.Laid l : pages.get(j)) {
@@ -1633,7 +1711,7 @@ public final class RecipeScreen extends Screen {
                   int i = this.tabs.indexOf(t);
                   if (button == 1 && hasShiftDown()) {
                      TeiConfig.setHidden(t.category.id(), true);
-                     List<RecipeScreen.Group> rest = new ArrayList<>(this.groups);
+                     List<RecipeGroup> rest = new ArrayList<>(this.groups);
                      rest.remove(i);
                      if (rest.isEmpty()) {
                         this.onClose();
@@ -2052,8 +2130,6 @@ public final class RecipeScreen extends Screen {
       FILL;
    }
 
-   public static record Group(TeiCategory category, List<TeiDisplay> displays) {
-   }
 
    private static final class PinnedPanel {
       final List<ItemStack> stacks;
@@ -2107,7 +2183,7 @@ public final class RecipeScreen extends Screen {
       int col;
       final List<RecipeScreen.Button> buttons = new ArrayList<>();
 
-      Laid(TeiDisplay d) {
+      Laid(TeiDisplay d, @Nullable Boolean fill) {
          this.d = d;
          int[] b = d.bounds();
          int boxX = b[0];
@@ -2121,7 +2197,7 @@ public final class RecipeScreen extends Screen {
          this.by = b[1];
          this.w = boxW;
          this.h = b[3];
-         if (TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
+         if (fill != null ? fill : TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
             this.right.add(RecipeScreen.ButtonType.FILL);
          }
 
@@ -2215,22 +2291,51 @@ public final class RecipeScreen extends Screen {
       }
    }
 
-   private static record Snapshot(List<RecipeScreen.Group> groups, int tabPage, int tab, int page) {
+   private static record Snapshot(List<RecipeGroup> groups, int tabPage, int tab, int page) {
    }
 
    private static final int COLUMN_GAP = 8;
 
+   private static final int FILL_CHECKED_EACH = 300;
+   private static final int FILL_SAMPLE = 8;
+
    private static final class Tab {
       final TeiCategory category;
-      final List<RecipeScreen.Laid> displays;
+      private final RecipeGroup group;
+      @Nullable
+      private List<RecipeScreen.Laid> displays;
       int width;
       int columnWidth;
       final List<List<RecipeScreen.Laid>> pages = new ArrayList<>();
 
-      Tab(RecipeScreen.Group g) {
+      Tab(RecipeGroup g) {
          this.category = g.category();
-         this.displays = g.displays().stream().map(RecipeScreen.Laid::new).toList();
-         this.width = this.displays.stream().mapToInt(RecipeScreen.Laid::fullWidth).max().orElse(0);
+         this.group = g;
+         if (g.ready()) {
+            this.load();
+         }
+      }
+
+      boolean loaded() {
+         return this.displays != null;
+      }
+
+      void load() {
+         if (this.displays == null) {
+            List<TeiDisplay> list = this.group.displays();
+            Boolean fill = null;
+            if (list.size() > FILL_CHECKED_EACH) {
+               fill = TeiConfig.RECIPE_FILL_BUTTON.get() && list.stream().limit(FILL_SAMPLE).anyMatch(FillButton::shows);
+            }
+
+            List<RecipeScreen.Laid> laid = new ArrayList<>(list.size());
+
+            for (TeiDisplay d : list) {
+               laid.add(new RecipeScreen.Laid(d, fill));
+            }
+
+            this.displays = laid;
+         }
       }
 
       private int chrome() {
@@ -2238,10 +2343,23 @@ public final class RecipeScreen extends Screen {
       }
 
       int neededHeight() {
-         return this.displays.stream().mapToInt(l -> l.h).max().orElse(0) + this.chrome();
+         int tallest = 0;
+         if (this.displays == null) {
+            tallest = this.group.sample().bounds()[3];
+         } else {
+            for (RecipeScreen.Laid l : this.displays) {
+               tallest = Math.max(tallest, l.h);
+            }
+         }
+
+         return tallest + this.chrome();
       }
 
       void bake(int backgroundHeight, int maxContentWidth) {
+         if (this.displays == null) {
+            return;
+         }
+
          int height = backgroundHeight - this.chrome();
          int widest = 0;
 

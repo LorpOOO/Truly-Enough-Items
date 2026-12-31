@@ -1,0 +1,9 @@
+{
+  "minecraft:ender_dragon": {
+    "yaw": -35,
+    "pitch": -15,
+    "zoom": 1.25,
+    "x": -0.1,
+    "y": 0.02
+  }
+}

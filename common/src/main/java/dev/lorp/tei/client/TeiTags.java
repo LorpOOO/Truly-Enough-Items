@@ -61,9 +61,9 @@ public final class TeiTags {
    private static final Map<TagKey<?>, ResourceLocation> MODELED_TAGS = new ConcurrentHashMap<>();
    private static volatile TeiTags.Exclusions exclusions = new TeiTags.Exclusions();
    @Nullable
-   private static TeiTags.Data<Item> items;
+   private static volatile TeiTags.Data<Item> items;
    @Nullable
-   private static TeiTags.Data<Fluid> fluids;
+   private static volatile TeiTags.Data<Fluid> fluids;
 
    private TeiTags() {
    }
@@ -74,12 +74,19 @@ public final class TeiTags {
       SearchIndex.invalidateTagCache();
    }
 
-   private static synchronized TeiTags.Data<Item> items() {
-      if (items == null) {
-         items = build(BuiltInRegistries.ITEM, i -> true);
+   private static TeiTags.Data<Item> items() {
+      TeiTags.Data<Item> ready = items;
+      return ready != null ? ready : buildItems();
+   }
+
+   private static synchronized TeiTags.Data<Item> buildItems() {
+      TeiTags.Data<Item> ready = items;
+      if (ready == null) {
+         ready = build(BuiltInRegistries.ITEM, i -> true);
+         items = ready;
       }
 
-      return items;
+      return ready;
    }
 
    public static boolean isFlowingVariant(Fluid f) {
@@ -90,12 +97,19 @@ public final class TeiTags {
       return false;
    }
 
-   private static synchronized TeiTags.Data<Fluid> fluids() {
-      if (fluids == null) {
-         fluids = build(BuiltInRegistries.FLUID, f -> !isFlowingVariant(f));
+   private static TeiTags.Data<Fluid> fluids() {
+      TeiTags.Data<Fluid> ready = fluids;
+      return ready != null ? ready : buildFluids();
+   }
+
+   private static synchronized TeiTags.Data<Fluid> buildFluids() {
+      TeiTags.Data<Fluid> ready = fluids;
+      if (ready == null) {
+         ready = build(BuiltInRegistries.FLUID, f -> !isFlowingVariant(f));
+         fluids = ready;
       }
 
-      return fluids;
+      return ready;
    }
 
    private static <T> TeiTags.Data<T> build(Registry<T> registry, Predicate<T> filter) {
@@ -143,16 +157,7 @@ public final class TeiTags {
          }
       }
 
-      Map<T, TagKey<T>> singles = new HashMap<>();
-
-      for (TagKey<T> kx : sorted) {
-         List<T> v = values.get(kx);
-         if (v.size() == 1) {
-            singles.merge(v.getFirst(), kx, TeiTags::betterTag);
-         }
-      }
-
-      return new TeiTags.Data<>(List.copyOf(sorted), values, byContents, tagsOf, singles, new ConcurrentHashMap<>());
+      return new TeiTags.Data<>(List.copyOf(sorted), values, byContents, tagsOf, new ConcurrentHashMap<>());
    }
 
    private static <T> List<T> values(Registry<T> registry, TagKey<T> key, Predicate<T> filter) {
@@ -330,14 +335,6 @@ public final class TeiTags {
             }
          }
 
-         for (T v : List.copyOf(left)) {
-            TagKey<T> single = data.singles().get(v);
-            if (single != null) {
-               keys.add(single);
-               left.remove(v);
-            }
-         }
-
          return List.copyOf(keys);
       });
    }
@@ -448,6 +445,10 @@ public final class TeiTags {
          : MODELED_TAGS.get(tag);
    }
 
+   public static boolean hasIcon(TagKey<?> tag) {
+      return model(tag) != null;
+   }
+
    private static final Direction[] DIRECTIONS = Direction.values();
    private static final RandomSource MODEL_RANDOM = RandomSource.create();
 
@@ -523,7 +524,6 @@ public final class TeiTags {
       Map<TagKey<T>, List<T>> values,
       Map<Set<T>, TagKey<T>> byContents,
       Map<T, List<TagKey<T>>> tagsOf,
-      Map<T, TagKey<T>> singles,
       Map<Set<T>, List<TagKey<T>>> covers
    ) {
    }

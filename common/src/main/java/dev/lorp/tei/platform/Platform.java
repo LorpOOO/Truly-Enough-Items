@@ -74,6 +74,10 @@ public interface Platform {
       return ItemStack.EMPTY;
    }
 
+   default boolean anvilAccepts(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, ItemStack book) {
+      return enchantment.value().canEnchant(stack);
+   }
+
    float compostChance(Item var1);
 
    @Nullable

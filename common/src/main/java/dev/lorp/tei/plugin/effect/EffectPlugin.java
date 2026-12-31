@@ -1,5 +1,9 @@
 package dev.lorp.tei.plugin.effect;
 
+import dev.lorp.tei.client.MobIngredients;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.entity.EntityType;
+import java.util.LinkedHashSet;
 import dev.lorp.tei.TrulyEnoughItems;
 import dev.lorp.tei.api.ITeiPlugin;
 import dev.lorp.tei.api.ScrollingDisplay;
@@ -192,14 +196,26 @@ public final class EffectPlugin implements ITeiPlugin {
          }
       };
 
+      Set<EntityType<?>> mobs = new LinkedHashSet<>();
+
       for (EffectProviderRecipe rec : EffectData.effects()) {
          if (rec.appliesTo(effect)) {
             for (Ingredient ing : rec.providers()) {
                for (ItemStack s : ing.getItems()) {
-                  add.accept(s);
+                  if (s.getItem() instanceof SpawnEggItem egg) {
+                     mobs.add(egg.getType(s));
+                  } else {
+                     add.accept(s);
+                  }
                }
             }
+
+            mobs.addAll(rec.mobTypes());
          }
+      }
+
+      for (EntityType<?> mob : mobs) {
+         add.accept(MobIngredients.stack(mob));
       }
 
       for (EffectProviderRecipe recx : EffectData.effects()) {

@@ -258,8 +258,13 @@ public final class Favorites {
       return f;
    }
 
-   public static void editFolder(Favorites.Folder f, String name, int color) {
+   public static void editFolder(Favorites.Folder f, String name, int color, ItemStack icon) {
       f.name = name;
+      if (icon != f.icon) {
+         f.icon = icon.copyWithCount(1);
+         f.rawIcon = null;
+      }
+
       f.color = color & 0xFFFFFF;
       save();
    }
@@ -551,6 +556,15 @@ public final class Favorites {
          o.addProperty("folder", f.id);
          o.addProperty("name", f.name);
          o.addProperty("color", f.color);
+         JsonElement icon = f.icon.isEmpty() ? null : (JsonElement)ItemStack.CODEC.encodeStart(ops, f.icon).result().orElse(null);
+         if (icon == null) {
+            icon = f.rawIcon;
+         }
+
+         if (icon != null) {
+            o.add("icon", icon);
+         }
+
          JsonArray items = new JsonArray();
          for (Favorites.Entry child : f.items) {
             JsonElement c = encode(child, ops);
@@ -603,6 +617,11 @@ public final class Favorites {
          id, o.has("name") ? o.get("name").getAsString() : "", o.has("color") ? o.get("color").getAsInt() : DEFAULT_FOLDER_COLOR
       );
       FOLDERS.put(id, folder);
+      if (o.has("icon")) {
+         folder.rawIcon = o.get("icon");
+         folder.icon = ItemStack.CODEC.parse(ops, folder.rawIcon).result().orElse(ItemStack.EMPTY);
+      }
+
       if (o.has("items")) {
          for (JsonElement ie : o.getAsJsonArray("items")) {
             if (ie.isJsonObject() && ie.getAsJsonObject().has("folder")) {
@@ -646,6 +665,9 @@ public final class Favorites {
       final String id;
       String name;
       int color;
+      ItemStack icon = ItemStack.EMPTY;
+      @Nullable
+      JsonElement rawIcon;
       final List<Favorites.Entry> items = new ArrayList<>();
       final List<JsonElement> undecoded = new ArrayList<>();
 
@@ -665,6 +687,10 @@ public final class Favorites {
 
       public int color() {
          return this.color;
+      }
+
+      public ItemStack icon() {
+         return this.icon;
       }
 
       public List<Favorites.Entry> items() {

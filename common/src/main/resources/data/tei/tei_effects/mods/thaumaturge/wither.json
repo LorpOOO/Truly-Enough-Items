@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:wither",
+  "providers": [
+    {
+      "item": "thaumaturge:fortress_helm",
+      "components": {
+        "thaumaturge:fortress_mask": 1
+      }
+    }
+  ],
+  "mobs": [
+    "thaumaturge:eldritch_guardian",
+    "thaumaturge:eldritch_warden"
+  ]
+}

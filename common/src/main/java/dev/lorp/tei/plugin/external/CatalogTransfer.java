@@ -135,7 +135,7 @@ public final class CatalogTransfer implements TransferHandler {
             "drawHighlight",
             (p, a) -> {
                if (x != Integer.MIN_VALUE) {
-                  ((GuiGraphics)a[0]).fill(x, y, x + 16, y + 16, (Integer)a[1]);
+                  dev.lorp.tei.client.gui.TeiDraw.slotHighlight((GuiGraphics)a[0], x, y, 16, 16, (Integer)a[1]);
                }
 
                return null;
@@ -146,6 +146,13 @@ public final class CatalogTransfer implements TransferHandler {
 
    static <T> ITypedIngredient<T> typed(IIngredientType<T> type, T value) {
       return CatalogProxy.of(ITypedIngredient.class, Map.of("getType", (p, a) -> type, "getIngredient", (p, a) -> value, "normalize", (p, a) -> p));
+   }
+
+   private static final Map<Object, java.lang.ref.WeakReference<Object>> REFUSED = new java.util.WeakHashMap<>();
+
+   private static boolean refused(Object handler) {
+      java.lang.ref.WeakReference<Object> where = REFUSED.get(handler);
+      return where != null && where.get() != null && where.get() == Minecraft.getInstance().getConnection();
    }
 
    private static boolean menuMatches(AbstractContainerMenu menu, Class<?> cls, Optional<? extends MenuType<?>> type) {
@@ -205,7 +212,7 @@ public final class CatalogTransfer implements TransferHandler {
          CatalogTransfer.Source src = null;
 
          for (IRecipeTransferHandler h : CatalogHandlers.transfer.getOrDefault(display.category().id(), List.of())) {
-            if (menuMatches(menu, h.getContainerClass(), h.getMenuType())) {
+            if (!refused(h) && menuMatches(menu, h.getContainerClass(), h.getMenuType())) {
                if (src == null) {
                   src = source(display);
                }
@@ -221,7 +228,7 @@ public final class CatalogTransfer implements TransferHandler {
                      call = CatalogTransfer.TomsTerminalFix.wrap(call);
                   }
 
-                  CatalogTransfer.Bound b = new CatalogTransfer.Bound(screen, src, call, rt);
+                  CatalogTransfer.Bound b = new CatalogTransfer.Bound(screen, src, call, rt, h, display);
                   if (b.applicable()) {
                      return b;
                   }
@@ -230,7 +237,7 @@ public final class CatalogTransfer implements TransferHandler {
          }
 
          for (IUniversalRecipeTransferHandler u : CatalogHandlers.universal) {
-            if (menuMatches(menu, u.getContainerClass(), u.getMenuType())) {
+            if (!refused(u) && menuMatches(menu, u.getContainerClass(), u.getMenuType())) {
                if (src == null) {
                   src = source(display);
                }
@@ -245,7 +252,9 @@ public final class CatalogTransfer implements TransferHandler {
                   (ctx, doTransfer) -> u.transferRecipe(
                         ctx.getContainer(), ctx.getRecipe(), ctx.getRecipeSlots(), ctx.getPlayer(), ctx.isMaxTransfer(), doTransfer
                      ),
-                  null
+                  null,
+                  u,
+                  display
                );
                if (b.applicable()) {
                   return b;
@@ -415,7 +424,19 @@ public final class CatalogTransfer implements TransferHandler {
       IRecipeTransferError error;
       boolean internal;
 
-      Bound(AbstractContainerScreen<?> screen, CatalogTransfer.Source src, CatalogTransfer.Call call, @Nullable RecipeType<?> type) {
+      final Object handler;
+      final TeiDisplay display;
+
+      Bound(
+         AbstractContainerScreen<?> screen,
+         CatalogTransfer.Source src,
+         CatalogTransfer.Call call,
+         @Nullable RecipeType<?> type,
+         Object handler,
+         TeiDisplay display
+      ) {
+         this.handler = handler;
+         this.display = display;
          this.screen = screen;
          this.src = src;
          this.call = call;
@@ -489,7 +510,17 @@ public final class CatalogTransfer implements TransferHandler {
       @Override
       public boolean craft(int amount, Transfer.Destination destination) {
          dev.lorp.tei.plugin.external.WidgetTransfer.prepareFill(this.screen, null, null);
-         IRecipeTransferError e = this.call.run(this.context(amount > 1), true);
+         IRecipeTransferError e;
+
+         try {
+            e = this.call.run(this.context(amount > 1), true);
+         } catch (UnsupportedOperationException notOnServer) {
+            REFUSED.put(this.handler, new java.lang.ref.WeakReference<>(Minecraft.getInstance().getConnection()));
+            dev.lorp.tei.client.transfer.RecipeTransfer.clearCache();
+            Transfer other = dev.lorp.tei.client.transfer.RecipeTransfer.find(this.display);
+            return other != null && other.canCraft() && other.craft(amount, destination);
+         }
+
          return e == null || e.getType().allowsTransfer;
       }
    }

@@ -223,6 +223,11 @@ public final class FabricPlatform implements Platform {
    }
 
    @Override
+   public boolean anvilAccepts(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, ItemStack book) {
+      return stack.canBeEnchantedWith(enchantment, net.fabricmc.fabric.api.item.v1.EnchantingContext.ACCEPTABLE);
+   }
+
+   @Override
    public float compostChance(Item item) {
       return ComposterBlock.COMPOSTABLES.getFloat(item);
    }

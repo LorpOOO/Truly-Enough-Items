@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:weakness",
+  "providers": [
+    {
+      "item": "thaumaturge:crimson_blade"
+    },
+    {
+      "item": "thaumaturge:void_shield"
+    }
+  ],
+  "mobs": [
+    "thaumaturge:taint_swarm",
+    "thaumaturge:eldritch_warden"
+  ]
+}

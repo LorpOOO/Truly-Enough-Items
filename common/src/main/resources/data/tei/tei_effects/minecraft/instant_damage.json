@@ -1,0 +1,8 @@
+{
+  "type": "tei:effect_provider",
+  "effect": "minecraft:instant_damage",
+  "mobs": [
+    "minecraft:witch",
+    "minecraft:ender_dragon"
+  ]
+}

@@ -289,10 +289,16 @@ final class CatalogLayout {
       Object customRenderer;
       boolean fluidRenderer;
       boolean fluidSlot;
+      boolean tagged;
 
       private List<ItemStack> own() {
          if (!(this.stacks instanceof ArrayList)) {
             this.stacks = new ArrayList<>(this.stacks);
+         }
+
+         if (this.tagged) {
+            this.tagged = false;
+            dev.lorp.tei.client.TagTooltip.remember(this.stacks, null);
          }
 
          return this.stacks;
@@ -340,15 +346,12 @@ final class CatalogLayout {
             CatalogLayout.addTyped(this.s, mezz.jei.api.constants.VanillaTypes.ITEM_STACK, st);
          }
 
-         net.minecraft.tags.TagKey<net.minecraft.world.item.Item> tag = null;
-         if (fresh) {
-            net.minecraft.world.item.crafting.Ingredient.Value[] values = ingredient.values;
-            if (values != null && values.length == 1 && values[0] instanceof net.minecraft.world.item.crafting.Ingredient.TagValue tv) {
-               tag = tv.tag();
-            }
+         net.minecraft.tags.TagKey<net.minecraft.world.item.Item> tag = fresh ? dev.lorp.tei.client.TagTooltip.tagOf(ingredient) : null;
+         if (tag != null) {
+            dev.lorp.tei.client.TagTooltip.remember(this.s.stacks, tag);
+            this.s.tagged = true;
          }
 
-         dev.lorp.tei.client.TagTooltip.remember(this.s.stacks, tag);
          return this;
       }
 

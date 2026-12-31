@@ -32,12 +32,25 @@ public final class FtbQuestsCompat {
                impl = Proxy.newProxyInstance(helper.getClassLoader(), new Class[]{helper}, FtbQuestsCompat::invoke);
             }
 
-            quests.getMethod("setRecipeModHelper", helper).invoke(null, impl);
+            install(quests, helper, impl);
             TrulyEnoughItems.LOGGER.info("[TEI] FTB Quests recipe helper installed (TEI)");
          } catch (Throwable var3) {
             TrulyEnoughItems.LOGGER.warn("[TEI] Could not install the FTB Quests recipe helper: {}", var3.toString());
          }
       }
+   }
+
+   static void install(Class<?> quests, Class<?> helper, Object impl) throws ReflectiveOperationException {
+      for (java.lang.reflect.Field f : quests.getDeclaredFields()) {
+         int mods = f.getModifiers();
+         if (f.getType() == helper && java.lang.reflect.Modifier.isStatic(mods) && !java.lang.reflect.Modifier.isFinal(mods)) {
+            f.setAccessible(true);
+            f.set(null, impl);
+            return;
+         }
+      }
+
+      quests.getMethod("setRecipeModHelper", helper).invoke(null, impl);
    }
 
    private static Object direct() {

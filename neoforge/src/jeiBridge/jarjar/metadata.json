@@ -1,0 +1,16 @@
+{
+  "jars": [
+    {
+      "identifier": {
+        "group": "dev.lorp.tei",
+        "artifact": "jei-bridge"
+      },
+      "version": {
+        "range": "[${bridge_version},)",
+        "artifactVersion": "${bridge_version}"
+      },
+      "path": "META-INF/jarjar/tei-jei-bridge.jar",
+      "isObfuscated": false
+    }
+  ]
+}

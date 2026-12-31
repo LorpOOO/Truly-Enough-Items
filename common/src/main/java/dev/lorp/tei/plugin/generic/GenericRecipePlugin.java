@@ -168,7 +168,7 @@ public final class GenericRecipePlugin implements ITeiPlugin {
                      Ingredient ing = ings.get(i);
                      b.slot(
                         TeiSlot.input(
-                           i % cols * 18, top + i / cols * 18, Arrays.stream(ing.getItems()).filter(s -> !s.isEmpty()).<ItemStack>map(ItemStack::copy).toList()
+                           i % cols * 18, top + i / cols * 18, dev.lorp.tei.plugin.vanilla.VanillaPlugin.stacks(ing)
                         )
                      );
                   }

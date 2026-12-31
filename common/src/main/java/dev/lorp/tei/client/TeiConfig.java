@@ -20,6 +20,7 @@ public final class TeiConfig {
    public static final TeiConfigSpec.BooleanValue SHOW_ITEM_LIST;
    public static final TeiConfigSpec.BooleanValue SHOW_FAVORITES;
    public static final TeiConfigSpec.BooleanValue SHOW_FOLDER_NAMES;
+   public static final TeiConfigSpec.BooleanValue SHOW_MOBS;
    public static final TeiConfigSpec.BooleanValue COLLAPSE_STACKS;
    public static final TeiConfigSpec.IntValue MAX_COLUMNS;
    public static final TeiConfigSpec.BooleanValue LEFT_CLICK_SHOWS_RECIPES;
@@ -302,6 +303,7 @@ public final class TeiConfig {
       SHOW_ITEM_LIST = bool(b, "showItemList", true);
       SHOW_FAVORITES = bool(b, "showFavorites", true);
       SHOW_FOLDER_NAMES = bool(b, "showFolderNames", false);
+      SHOW_MOBS = bool(b, "showMobs", true);
       COLLAPSE_STACKS = bool(b, "collapseStacks", true);
       MAX_COLUMNS = integer(b, "maxColumns", 12, 1, 32);
       LEFT_CLICK_SHOWS_RECIPES = bool(b, "leftClickShowsRecipes", true);

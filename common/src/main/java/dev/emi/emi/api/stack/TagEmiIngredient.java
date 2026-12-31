@@ -106,7 +106,7 @@ public class TagEmiIngredient implements EmiIngredient {
       EmiDrawContext context = EmiDrawContext.wrap(draw);
       Minecraft client = Minecraft.getInstance();
       if ((flags & 1) != 0 && !TeiTags.renderModel(context.raw(), this.key, x, y) && this.stacks.size() > 0) {
-         this.stacks.get(0).render(context.raw(), x, y, delta, -3);
+         dev.lorp.tei.client.TagTooltip.rotating(this.key, this.stacks, dev.lorp.tei.client.CycleClock.seconds()).render(context.raw(), x, y, delta, -3);
       }
 
       if ((flags & 2) != 0 && !this.tagKey.isOf(EmiPort.getFluidRegistry())) {

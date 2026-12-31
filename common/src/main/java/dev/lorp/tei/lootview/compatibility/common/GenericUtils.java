@@ -105,6 +105,21 @@ public class GenericUtils {
          guiGraphics.pose().pushPose();
          guiGraphics.blit(TEXTURE_LOC, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 112.0F, 36.0F, 36, 36, 256, 256);
          guiGraphics.enableScissor(screenX + bounds.x() + 1, screenY + bounds.y() + 1, screenX + bounds.right() - 1, screenY + bounds.bottom() - 1);
+         if (dev.lorp.tei.client.MobIngredients.isBig(entity.getType())) {
+            dev.lorp.tei.client.MobIngredients.drawBig(
+               guiGraphics,
+               livingEntity,
+               bounds.x() + bounds.width() / 2.0F,
+               bounds.y() + bounds.height() / 2.0F,
+               Math.min(bounds.width(), bounds.height()) - 3.0F,
+               (float)mouseX,
+               (float)mouseY
+            );
+            guiGraphics.disableScissor();
+            guiGraphics.pose().popPose();
+            return;
+         }
+
          EntityDimensions dimensions = entity.getType().getDimensions();
          InventoryScreen.renderEntityInInventoryFollowsMouse(
             guiGraphics,

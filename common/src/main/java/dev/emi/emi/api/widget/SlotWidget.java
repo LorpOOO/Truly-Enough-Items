@@ -223,7 +223,7 @@ public class SlotWidget extends Widget {
          for (EmiStack s : this.getStack().getEmiStacks()) {
             ItemStack is = s.getItemStack();
             if (is.isEmpty() && s.getKey() instanceof Fluid f) {
-               is = new ItemStack(f.getBucket());
+               is = dev.lorp.tei.client.FluidIngredients.stack(f);
             }
 
             if (!is.isEmpty()) {

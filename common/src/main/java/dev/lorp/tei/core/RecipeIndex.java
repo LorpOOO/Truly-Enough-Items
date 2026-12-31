@@ -39,6 +39,9 @@ public final class RecipeIndex {
    private final Map<Item, int[]> byInput;
    private final Map<ResourceLocation, int[]> byCategory;
    private final Map<ResourceLocation, TeiDisplay> byRecipeId;
+   private final boolean anyRows;
+   private final Map<ResourceLocation, TeiDisplay> rowsById = new ConcurrentHashMap<>();
+   private final Set<ResourceLocation> notRows = ConcurrentHashMap.newKeySet();
    private final Map<Item, List<TeiCategory>> workstationOf;
    private final List<ItemStack> itemList;
    private final SearchIndex search;
@@ -79,10 +82,12 @@ public final class RecipeIndex {
       this.byInput = ins;
       Map<ResourceLocation, IntArrayList> cat = new HashMap<>();
       Map<ResourceLocation, TeiDisplay> ids = new HashMap<>();
+      boolean rows = false;
 
       for (int i = 0; i < displays.size(); i++) {
          TeiDisplay d = displays.get(i);
          cat.computeIfAbsent(d.category().id(), k -> new IntArrayList()).add(i);
+         rows |= d.hasRows();
          if (d.id() != null) {
             ids.putIfAbsent(d.id(), d);
          }
@@ -91,6 +96,7 @@ public final class RecipeIndex {
       this.byCategory = new HashMap<>();
       cat.forEach((k, v) -> this.byCategory.put(k, v.toIntArray()));
       this.byRecipeId = ids;
+      this.anyRows = rows;
       Reference2ObjectOpenHashMap<Item, List<TeiCategory>> ws = new Reference2ObjectOpenHashMap();
 
       for (TeiCategory c : categories) {
@@ -621,8 +627,46 @@ public final class RecipeIndex {
       return this.tree;
    }
 
+   @Nullable
+   private TeiDisplay rowById(ResourceLocation id) {
+      TeiDisplay known = this.rowsById.get(id);
+      if (known != null) {
+         return known;
+      } else if (this.notRows.contains(id)) {
+         return null;
+      }
+
+      String path = id.getPath();
+      for (int cut = path.lastIndexOf('/'); cut > 0; cut = path.lastIndexOf('/', cut - 1)) {
+         TeiDisplay parent = this.byRecipeId.get(id.withPath(path.substring(0, cut)));
+         if (parent != null && parent.hasRows()) {
+            TeiDisplay row = this.isVisible(parent) ? parent.row(path.substring(cut + 1)) : null;
+            if (row != null) {
+               if (this.rowsById.size() >= 256) {
+                  this.rowsById.clear();
+               }
+
+               this.rowsById.put(id, row);
+            }
+
+            return row;
+         }
+      }
+
+      if (this.notRows.size() >= 256) {
+         this.notRows.clear();
+      }
+
+      this.notRows.add(id);
+      return null;
+   }
+
    public TeiDisplay byRecipeId(ResourceLocation id) {
       TeiDisplay d = this.byRecipeId.get(id);
+      if (d == null && this.anyRows) {
+         d = this.rowById(id);
+      }
+
       if (this.plain()) {
          return d;
       } else {

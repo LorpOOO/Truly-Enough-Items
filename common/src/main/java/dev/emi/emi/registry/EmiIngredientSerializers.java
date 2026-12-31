@@ -91,7 +91,8 @@ public class EmiIngredientSerializers {
                }
             }
 
-            return BY_TYPE.get(type).deserialize(element);
+            EmiIngredientSerializer<?> serializer = BY_TYPE.get(type);
+            return serializer == null ? EmiStack.EMPTY : serializer.deserialize(element);
          } catch (Exception var3) {
             EmiLog.error("Exception deserializing stack " + element, var3);
             return EmiStack.EMPTY;

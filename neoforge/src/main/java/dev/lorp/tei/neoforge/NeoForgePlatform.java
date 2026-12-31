@@ -190,6 +190,11 @@ public final class NeoForgePlatform implements Platform {
    }
 
    @Override
+   public boolean anvilAccepts(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, ItemStack book) {
+      return stack.supportsEnchantment(enchantment) && stack.isBookEnchantable(book);
+   }
+
+   @Override
    public float compostChance(Item item) {
       Compostable c = (Compostable)item.builtInRegistryHolder().getData(NeoForgeDataMaps.COMPOSTABLES);
       return c == null ? 0.0F : c.chance();

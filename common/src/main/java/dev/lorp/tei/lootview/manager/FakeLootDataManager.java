@@ -43,7 +43,7 @@ public class FakeLootDataManager extends SimpleJsonResourceReloadListener {
    private static Map<ResourceLocation, LootTable> parse(Map<ResourceLocation, JsonElement> object, Provider provider) {
       Map<ResourceLocation, LootTable> map = new HashMap<>();
       DynamicOps<JsonElement> dynamicOps = RegistryOps.create(JsonOps.INSTANCE, provider);
-      object.forEach(
+      withLinks(object).forEach(
          (location, json) -> {
             try {
                LootDataType.TABLE
@@ -57,6 +57,43 @@ public class FakeLootDataManager extends SimpleJsonResourceReloadListener {
          }
       );
       return map;
+   }
+
+   static Map<ResourceLocation, JsonElement> withLinks(Map<ResourceLocation, JsonElement> files) {
+      Map<ResourceLocation, JsonElement> out = new HashMap<>();
+      java.util.List<com.google.gson.JsonObject> links = new java.util.ArrayList<>();
+      files.forEach((id, json) -> {
+         if (json.isJsonObject() && json.getAsJsonObject().get("tables") instanceof com.google.gson.JsonObject) {
+            links.add(json.getAsJsonObject());
+         } else {
+            out.put(id, json);
+         }
+      });
+
+      for (com.google.gson.JsonObject link : links) {
+         if (link.has("mod") && !dev.lorp.tei.platform.Services.PLATFORM.isModLoaded(link.get("mod").getAsString())) {
+            continue;
+         }
+
+         for (Map.Entry<String, JsonElement> e : link.getAsJsonObject("tables").entrySet()) {
+            ResourceLocation id = ResourceLocation.parse(e.getKey());
+            com.google.gson.JsonObject table = out.get(id) instanceof com.google.gson.JsonObject known ? known.deepCopy() : new com.google.gson.JsonObject();
+            com.google.gson.JsonArray pools = table.get("pools") instanceof com.google.gson.JsonArray p ? p : new com.google.gson.JsonArray();
+            com.google.gson.JsonObject entry = new com.google.gson.JsonObject();
+            entry.addProperty("type", "minecraft:loot_table");
+            entry.add("value", e.getValue());
+            com.google.gson.JsonArray entries = new com.google.gson.JsonArray();
+            entries.add(entry);
+            com.google.gson.JsonObject pool = new com.google.gson.JsonObject();
+            pool.addProperty("rolls", 1);
+            pool.add("entries", entries);
+            pools.add(pool);
+            table.add("pools", pools);
+            out.put(id, table);
+         }
+      }
+
+      return out;
    }
 
    public Map<ResourceLocation, LootTable> getLootTables() {

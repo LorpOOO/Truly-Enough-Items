@@ -21,6 +21,7 @@ public final class BuiltinPlugins {
       "dev.lorp.tei.compat.ftbquests.FtbQuestsPlugin"
    );
    private static final List<String> JEI = List.of("dev.lorp.tei.compat.ae2.integration.modules.jei.JEIPlugin");
+   private static final String REPLACED_AE2 = "tamaized.ae2jeiintegration.";
    private static final List<String> EMI = List.of("dev.lorp.tei.lootview.display.LootRecipePlugin");
 
    private BuiltinPlugins() {
@@ -36,7 +37,7 @@ public final class BuiltinPlugins {
       List<Platform.PluginCandidate> out = new ArrayList<>();
 
       for (Platform.PluginCandidate c : found) {
-         if (seen.add(c.className())) {
+         if (!c.className().startsWith(REPLACED_AE2) && seen.add(c.className())) {
             out.add(c);
          }
       }

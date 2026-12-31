@@ -31,6 +31,19 @@ public interface TeiDisplay {
       return this;
    }
 
+   default List<TeiDisplay> rowsFor(net.minecraft.world.item.ItemStack stack, boolean uses) {
+      return List.of(this);
+   }
+
+   default boolean hasRows() {
+      return false;
+   }
+
+   @Nullable
+   default TeiDisplay row(String key) {
+      return null;
+   }
+
    @Nullable
    default TeiDisplay withoutHiddenItems() {
       return this;
@@ -81,6 +94,10 @@ public interface TeiDisplay {
    @Nullable
    default String amountLabel(TeiSlot slot, net.minecraft.world.item.ItemStack shown) {
       return null;
+   }
+
+   default long ingredientAmount(TeiSlot slot, net.minecraft.world.item.ItemStack shown) {
+      return 0L;
    }
 
    default int overflowRight() {

@@ -184,7 +184,7 @@ public final class SearchIndex {
          Minecraft mc = Minecraft.getInstance();
          TooltipContext ctx = TooltipContext.of(mc.level);
 
-         for (Component line : stack.getTooltipLines(ctx, mc.player, Default.NORMAL)) {
+         for (Component line : stack.getTooltipLines(ctx, mc.player, dev.lorp.tei.platform.ClientServices.CLIENT.searchTooltipFlag())) {
             sb.append(line.getString()).append('\n');
          }
       } catch (Throwable var6) {
@@ -410,15 +410,18 @@ public final class SearchIndex {
       });
    }
 
-   private List<String> modsOf(int[] shown) {
-      Set<String> mods = new java.util.TreeSet<>();
+   private List<SearchIndex.Completion> modsOf(int[] shown) {
+      Set<String> mods = new HashSet<>();
       for (int i : shown) {
          if (i < this.namespaces.length && !this.namespaces[i].isEmpty()) {
             mods.add(this.namespaces[i]);
          }
       }
 
-      return List.copyOf(mods);
+      return mods.stream().map(ns -> {
+         String name = Services.PLATFORM.modName(ns).orElse(ns);
+         return new SearchIndex.Completion(ns, name.equalsIgnoreCase(ns) ? ns : name + " (" + ns + ")");
+      }).sorted(java.util.Comparator.comparing(SearchIndex.Completion::label, String.CASE_INSENSITIVE_ORDER)).toList();
    }
 
    public static record Completion(String insert, String label) {
@@ -451,9 +454,8 @@ public final class SearchIndex {
       try {
          switch (prefix) {
             case '@' -> {
-               for (String ns : this.modsOf(shown)) {
-                  String name = Services.PLATFORM.modName(ns).orElse(ns);
-                  offer.accept(ns, name.equalsIgnoreCase(ns) ? ns : name + " (" + ns + ")");
+               for (SearchIndex.Completion mod : this.modsOf(shown)) {
+                  offer.accept(mod.insert(), mod.label());
                }
             }
             case '#' -> {

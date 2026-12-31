@@ -134,7 +134,7 @@ public class NeoForgePlugin implements IPlugin {
                if (lootModifier.isPresent()) {
                   lootModifiers.add(lootModifier.get());
                } else {
-                  LOGGER.warn("Unable to locate destination for GLM {}", wrapper.getName());
+                  LOGGER.debug("Unable to locate destination for GLM {}", wrapper.getName());
                }
             } else {
                Optional<ILootModifier<?>> modifier = GlobalLootModifierUtils.getMissingGlobalLootModifier(utils, wrapper, tablePredicate);
@@ -142,7 +142,7 @@ public class NeoForgePlugin implements IPlugin {
                if (modifier.isPresent()) {
                   lootModifiers.add(modifier.get());
                } else {
-                  LOGGER.warn("Unable to locate destination for auto GLM {}", wrapper.getName());
+                  LOGGER.debug("Unable to locate destination for auto GLM {}", wrapper.getName());
                }
             }
          } catch (Throwable var12) {

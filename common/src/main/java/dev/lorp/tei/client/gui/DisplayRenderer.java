@@ -36,6 +36,14 @@ import org.jetbrains.annotations.Nullable;
 })
 public final class DisplayRenderer {
    static boolean offscreen;
+
+   private static boolean holdsEffect(TeiSlot s) {
+      return !s.large() && !s.stacks().isEmpty() && dev.lorp.tei.client.effect.EffectIngredients.isEffect(s.stacks().getFirst());
+   }
+
+   public static boolean offscreen() {
+      return offscreen;
+   }
    public static int poseScissor;
    private static final ItemBatch BATCH = new ItemBatch();
    private static final Map<TeiSlot, DisplayRenderer.SlotInfo> SLOT_INFO = new MapMaker().weakKeys().makeMap();
@@ -201,9 +209,23 @@ public final class DisplayRenderer {
          }
          List<TeiSlot> slots = d.renderSlots();
 
+         boolean effects = false;
+
          for (TeiSlot s : slots) {
             if (s.drawBack() && !d.drawsSlotItself(s)) {
-               TeiDraw.slot(g, x + s.x(), y + s.y(), s.size());
+               if (holdsEffect(s)) {
+                  effects = true;
+               } else {
+                  TeiDraw.slot(g, x + s.x(), y + s.y(), s.size());
+               }
+            }
+         }
+
+         if (effects) {
+            for (TeiSlot s : slots) {
+               if (s.drawBack() && !d.drawsSlotItself(s) && holdsEffect(s)) {
+                  TeiDraw.effectSlot(g, x + s.x(), y + s.y());
+               }
             }
          }
 
@@ -224,11 +246,11 @@ public final class DisplayRenderer {
             DisplayRenderer.SlotInfo info = infos[k] = info(d, sx);
             TagKey<Item> slotTag = info.tag;
             TagTooltip.Entry current = info.list != null ? TagTooltip.current(info.list) : null;
-            ItemStack st = info.shown().isEmpty() ? ItemStack.EMPTY : slotTag != null ? info.shown().getFirst() : (current != null ? current.icon() : displayed(info.shown(), tick));
+            ItemStack st = info.shown().isEmpty() ? ItemStack.EMPTY : slotTag != null ? TagTooltip.rotating(slotTag, info.shown(), tick / 20L) : (current != null ? current.icon(TagTooltip.turn(info.list)) : displayed(info.shown(), tick));
             shown[k] = st;
             if (!st.isEmpty() && !d.drawsSlotItself(sx)) {
                if (current != null) {
-                  current.render(g, sxx, sy, true);
+                  current.render(g, sxx, sy, true, TagTooltip.turn(info.list));
                } else if (slotTag == null || !TeiTags.renderModel(g, slotTag, sxx, sy)) {
                   if (ModIngredientStacks.isCarrier(st)) {
                      g.renderItem(st, sxx, sy);
@@ -241,6 +263,8 @@ public final class DisplayRenderer {
 
          BATCH.flush(g);
          RenderSystem.enableDepthTest();
+
+         TeiSlot lit = null;
 
          for (int kx = 0; kx < n; kx++) {
             TeiSlot sx = slots.get(kx);
@@ -265,7 +289,7 @@ public final class DisplayRenderer {
             }
 
             if (inside && mx >= x + sx.x() && mx < x + sx.x() + sx.size() && my >= y + sx.y() && my < y + sx.y() + sx.size()) {
-               TeiDraw.slotHighlight(g, x + sx.x() + 1, y + sx.y() + 1, sx.size() - 2, sx.size() - 2);
+               lit = sx;
                if (!st.isEmpty()) {
                   hover = slotHover(mc, d, sx, st, infos[kx].tag, infos[kx].list);
                }
@@ -275,6 +299,11 @@ public final class DisplayRenderer {
          d.renderOverlay(g, font, x, y);
          if (menu != null) {
             dev.lorp.tei.api.TeiMenus.drawAll(menu.overlay(), g, font, x, y);
+         }
+
+         if (lit != null) {
+            int edge = lit.drawBack() && holdsEffect(lit) ? 0 : 1;
+            TeiDraw.slotHighlight(g, x + lit.x() + edge, y + lit.y() + edge, lit.size() - edge * 2, lit.size() - edge * 2);
          }
 
          if (hover == null && inside) {
@@ -413,8 +442,8 @@ public final class DisplayRenderer {
          return info;
       } else {
          List<ItemStack> stacks = dev.lorp.tei.client.HiddenStacks.visible(s.stacks());
-         TagKey<Item> tag = TagTooltip.find(stacks);
-         List<TagTooltip.Entry> list = tag == null && stacks.size() > 1 ? TagTooltip.list(stacks) : null;
+         TagKey<Item> tag = TagTooltip.find(s.stacks());
+         List<TagTooltip.Entry> list = tag == null && stacks.size() > 1 ? TagTooltip.visibleList(s.stacks()) : null;
          int rem = -1;
 
          for (ItemStack st : s.role() == TeiSlot.Role.INPUT && showsRemainders(d) ? stacks : List.<ItemStack>of()) {
@@ -444,7 +473,7 @@ public final class DisplayRenderer {
             chance = false;
          }
 
-         boolean mark = s.role() == TeiSlot.Role.CATALYST ? catalystMark(d, s) && couldBeConsumed(d, s) : s.role() == TeiSlot.Role.INPUT && notConsumed(d, s);
+         boolean mark = s.role() == TeiSlot.Role.CATALYST ? catalystMark(d, s) && couldBeConsumed(d, s) && Reuse.catalyst(d, s) == Reuse.Catalyst.KEPT : s.role() == TeiSlot.Role.INPUT && notConsumed(d, s);
          info = new DisplayRenderer.SlotInfo(s.stacks(), stacks, gen, tag, list, rem, chance, mark, s.role() != TeiSlot.Role.OUTPUT && dev.lorp.tei.client.SlotVariety.several(stacks));
          SLOT_INFO.put(s, info);
          return info;

@@ -83,11 +83,13 @@ public final class TeiMenus {
                continue;
             }
 
-            ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(o, "category"));
-            if (GsonHelper.getAsBoolean(o, "add", false)) {
-               adds.add(o);
-            } else {
-               merged.put(cid, o);
+            for (JsonObject one : perCategory(o)) {
+               ResourceLocation cid = ResourceLocation.parse(GsonHelper.getAsString(one, "category"));
+               if (GsonHelper.getAsBoolean(one, "add", false)) {
+                  adds.add(one);
+               } else {
+                  merged.put(cid, one);
+               }
             }
          } catch (Exception ex) {
             TrulyEnoughItems.LOGGER.warn("[TEI] Could not read menu: {}", ex.toString());
@@ -132,6 +134,21 @@ public final class TeiMenus {
       version++;
       TrulyEnoughItems.LOGGER.info("[TEI] Received {} recipe menu(s)", out.size());
       onReload.run();
+   }
+
+   private static List<JsonObject> perCategory(JsonObject o) {
+      if (!GsonHelper.isArrayNode(o, "category")) {
+         return List.of(o);
+      }
+
+      List<JsonObject> out = new ArrayList<>();
+      for (JsonElement id : o.getAsJsonArray("category")) {
+         JsonObject one = o.deepCopy();
+         one.add("category", id);
+         out.add(one);
+      }
+
+      return out;
    }
 
    public static void clear() {
@@ -305,9 +322,12 @@ public final class TeiMenus {
       } else if (s.startsWith("#")) {
          ResourceLocation tag = ResourceLocation.tryParse(s.startsWith("#item:") ? s.substring(6) : s.substring(1));
          if (tag != null) {
-            for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, tag))) {
+            TagKey<Item> key = TagKey.create(Registries.ITEM, tag);
+            for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(key)) {
                out.add(new ItemStack(h, count));
             }
+
+            dev.lorp.tei.client.TagTooltip.remember(out, key);
          }
       } else if (s.startsWith("fluid:")) {
          Fluid f = fluid(s.substring(6));
@@ -593,6 +613,8 @@ public final class TeiMenus {
       );
       menu.iconSprite = sprite;
       menu.panelColor = color(o, "panel_color", 0);
+      menu.catalysts = o.has("catalysts") ? dev.lorp.tei.core.Reuse.Catalyst.parse(GsonHelper.getAsString(o, "catalysts")) : null;
+      menu.split = o.has("split") ? GsonHelper.getAsString(o, "split") : null;
       return menu;
    }
 
@@ -1089,6 +1111,10 @@ public final class TeiMenus {
       @Nullable
       TeiMenus.IconSprite iconSprite;
       private int panelColor;
+      @Nullable
+      private String split;
+      @Nullable
+      private dev.lorp.tei.core.Reuse.Catalyst catalysts;
 
       Menu(
          ResourceLocation id,
@@ -1268,6 +1294,16 @@ public final class TeiMenus {
       @Nullable
       public String idPrefix() {
          return this.idPrefix;
+      }
+
+      @Nullable
+      public dev.lorp.tei.core.Reuse.Catalyst catalysts() {
+         return this.catalysts;
+      }
+
+      @Nullable
+      public String split() {
+         return this.split;
       }
 
       public List<TeiMenus.Menu> pages() {

@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ModIngredientStacks {
    public static final Item CARRIER = Items.STRUCTURE_VOID;
+   public static final float DEPTH = 50.0F;
    private static final String KEY = "tei_ingredient";
    private static final Map<String, ModIngredientStacks.Entry> BY_KEY = new ConcurrentHashMap<>();
    private static final Map<String, ItemStack> CARRIERS = new ConcurrentHashMap<>();
@@ -73,6 +74,10 @@ public final class ModIngredientStacks {
          ing = e == null ? null : e.ingredient();
       }
 
+      return amountOf(ing);
+   }
+
+   public static long amountOf(@Nullable Object ing) {
       if (ing == null) {
          return 1L;
       }
@@ -138,7 +143,7 @@ public final class ModIngredientStacks {
          } else {
             PoseStack pose = g.pose();
             pose.pushPose();
-            pose.translate((float)x, (float)y, 150.0F);
+            pose.translate((float)x, (float)y, DEPTH);
 
             try {
                e.handler().render(g, e.ingredient());
@@ -187,7 +192,32 @@ public final class ModIngredientStacks {
          }
       }
 
-      return BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
+      return creator(stack);
+   }
+
+   public static String creator(ItemStack stack) {
+      String own = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
+      if (!own.equals("minecraft")) {
+         return own;
+      }
+
+      net.minecraft.world.item.enchantment.ItemEnchantments stored = stack.is(Items.ENCHANTED_BOOK) ? stack.get(DataComponents.STORED_ENCHANTMENTS) : null;
+      if (stored != null && !stored.isEmpty()) {
+         String mod = null;
+         for (net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> e : stored.keySet()) {
+            String ns = e.unwrapKey().map(k -> k.location().getNamespace()).orElse(own);
+            if (mod != null && !mod.equals(ns)) {
+               return own;
+            }
+
+            mod = ns;
+         }
+
+         return mod;
+      }
+
+      net.minecraft.world.item.alchemy.PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
+      return potion == null ? own : potion.potion().flatMap(net.minecraft.core.Holder::unwrapKey).map(k -> k.location().getNamespace()).orElse(own);
    }
 
    @Nullable

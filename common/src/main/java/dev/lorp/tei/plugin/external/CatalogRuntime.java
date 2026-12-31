@@ -896,7 +896,7 @@ public final class CatalogRuntime {
    private static IBookmarkOverlay bookmarkOverlay() {
       Map<String, CatalogProxy.Handler> h = CatalogProxy.handlers();
       h.put("getIngredientUnderMouse", (p, a) -> underMouse(true, a));
-      return CatalogProxy.of(IBookmarkOverlay.class, h);
+      return new mezz.jei.gui.overlay.bookmarks.BookmarkOverlay(CatalogProxy.of(IBookmarkOverlay.class, h));
    }
 
    private static boolean show(List<IFocus<?>> focuses) {

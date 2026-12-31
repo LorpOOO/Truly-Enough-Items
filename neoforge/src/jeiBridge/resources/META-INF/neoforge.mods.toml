@@ -1,0 +1,10 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "jei"
+version = "${bridge_version}"
+displayName = "JEI (built into Truly Enough Items)"
+authors = "Lorp_OOO"
+description = '''Not the real JEI: Truly Enough Items runs JEI plugins itself, and this entry lets JEI addons load without JEI installed.'''

@@ -53,12 +53,14 @@ public class LootRecipePlugin implements EmiPlugin {
    private static java.lang.ref.WeakReference<ClientLevel> cachedLevel;
    private static LootViewConfig cachedConfig;
    private static List<Object[]> cachedCalls;
+   private static java.util.Set<EntityType<?>> cachedMobs = java.util.Set.of();
 
    public static synchronized void clearCache() {
       cachedData = null;
       cachedLevel = null;
       cachedConfig = null;
       cachedCalls = null;
+      cachedMobs = java.util.Set.of();
    }
 
    private void registerData(EmiRegistry registry, byte[] fullCompressedData) {
@@ -77,6 +79,8 @@ public class LootRecipePlugin implements EmiPlugin {
                LOGGER.warn("Replaying cached loot registration failed: {}", e.toString());
             }
          }
+
+         listMobs(registry, cachedMobs);
 
          return;
       }
@@ -98,18 +102,27 @@ public class LootRecipePlugin implements EmiPlugin {
             throw e.getCause();
          }
       });
-      this.registerDataUncached(recording, fullCompressedData);
+      java.util.Set<EntityType<?>> mobs = new java.util.LinkedHashSet<>();
+      this.registerDataUncached(recording, fullCompressedData, mobs);
+      listMobs(registry, mobs);
       if (lvl != null) {
          synchronized (LootRecipePlugin.class) {
             cachedData = fullCompressedData;
             cachedLevel = new java.lang.ref.WeakReference<>(lvl);
             cachedConfig = cfg;
             cachedCalls = List.copyOf(recorded);
+            cachedMobs = mobs;
          }
       }
    }
 
-   private void registerDataUncached(EmiRegistry registry, byte[] fullCompressedData) {
+   private static void listMobs(EmiRegistry registry, java.util.Set<EntityType<?>> mobs) {
+      mobs.stream()
+         .sorted(java.util.Comparator.comparing(t -> net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(t)))
+         .forEach(t -> registry.addEmiStack(EmiStack.of(dev.lorp.tei.client.MobIngredients.stack(t))));
+   }
+
+   private void registerDataUncached(EmiRegistry registry, byte[] fullCompressedData, java.util.Set<EntityType<?>> mobs) {
       LootClientRegistry clientRegistry = PluginManager.getInstance().clientRegistry;
       LootCommonRegistry commonRegistry = PluginManager.getInstance().commonRegistry;
       LootViewConfig config = commonRegistry.getConfiguration();
@@ -132,9 +145,11 @@ public class LootRecipePlugin implements EmiPlugin {
             (node, location, block, outputs) -> addRecipe(
                   registry, blockCategories, block, category -> new BlockLootRecipe(category, location, block, node, outputs)
                ),
-            (node, location, entity, outputs) -> addRecipe(
-                  registry, entityCategories, entity, category -> new EntityLootRecipe(category, location, entity, node, outputs)
-               ),
+            (node, location, entity, outputs) -> {
+               if (addRecipe(registry, entityCategories, entity, category -> new EntityLootRecipe(category, location, entity, node, outputs))) {
+                  mobs.add(entity);
+               }
+            },
             (node, location, type, outputs) -> {
                if (gameplayCategories.keySet().stream().anyMatch(c -> c.validate(location))) {
                   addRecipe(registry, gameplayCategories, location, category -> new GameplayLootRecipe(category, location, node, outputs));
@@ -175,7 +190,7 @@ public class LootRecipePlugin implements EmiPlugin {
       return null;
    }
 
-   private static <T, U extends EmiRecipe> void addRecipe(
+   private static <T, U extends EmiRecipe> boolean addRecipe(
       EmiRegistry registry, Map<LootCategory<T>, EmiRecipeCategory> categories, T object, Function<EmiRecipeCategory, U> supplier
    ) {
       Entry<LootCategory<T>, EmiRecipeCategory> category = null;
@@ -183,7 +198,7 @@ public class LootRecipePlugin implements EmiPlugin {
       for (Entry<LootCategory<T>, EmiRecipeCategory> entry : categories.entrySet()) {
          if (entry.getKey().validate(object)) {
             if (entry.getKey().isHidden()) {
-               return;
+               return false;
             }
 
             category = entry;
@@ -199,6 +214,8 @@ public class LootRecipePlugin implements EmiPlugin {
             }
          }
       }
+
+      return category != null;
    }
 
    @NotNull

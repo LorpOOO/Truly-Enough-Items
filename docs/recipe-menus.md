@@ -42,7 +42,7 @@ category with that id exists yet and the file brings its own recipes, it creates
 
 | Field | Meaning |
 |---|---|
-| `category` | Category to change or create. |
+| `category` | Category to change or create. A file that changes several windows the same way can list them all: `["create:mixing", "create:packing"]`. |
 | `title` | Window title (see [Text](#text)). |
 | `icon` | Tab icon, as a [stack](#stacks), or a sprite: `{"texture": "tei:textures/gui/widgets.png", "u": 0, "v": 224, "width": 8, "height": 11, "scale": 1.25}` (optional `texture_width` and `texture_height`, 256 by default). A sprite is centred in the 16×16 icon. Replaces any icon the category draws itself. |
 | `width`, `height` | Window size in pixels. A recipe that sets its own size keeps it. Leave them out on a data window and it fits its slots. |
@@ -62,11 +62,13 @@ category with that id exists yet and the file brings its own recipes, it creates
 | `for_each` | New window: repeat the page once per entry of a list. See [Pages from a list](#pages-from-a-list). |
 | `pages` | Several page groups in one window, each with its own `for_each`, `recipe_type` or `recipes`, `slots` and elements. See [Page groups](#page-groups). |
 | `id_prefix` | Recipe id start for `for_each` pages, for example `"tei:anvil/repair/"`. Default `<category>/`. |
+| `split` | For `for_each` pages whose slots cycle through matching lists: a comma-separated list of names, one per position in those lists. When a player looks up an item, the page is shown as one row per name, and each row gets the id `<page id>/<name>`. Every slot with more than one item must have as many items as there are names. The anvil uses `"{rows}"` to list every enchantment of a tool. |
 | `last` | `true` puts this window's tab after all the others when a player looks up an item, so it never opens first. TEI sets it on tags, world interaction, block drops and plant drops. `false` turns it off. |
 | `recipe_tree` | `false` keeps the window's pages out of the recipe tree (for information pages such as fuels). Default `true`. |
 | `alternative_inputs` | `true` means the recipe needs only **one** of its input slots, not all of them (for example "this aspect comes from any of these items"). The recipe tree uses one input, lets you cycle it, and clicking an input while picking a recipe for the tree selects that item. Works on any window, including ones from other mods. Default `false`. |
 | `input_count_is_output` | With `alternative_inputs`, the count shown on each input is how much output one of that item gives (one input in, that many outputs). Default `false`. |
 | `tools` | Inputs that are tools: used by the recipe but not used up. A list of `{ "input": 0, "wear": 1 }`, where `input` is the position among the recipe's inputs (starting at 0) and `wear` is the durability lost per craft (default 1, `0` for none). The recipe tree then counts how many tools the whole job needs. Works on any window, including ones from other mods. Crafting recipes that give the tool back need no entry. |
+| `catalysts` | What the window's catalyst slots really are, when a mod labels them wrongly: `"kept"` (not used up), `"consumed"` (used up on every craft), `"optional"` (not needed, so the recipe tree skips it) or `"fuel"` (used up, but one lasts for several crafts). Only `"kept"` shows the "not consumed" icon. Without it, a catalyst counts as consumed when it turns into the output (the same item with different data, or the output's container), otherwise as kept. Works on any window, including ones from other mods. |
 | `panel_color` | Color of the box around each recipe, for example `"#94B49B"`. Use it when a mod's own background isn't gray, so the box matches it. TEI sets it for Extended Crafting's Ender and Flux Crafting. Works on any window, including ones from other mods. |
 | `click_areas` | Areas on a block's GUI that open this window when clicked. See [Opening from a GUI](#opening-from-a-gui). |
 | `recipe_type` | New window: fill it from every recipe of this type. |
@@ -280,7 +282,7 @@ tooltips use.
 | `tall_flowers` | tall flower bone meal duplicates | `{item}` |
 | `dye_colors` | dye colour | `{color}` (`white`, `orange`...) |
 | `anvil_combine` | damageable item | `{item}` |
-| `anvil_enchant` | enchantable item | `{item}`, `{books}` (one book per enchantment that fits, at max level), `{results}` (the item with that enchantment) |
+| `anvil_enchant` | enchantable item | `{item}`, `{books}` (one book per enchantment that fits, at max level), `{results}` (the item with that enchantment), `{rows}` (the enchantment ids, for `split`) |
 | `structures` | world structure (dungeons, villages, mod structures; sent by the server) | see [Structure values](#structure-values) |
 | `biomes` | biome (every registered biome plus any a structure or ore mentions) | see [Biome values](#biome-values) |
 
@@ -380,7 +382,7 @@ damaged tools, and enchanting with a book:
       ]
     },
     { "for_each": "anvil_combine", "id_prefix": "tei:anvil/combine/", "slots": ["..."] },
-    { "for_each": "anvil_enchant", "id_prefix": "tei:anvil/enchant/", "slots": ["..."] }
+    { "for_each": "anvil_enchant", "id_prefix": "tei:anvil/enchant/", "split": "{rows}", "slots": ["..."] }
   ]
 }
 ```

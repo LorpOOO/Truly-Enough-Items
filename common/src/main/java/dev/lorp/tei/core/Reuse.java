@@ -22,6 +22,86 @@ import org.jetbrains.annotations.Nullable;
 public record Reuse(int wear, int durability) {
    private static final Map<TeiSlot, Map<Item, ItemStack>> REMAINDERS = new com.google.common.collect.MapMaker().weakKeys().makeMap();
 
+   public static final Reuse FUEL = new Reuse(-1, 0);
+
+   public enum Catalyst {
+      KEPT,
+      CONSUMED,
+      OPTIONAL,
+      FUEL;
+
+      @Nullable
+      public static Reuse.Catalyst parse(@Nullable String name) {
+         return name == null ? null : valueOf(name.toUpperCase(java.util.Locale.ROOT));
+      }
+   }
+
+   public static Reuse.Catalyst catalyst(TeiDisplay d, TeiSlot slot) {
+      dev.lorp.tei.api.TeiMenus.Menu m = dev.lorp.tei.api.TeiMenus.get(d.category().id());
+      if (m != null && m.catalysts() != null) {
+         return m.catalysts();
+      }
+
+      return becomesOutput(d.slots(), slot) ? Reuse.Catalyst.CONSUMED : Reuse.Catalyst.KEPT;
+   }
+
+   public static boolean becomesOutput(List<TeiSlot> slots, TeiSlot catalyst) {
+      List<ItemStack> choices = catalyst.stacks();
+      if (choices.isEmpty()) {
+         return false;
+      }
+
+      boolean changed = false;
+      for (TeiSlot s : slots) {
+         if (s.role() != TeiSlot.Role.OUTPUT) {
+            continue;
+         }
+
+         for (ItemStack made : s.stacks()) {
+            if (made.isEmpty() || dev.lorp.tei.client.ModIngredientStacks.isCarrier(made)) {
+               continue;
+            }
+
+            boolean same = false;
+            for (ItemStack used : choices) {
+               if (made.getItem() == used.getItem()) {
+                  if (sameButWorn(made, used)) {
+                     return false;
+                  }
+
+                  same = true;
+               }
+            }
+
+            changed |= same;
+            if (!changed) {
+               ItemStack container = loose(made);
+               changed = !container.isEmpty() && contains(choices, container.getItem());
+            }
+         }
+      }
+
+      return changed;
+   }
+
+   private static boolean sameButWorn(ItemStack a, ItemStack b) {
+      if (ItemStack.isSameItemSameComponents(a, b)) {
+         return true;
+      }
+
+      return (a.isDamaged() || b.isDamaged()) && ItemStack.isSameItemSameComponents(fresh(a), fresh(b));
+   }
+
+   private static boolean contains(List<ItemStack> stacks, Item item) {
+      for (ItemStack st : stacks) {
+         if (st.getItem() == item) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    public boolean wears() {
       return this.wear > 0;
    }

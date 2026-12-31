@@ -41,8 +41,6 @@ import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.SmithingRecipe;
 import net.minecraft.world.item.crafting.SmithingTransformRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
-import net.minecraft.world.item.crafting.Ingredient.TagValue;
-import net.minecraft.world.item.crafting.Ingredient.Value;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.level.material.Fluid;
@@ -227,22 +225,25 @@ public final class VanillaPlugin implements ITeiPlugin {
       return "tag_fluid/" + tag.getNamespace() + "/" + tag.getPath();
    }
 
-   static List<ItemStack> stacks(Ingredient ingredient) {
-      return ingredient != null && !ingredient.isEmpty()
-         ? Arrays.stream(ingredient.getItems()).filter(s -> !s.isEmpty()).<ItemStack>map(ItemStack::copy).toList()
-         : List.of();
+   public static List<ItemStack> stacks(Ingredient ingredient) {
+      if (ingredient == null || ingredient.isEmpty()) {
+         return List.of();
+      }
+
+      List<ItemStack> out = Arrays.stream(ingredient.getItems()).filter(s -> !s.isEmpty()).<ItemStack>map(ItemStack::copy).toList();
+      TagKey<Item> tag = dev.lorp.tei.client.TagTooltip.tagOf(ingredient);
+      if (tag != null) {
+         dev.lorp.tei.client.TagTooltip.remember(out, tag);
+      }
+
+      return out;
    }
 
    static TeiSlot in(int x, int y, Ingredient ing) {
       TeiSlot slot = TeiSlot.input(x, y, stacks(ing));
       if (ing != null && !ing.isEmpty()) {
-         Value[] values = ing.values;
-         if (values.length == 1 && values[0] instanceof TagValue tv) {
-            dev.lorp.tei.client.TagTooltip.remember(slot.stacks(), tv.tag());
-            return slot.withNote(Component.literal("#" + tv.tag().location()));
-         }
-
-         return slot;
+         TagKey<Item> tag = dev.lorp.tei.client.TagTooltip.tagOf(ing);
+         return tag != null ? slot.withNote(Component.literal("#" + tag.location())) : slot;
       } else {
          return slot;
       }

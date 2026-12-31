@@ -31,16 +31,14 @@ versionRange = "[1.21.1]"
 ordering = "NONE"
 side = "BOTH"
 
-# TEI bundles the JEI API and runs JEI plugins itself; JEI must not be installed alongside it.
 [[dependencies.tei]]
 modId = "jei"
 type = "incompatible"
 reason = "Truly Enough Items already runs JEI plugins; remove JEI."
-versionRange = "[0,)"
+versionRange = "(${bridge_version},)"
 ordering = "NONE"
 side = "BOTH"
 
-# Same for EMI: TEI bundles the EMI API and runs EMI plugins itself.
 [[dependencies.tei]]
 modId = "emi"
 type = "incompatible"

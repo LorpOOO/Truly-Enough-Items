@@ -1,0 +1,15 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "artifacts"
+    }
+  ],
+  "type": "tei:effect_provider",
+  "effect": "minecraft:night_vision",
+  "providers": [
+    {
+      "item": "artifacts:night_vision_goggles"
+    }
+  ]
+}
