@@ -523,9 +523,10 @@ public final class SlotFill {
             case INVENTORY -> 2;
          };
          List<Integer> ids = new ArrayList<>();
+         boolean tooMany = sources.size() > TransferNetwork.MOST_SLOTS;
 
          for (Slot s : sources) {
-            if (s != null) {
+            if (s != null && ids.size() < TransferNetwork.MOST_SLOTS && (!tooMany || holdsAny(s, stacks))) {
                ids.add(s.index);
             }
          }
@@ -545,6 +546,11 @@ public final class SlotFill {
       } else {
          return clientFill(menu, sources, crafting, output, stacks, destination);
       }
+   }
+
+   private static boolean holdsAny(Slot slot, List<ItemStack> stacks) {
+      ItemStack held = slot.getItem();
+      return !held.isEmpty() && stacks.stream().anyMatch(s -> ItemStack.isSameItemSameComponents(s, held));
    }
 
    public static boolean clientFill(

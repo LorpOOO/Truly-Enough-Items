@@ -31,6 +31,7 @@ public final class TransferNetwork {
       Net.toServer(TransferNetwork.FillPayload.TYPE, TransferNetwork.FillPayload.CODEC, "1", (payload, ctx) -> ctx.enqueueWork(() -> apply(payload, ctx)));
    }
 
+   public static final int MOST_SLOTS = 1024;
    private static final int FILLS_PER_TICK = 4;
    private static final java.util.Map<java.util.UUID, long[]> LAST_FILL = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -278,7 +279,7 @@ public final class TransferNetwork {
          int id = buf.readVarInt();
          int action = buf.readByte();
          List<Integer> slots = new ArrayList<>();
-         int n = Math.min(buf.readVarInt(), 1024);
+         int n = Math.min(buf.readVarInt(), MOST_SLOTS);
 
          for (int i = 0; i < n; i++) {
             slots.add(buf.readVarInt());

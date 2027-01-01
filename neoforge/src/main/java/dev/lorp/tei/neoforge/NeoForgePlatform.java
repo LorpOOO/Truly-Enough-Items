@@ -32,7 +32,6 @@ import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.registries.datamaps.builtin.Compostable;
 import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
-import net.neoforged.neoforge.registries.datamaps.builtin.Strippable;
 import net.neoforged.neoforgespi.language.IModFileInfo;
 import net.neoforged.neoforgespi.language.IModInfo;
 import net.neoforged.neoforgespi.language.ModFileScanData;
@@ -202,8 +201,12 @@ public final class NeoForgePlatform implements Platform {
 
    @Override
    public Block strippedBlock(Block block) {
-      Strippable s = (Strippable)block.builtInRegistryHolder().getData(NeoForgeDataMaps.STRIPPABLES);
-      return s == null ? null : s.strippedBlock();
+      try {
+         net.minecraft.world.level.block.state.BlockState stripped = net.minecraft.world.item.AxeItem.getAxeStrippingState(block.defaultBlockState());
+         return stripped == null ? null : stripped.getBlock();
+      } catch (IllegalArgumentException e) {
+         return null;
+      }
    }
 
    @Override

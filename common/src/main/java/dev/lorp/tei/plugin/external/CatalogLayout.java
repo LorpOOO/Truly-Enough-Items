@@ -197,8 +197,7 @@ final class CatalogLayout {
          if (var5 != null) {
             s.fluidSlot = true;
             if (!var5.isEmpty()) {
-               addFluid(s, var5.getFluid(), var5.getAmount());
-               s.fluids.set(s.fluids.size() - 1, var5.copy());
+               addFluid(s, var5.copy());
             }
          } else if (o instanceof ItemLike il) {
             s.own().add(dev.lorp.tei.core.StackPool.intern(new ItemStack(il)));
@@ -206,11 +205,11 @@ final class CatalogLayout {
       }
    }
 
-   static void addFluid(CatalogLayout.Slot s, Fluid fluid, long amount) {
-      if (fluid != null && fluid != Fluids.EMPTY) {
-         s.own().add(FluidIngredients.stack(fluid));
-         (s.fluids = grow(s.fluids)).add(new TeiFluidStack(fluid, ((int)Math.min(2147483647L, amount))));
-         s.fluidNote = Component.translatable("tei.jei.fluid", new TeiFluidStack(fluid, 1000L).getHoverName(), FluidAmounts.text(amount));
+   static void addFluid(CatalogLayout.Slot s, TeiFluidStack fluid) {
+      if (fluid.getFluid() != Fluids.EMPTY) {
+         s.own().add(FluidIngredients.stack(fluid.getFluid()));
+         (s.fluids = grow(s.fluids)).add(fluid);
+         s.fluidNote = Component.translatable("tei.jei.fluid", fluid.copyWithAmount(1000L).getHoverName(), FluidAmounts.text(fluid.getAmountLong()));
       }
    }
 
@@ -393,21 +392,19 @@ final class CatalogLayout {
 
       public IRecipeSlotBuilder addFluidStack(Fluid fluid) {
          this.s.fluidSlot = true;
-         CatalogLayout.addFluid(this.s, fluid, 1000L);
+         CatalogLayout.addFluid(this.s, new TeiFluidStack(fluid, 1000L));
          return this;
       }
 
       @Override
       public IRecipeSlotBuilder addFluidStack(Fluid fluid, long amount) {
-         this.s.fluidSlot = true;
-         CatalogLayout.addFluid(this.s, fluid, amount);
-         return this;
+         return this.addFluidStack(fluid, amount, DataComponentPatch.EMPTY);
       }
 
       @Override
       public IRecipeSlotBuilder addFluidStack(Fluid fluid, long amount, DataComponentPatch component) {
          this.s.fluidSlot = true;
-         CatalogLayout.addFluid(this.s, fluid, amount);
+         CatalogLayout.addFluid(this.s, new TeiFluidStack(fluid, Services.PLATFORM.fromJeiAmount(amount), component));
          return this;
       }
 
@@ -499,7 +496,7 @@ final class CatalogLayout {
          this.s.fluidRenderer = true;
          this.s.fluidSlot = true;
          CatalogLayout.Look k = this.s.look;
-         this.s.look = new CatalogLayout.Look(k.overlay(), k.overlayX(), k.overlayY(), Math.max(1L, capacity), width, height);
+         this.s.look = new CatalogLayout.Look(k.overlay(), k.overlayX(), k.overlayY(), Math.max(1L, Services.PLATFORM.fromJeiAmount(capacity)), width, height);
          return this;
       }
 

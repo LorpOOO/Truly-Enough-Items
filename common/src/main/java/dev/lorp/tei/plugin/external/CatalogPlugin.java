@@ -684,13 +684,13 @@ public final class CatalogPlugin extends SlicedBridge {
             (p, a) -> Services.PLATFORM.jeiFluidType(),
             "create",
             (p, a) -> {
-               int amount = (int)Math.min(2147483647L, ((Number)a[1]).longValue());
+               long amount = Services.PLATFORM.fromJeiAmount(((Number)a[1]).longValue());
                return a.length > 2 && a[2] instanceof DataComponentPatch patch
-                  ? Services.PLATFORM.toJeiFluid(new TeiFluidStack(holderOf(a[0]), (long)amount, patch))
+                  ? Services.PLATFORM.toJeiFluid(new TeiFluidStack(holderOf(a[0]), amount, patch))
                   : Services.PLATFORM.toJeiFluid(new TeiFluidStack((Fluid)holderOf(a[0]).value(), amount));
             },
             "bucketVolume",
-            (p, a) -> 1000L,
+            (p, a) -> 1000L * Services.PLATFORM.jeiFluidUnit(),
             "getTemperature",
             (p, a) -> 300
          )

@@ -193,12 +193,17 @@ public final class FabricPlatform implements Platform {
    @Override
    public Optional<TeiFluidStack> toTeiFluid(Object platformFluid) {
       if (platformFluid instanceof IJeiFluidIngredient j) {
-         return Optional.of(new TeiFluidStack(j.getFluidVariant().getFluid(), j.getAmount() / DROPLETS_PER_MB, j.getFluidVariant().getComponents()));
+         return Optional.of(new TeiFluidStack(j.getFluidVariant().getFluid(), this.fromJeiAmount(j.getAmount()), j.getFluidVariant().getComponents()));
       } else if (platformFluid instanceof FluidVariant v) {
          return Optional.of(new TeiFluidStack(v.getFluid(), 1000L, v.getComponents()));
       } else {
          return platformFluid instanceof TeiFluidStack t ? Optional.of(t) : Optional.empty();
       }
+   }
+
+   @Override
+   public long jeiFluidUnit() {
+      return DROPLETS_PER_MB;
    }
 
    @Override

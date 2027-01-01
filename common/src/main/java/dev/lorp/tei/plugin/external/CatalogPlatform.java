@@ -54,7 +54,7 @@ public final class CatalogPlatform implements IPlatformHelper {
 
       @Override
       public Object create(Holder<Fluid> fluid, long amount, DataComponentPatch patch) {
-         return Services.PLATFORM.toJeiFluid(new TeiFluidStack(fluid, amount, patch));
+         return Services.PLATFORM.toJeiFluid(new TeiFluidStack(fluid, Services.PLATFORM.fromJeiAmount(amount), patch));
       }
 
       @Override
@@ -64,7 +64,7 @@ public final class CatalogPlatform implements IPlatformHelper {
 
       @Override
       public long bucketVolume() {
-         return BUCKET;
+         return BUCKET * Services.PLATFORM.jeiFluidUnit();
       }
 
       @Override
@@ -85,7 +85,7 @@ public final class CatalogPlatform implements IPlatformHelper {
 
       @Override
       public long getAmount(Object ingredient) {
-         return tei(ingredient).getAmountLong();
+         return tei(ingredient).getAmountLong() * Services.PLATFORM.jeiFluidUnit();
       }
 
       @Override
@@ -118,12 +118,12 @@ public final class CatalogPlatform implements IPlatformHelper {
 
       @Override
       public Object copyWithAmount(Object ingredient, long amount) {
-         return Services.PLATFORM.toJeiFluid(tei(ingredient).copyWithAmount(amount));
+         return Services.PLATFORM.toJeiFluid(tei(ingredient).copyWithAmount(Services.PLATFORM.fromJeiAmount(amount)));
       }
 
       @Override
       public Object normalize(Object ingredient) {
-         return this.copyWithAmount(ingredient, BUCKET);
+         return this.copyWithAmount(ingredient, this.bucketVolume());
       }
    }
 

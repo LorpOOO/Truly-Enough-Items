@@ -562,7 +562,10 @@ public final class RecipeScreen extends Screen {
    private static final java.util.Set<ResourceLocation> DROPS_LAST = java.util.Set.of(TrulyEnoughItems.id("block_loot"), TrulyEnoughItems.id("plant_loot"));
 
    private static final java.util.Set<ResourceLocation> SHOWN_LAST = java.util.Set.of(
-      TrulyEnoughItems.id("world_interaction"), TrulyEnoughItems.id("block_loot"), TrulyEnoughItems.id("plant_loot")
+      ResourceLocation.withDefaultNamespace("anvil"),
+      TrulyEnoughItems.id("world_interaction"),
+      TrulyEnoughItems.id("block_loot"),
+      TrulyEnoughItems.id("plant_loot")
    );
 
    private static boolean showsLast(TeiCategory c) {
@@ -823,6 +826,7 @@ public final class RecipeScreen extends Screen {
          int reserve = 0;
 
          for (RecipeScreen.Laid l : this.currentPage) {
+            l.settleFill();
             reserve = Math.max(reserve, l.scaled(l.rightWidth));
          }
 
@@ -2173,7 +2177,7 @@ public final class RecipeScreen extends Screen {
       final int h;
       final int bx;
       final int by;
-      final int rightWidth;
+      int rightWidth;
       final int leftWidth;
       final List<RecipeScreen.ButtonType> right = new ArrayList<>();
       final List<RecipeScreen.ButtonType> left = new ArrayList<>();
@@ -2182,8 +2186,9 @@ public final class RecipeScreen extends Screen {
       float s = 1.0F;
       int col;
       final List<RecipeScreen.Button> buttons = new ArrayList<>();
+      private boolean fillUnknown;
 
-      Laid(TeiDisplay d, @Nullable Boolean fill) {
+      Laid(TeiDisplay d, boolean later) {
          this.d = d;
          int[] b = d.bounds();
          int boxX = b[0];
@@ -2197,7 +2202,8 @@ public final class RecipeScreen extends Screen {
          this.by = b[1];
          this.w = boxW;
          this.h = b[3];
-         if (fill != null ? fill : TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
+         this.fillUnknown = later && TeiConfig.RECIPE_FILL_BUTTON.get();
+         if (this.fillUnknown || TeiConfig.RECIPE_FILL_BUTTON.get() && FillButton.shows(d)) {
             this.right.add(RecipeScreen.ButtonType.FILL);
          }
 
@@ -2219,9 +2225,23 @@ public final class RecipeScreen extends Screen {
             this.left.add(RecipeScreen.ButtonType.SCREENSHOT);
          }
 
+         this.rightWidth = this.widthOf(this.right);
+         this.leftWidth = this.widthOf(this.left);
+      }
+
+      private int widthOf(List<RecipeScreen.ButtonType> types) {
          int rows = this.rows();
-         this.rightWidth = this.right.isEmpty() ? 0 : 5 + (this.right.size() + rows - 1) / rows * 14 - 1;
-         this.leftWidth = this.left.isEmpty() ? 0 : 5 + (this.left.size() + rows - 1) / rows * 14 - 1;
+         return types.isEmpty() ? 0 : 5 + (types.size() + rows - 1) / rows * 14 - 1;
+      }
+
+      void settleFill() {
+         if (this.fillUnknown) {
+            this.fillUnknown = false;
+            if (!FillButton.shows(this.d)) {
+               this.right.remove(RecipeScreen.ButtonType.FILL);
+               this.rightWidth = this.widthOf(this.right);
+            }
+         }
       }
 
       int rows() {
@@ -2297,7 +2317,6 @@ public final class RecipeScreen extends Screen {
    private static final int COLUMN_GAP = 8;
 
    private static final int FILL_CHECKED_EACH = 300;
-   private static final int FILL_SAMPLE = 8;
 
    private static final class Tab {
       final TeiCategory category;
@@ -2323,15 +2342,11 @@ public final class RecipeScreen extends Screen {
       void load() {
          if (this.displays == null) {
             List<TeiDisplay> list = this.group.displays();
-            Boolean fill = null;
-            if (list.size() > FILL_CHECKED_EACH) {
-               fill = TeiConfig.RECIPE_FILL_BUTTON.get() && list.stream().limit(FILL_SAMPLE).anyMatch(FillButton::shows);
-            }
-
+            boolean later = list.size() > FILL_CHECKED_EACH;
             List<RecipeScreen.Laid> laid = new ArrayList<>(list.size());
 
             for (TeiDisplay d : list) {
-               laid.add(new RecipeScreen.Laid(d, fill));
+               laid.add(new RecipeScreen.Laid(d, later));
             }
 
             this.displays = laid;

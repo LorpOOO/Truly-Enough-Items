@@ -99,13 +99,10 @@ public final class EffectIngredients {
    }
 
    public static Component description(Holder<MobEffect> effect) {
-      String key = ((MobEffect)effect.value()).getDescriptionId() + ".description";
-      if (Language.getInstance().has(key)) {
-         return Component.translatable(key);
-      } else {
-         String alt = effect.unwrapKey().map(k -> "effect." + k.location().getNamespace() + "." + k.location().getPath() + ".description").orElse(key);
-         return Language.getInstance().has(alt) ? Component.translatable(alt) : null;
-      }
+      String named = ((MobEffect)effect.value()).getDescriptionId() + ".description";
+      String own = effect.unwrapKey().map(k -> "effect." + k.location().getNamespace() + "." + k.location().getPath() + ".description").orElse(named);
+      String key = Language.getInstance().has(own) ? own : named;
+      return Language.getInstance().has(key) ? Component.translatable(key) : null;
    }
 
    public static List<Component> wrappedDescription(Holder<MobEffect> effect) {

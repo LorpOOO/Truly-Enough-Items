@@ -64,6 +64,14 @@ public interface Platform {
 
    Object toJeiFluid(TeiFluidStack var1);
 
+   default long jeiFluidUnit() {
+      return 1L;
+   }
+
+   default long fromJeiAmount(long amount) {
+      return amount <= 0L ? 0L : Math.max(1L, amount / this.jeiFluidUnit());
+   }
+
    IIngredientType<?> jeiFluidType();
 
    ItemStack craftingRemainder(ItemStack var1);

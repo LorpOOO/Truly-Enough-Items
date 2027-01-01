@@ -5,6 +5,7 @@
   "width": 125,
   "height": 18,
   "order": 50,
+  "last": true,
   "workstations": [
     "minecraft:anvil",
     "minecraft:chipped_anvil",
